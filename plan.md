@@ -541,6 +541,11 @@ console.groq.com/settings/limits):
 | `openai/gpt-oss-20b` | Production | 131K | Yes | Yes | Yes | **Fallback 2** / cheap tasks (identifier glosses) |
 | `llama-3.3-70b-versatile`, `llama-3.1-8b-instant` | Shutdown date 2026-08-16 per deprecations page | — | — | — | — | **Do not use** |
 
+**Verified on the team's account (Gate 5, `pnpm ai:check`):** all three models are available, each with **8,000 tokens/min
+and 1,000 requests/day**. Groq admits a request against input tokens **plus `max_completion_tokens`** (a 143-token call
+reduced the remaining budget by 411 with max 300), so the governor reserves input + max output, and every task shrinks its
+context pack until that sum fits (`fitToBudget`).
+
 Constraints that shape the design:
 - **Free tier ≈ 30 RPM, ~8K TPM, ~200K TPD, ~1K RPD per model.** One call with real context uses most of a
   minute's budget.
@@ -573,9 +578,8 @@ OpenRouter or a local Ollama is a config change. An Anthropic adapter is a ~80-l
 - Before a call: pick the first model in `LLM_MODELS` with budget for `estimatedInput + maxOutput`.
   Otherwise wait for the earliest-freeing model; the UI shows "waiting 23 s for budget".
 - On a 429: honour `retry-after`, mark the model cooling, and move to the next model.
-- Default budgets: context pack ≤ **3,500 tokens**, system and instructions ≤ 700, `max_completion_tokens`
-  1,200 (explain) and 1,800 (propose). All are configurable via env so a paid tier can raise them without code
-  changes.
+- Default budgets: context pack ≤ **3,000 tokens** (shrunk automatically to fit), `max_completion_tokens` 1,200 (explain)
+  and 3,000 (propose/repair: gpt-oss reasoning tokens count as output). All configurable via env.
 
 ### 9.4 Response cache
 - Key = sha256(provider, model, prompt version, messages, schema). Stored in `.cobalt/ai-cache/`.
@@ -851,6 +855,8 @@ pnpm check:env              # verifies cobc, node, env
 pnpm test                   # unit + integration (no live AI)
 pnpm demo:verify            # headless characterization check
 pnpm dev                    # server :8787 + web :5173
+pnpm ai:check               # key accepted? models available? real rate limits (tiny requests)
+pnpm ai:live                # live explain → intent → propose → validate (uses real tokens; --fresh skips cache)
 ```
 `.env.example` (planned):
 ```
@@ -859,7 +865,10 @@ LLM_BASE_URL=https://api.groq.com/openai/v1
 GROQ_API_KEY=
 LLM_MODELS=openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b
 LLM_TPM_BUDGET=8000
-LLM_CONTEXT_TOKENS=3500
+LLM_RPM_BUDGET=30
+LLM_CONTEXT_TOKENS=3000
+LLM_MAX_OUTPUT_EXPLAIN=1200
+LLM_MAX_OUTPUT_PROPOSE=3000
 LLM_CACHE=on
 PORT=8787
 COBC_PATH=cobc
@@ -909,7 +918,10 @@ deterministic step still runs, and the presenter makes the fix manually in the e
   as field differences rather than a layout diff. Scope predicates are evaluated on baseline values. Records are joined
   across datasets by key value. `missing-expected` means none of a dataset's declared fields changed for an in-scope record.
 - GnuCOBOL semantics may differ from IBM/Unisys compilers.
-- Free-tier Groq limits restrict context size and live calls per minute.
+- Free-tier Groq limits restrict context size and live calls per minute. A proposal prompt carries ~2.8K tokens of
+  context (35 excerpts in the live run); lower-priority excerpts are dropped and listed.
+- Citations are required and verified for explanations. Proposal rationales may cite, but edits are verified
+  by anchors, compilation and characterization, not by citations.
 - Tax rules are simplified and illustrative; the Budget 2027 scenario is fictional.
 - FORTRAN is not implemented.
 
@@ -949,6 +961,9 @@ deterministic step still runs, and the presenter makes the fix manually in the e
 | D15 | Baseline builds are cached by content hash in `.cobalt/cache/builds/` | A full validation of the demo takes ~1–2 s (cold) or ~60 ms (cached) |
 | D16 | Cross-program flow through files is field-level: writer and reader record fields are matched by byte offset and size | "Why" paths stay precise (PAY-TDS-MON → PAY-TDS-MON) instead of marking every field of a read record as changed |
 | D17 | The formatter leaves valid fixed-format source byte-identical and only rewrites what violates the column rules | It can run on every edit (AI or human) without producing noisy diffs |
+| D18 | Prompts are fitted to the per-minute budget (input + max output) by shrinking the context pack; models are tried in order with cool-down on 429 | Verified on Groq: requests are admitted against max_completion_tokens, and a too-large request fails before any call |
+| D19 | AI edits are re-aligned to the file's columns using the model's copy of the original line, then formatted | Live run: models copy lines without the sequence area; without re-alignment diffs were correct but mis-indented |
+| D20 | Explanations stream with typographic hyphens normalised to ASCII; `explain.v2` requires `[[file:start-end]]` after every factual sentence | Live run of explain.v1 produced 0 citations and U+2011 hyphens that hid identifiers from verification |
 
 ### Phase 0 spike results (Gate 1, 2026-12-11, macOS arm64)
 - **GnuCOBOL:** `cobc (GnuCOBOL) 3.2.0` from Homebrew (`gnucobol 3.2_1`).
@@ -963,4 +978,4 @@ deterministic step still runs, and the presenter makes the fix manually in the e
   of our expander is feasible.
 - **Toolchain:** pnpm 11 blocks dependency build scripts by default, so `pnpm-workspace.yaml` sets
   `allowBuilds: { esbuild: true }`.
-- **Groq limits:** not yet observed (no key configured; due by Gate 5).
+- **Groq limits (Gate 5):** 8,000 tokens/min and 1,000 requests/day for each of `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`; admission counts input + `max_completion_tokens`.
