@@ -163,7 +163,9 @@ Notation: **FR-x** requirement, then *Input → Output*, behaviour, and acceptan
   (`WS-TDS-MONTHLY` → `ws`, `tds`, `monthly`) and a small domain synonym map (tax↔tds, salary↔gross…).
 - Graph expansion: top hits → definitions of referenced fields (with copybook origin), callers and callees,
   and PERFORM neighbours.
-- *AC:* the query "how is monthly TDS computed" returns TAXCALC's slab paragraph and `COMPUTE-TDS` in the top 3.
+- *AC (as built in Gate 4):* "how is monthly TDS computed" → `TAXCALC:4000-COMPUTE-CESS-TDS` first. "slab tax" →
+  `2100-TAX-ONE-SLAB` and `2000-COMPUTE-SLAB-TAX` first. Synonyms are weighted 0.35 relative to the words typed. A
+  shared copybook field is listed once.
 
 ### FR-7 Explanation (AI, streamed)
 - *Input:* a selected code range, a symbol, or a natural-language question.
@@ -480,7 +482,7 @@ interface Program { id: string; file: string; copies: {name: string; replacing?:
   usingParams: string[]; paragraphs: Paragraph[] }
 type NodeKind = 'program'|'copybook'|'paragraph'|'data'|'filedef'|'dataset';
 type EdgeKind = 'INCLUDES'|'DEFINES'|'CHILD_OF'|'REDEFINES'|'PERFORMS'|'CALLS'|'READS_FIELD'|'WRITES_FIELD'
-  |'DATAFLOW'|'READS_FILE'|'WRITES_FILE';
+  |'DATAFLOW'|'READS_FILE'|'WRITES_FILE'|'CONTAINS'|'RECORD_OF'|'BOUND_TO';   // last three added in Gate 4
 interface Edge { from: string; to: string; kind: EdgeKind; origin?: Origin; meta?: Record<string, unknown> }
 interface Hazard { kind: 'HARDCODED_TABLE_BOUND'|'TRUNCATION_RISK'|'DYNAMIC_CALL'|'REDEFINES_ALIAS';
   severity: 'high'|'medium'|'low'; origin: Origin; message: string; related: string[] }
@@ -896,6 +898,13 @@ deterministic step still runs, and the presenter makes the fix manually in the e
   computed, but only DISPLAY numerics are decoded in record diffs.
 - Job chain comes from `cobalt.json`, not JCL.
 - Impact data flow is field-level and conservative (no path sensitivity); it may over-report.
+- Control dependence is paragraph-level: a field read in a condition or subscript marks every write in that paragraph
+  (and the paragraphs it performs) as affected. Across files, fields are matched by byte offset and size between the
+  writer's and reader's record layouts.
+- Hazard heuristics: `HARDCODED_TABLE_BOUND` fires when an index or subscript is compared with a literal within ±1 of the
+  table's OCCURS. `TRUNCATION_RISK` compares integer digits for MOVE (medium) and an expression digit bound for
+  COMPUTE (low; `+`/`-` → max, `*` → sum, `/` by n digits → minus n−1).
+- Search synonyms are a small hand-written payroll/tax vocabulary.
 - Characterization decodes both runs with the **baseline** record layouts, so a change to an output record layout shows up
   as field differences rather than a layout diff. Scope predicates are evaluated on baseline values. Records are joined
   across datasets by key value. `missing-expected` means none of a dataset's declared fields changed for an in-scope record.
@@ -938,6 +947,8 @@ deterministic step still runs, and the presenter makes the fix manually in the e
 | D13 | Single Express server + Vite SPA in a pnpm monorepo | Minimal moving parts, parallel workstreams |
 | D14 | Validation does not care who wrote the change: patch, manual edit or AI all go through the same `validate()` pipeline | One trustworthy path, and the demo trap does not depend on the LLM |
 | D15 | Baseline builds are cached by content hash in `.cobalt/cache/builds/` | A full validation of the demo takes ~1–2 s (cold) or ~60 ms (cached) |
+| D16 | Cross-program flow through files is field-level: writer and reader record fields are matched by byte offset and size | "Why" paths stay precise (PAY-TDS-MON → PAY-TDS-MON) instead of marking every field of a read record as changed |
+| D17 | The formatter leaves valid fixed-format source byte-identical and only rewrites what violates the column rules | It can run on every edit (AI or human) without producing noisy diffs |
 
 ### Phase 0 spike results (Gate 1, 2026-12-11, macOS arm64)
 - **GnuCOBOL:** `cobc (GnuCOBOL) 3.2.0` from Homebrew (`gnucobol 3.2_1`).
