@@ -1,0 +1,17 @@
+{
+  "$comment": "Expectations for pnpm demo:verify. reference.patch is a test fixture only.",
+  "request": "request.md",
+  "intent": "intent.json",
+  "cases": [
+    {
+      "patch": "naive.patch",
+      "label": "Developer draft: copybook-only edit",
+      "expect": { "verdict": "needs-review", "unexpected": 0, "missingExpectedMin": 1, "missingExpectedIn": "FORM16OUT" }
+    },
+    {
+      "patch": "reference.patch",
+      "label": "Reference change (test fixture)",
+      "expect": { "verdict": "pass", "unexpected": 0, "missingExpected": 0, "expectedMin": 1 }
+    }
+  ]
+}

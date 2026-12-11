@@ -1,0 +1,9 @@
+{
+  "description": "Budget 2027: a new 35% slab applies only to taxable income above Rs 30,00,000. Nothing else changes.",
+  "scope": [{ "dataset": "PAYSLIPS", "field": "PAY-TAXABLE-ANN", "op": ">", "value": "3000000" }],
+  "expectChange": [
+    { "dataset": "PAYSLIPS", "fields": ["PAY-TAX-ANN", "PAY-CESS-ANN", "PAY-TDS-MON", "PAY-NET-MON"] },
+    { "dataset": "FORM16OUT", "fields": ["F16-TAX-ON-INCOME", "F16-CESS", "F16-TOTAL-TAX"] },
+    { "dataset": "DEPTRPT", "fields": ["*"] }
+  ]
+}

@@ -3,36 +3,120 @@
   "name": "demo-payroll",
   "description": "Illustrative Indian payroll batch (new-regime slabs). Tax rules simplified.",
   "sourceFormat": "fixed",
-  "programDirs": ["src"],
-  "copybookDirs": ["copybooks"],
-  "cobcFlags": ["-Wall"],
+  "programDirs": [
+    "src"
+  ],
+  "copybookDirs": [
+    "copybooks"
+  ],
+  "cobcFlags": [
+    "-Wall"
+  ],
   "executables": [
-    { "name": "payroll", "main": "src/PAYROLL.cbl", "link": ["src/TAXCALC.cbl"] },
-    { "name": "payrpt", "main": "src/PAYRPT.cbl", "link": [] },
-    { "name": "form16", "main": "src/FORM16.cbl", "link": [] }
+    {
+      "name": "payroll",
+      "main": "src/PAYROLL.cbl",
+      "link": [
+        "src/TAXCALC.cbl"
+      ]
+    },
+    {
+      "name": "payrpt",
+      "main": "src/PAYRPT.cbl",
+      "link": []
+    },
+    {
+      "name": "form16",
+      "main": "src/FORM16.cbl",
+      "link": []
+    }
   ],
   "datasets": {
     "EMPLOYEES": {
       "role": "input",
       "path": "data/EMPLOYEES.dat",
-      "layout": { "copybook": "EMPREC", "record": "EMP-REC" },
+      "layout": {
+        "copybook": "EMPREC",
+        "record": "EMP-REC"
+      },
       "key": "EMP-ID"
     },
     "PAYSLIPS": {
       "role": "output",
-      "layout": { "copybook": "PAYREC", "record": "PAY-REC" },
+      "layout": {
+        "copybook": "PAYREC",
+        "record": "PAY-REC"
+      },
       "key": "PAY-EMP-ID"
     },
-    "DEPTRPT": { "role": "output", "layout": { "report": true } },
+    "DEPTRPT": {
+      "role": "output",
+      "layout": {
+        "report": true
+      }
+    },
     "FORM16OUT": {
       "role": "output",
-      "layout": { "program": "src/FORM16.cbl", "record": "F16-REC" },
+      "layout": {
+        "program": "src/FORM16.cbl",
+        "record": "F16-REC"
+      },
       "key": "F16-EMP-ID"
     }
   },
   "jobSteps": [
-    { "step": "PAYROLL", "executable": "payroll", "dd": { "EMPIN": "EMPLOYEES", "PAYOUT": "PAYSLIPS" } },
-    { "step": "PAYRPT", "executable": "payrpt", "dd": { "PAYIN": "PAYSLIPS", "RPTOUT": "DEPTRPT" } },
-    { "step": "FORM16", "executable": "form16", "dd": { "EMPIN": "EMPLOYEES", "F16OUT": "FORM16OUT" } }
-  ]
+    {
+      "step": "PAYROLL",
+      "executable": "payroll",
+      "dd": {
+        "EMPIN": "EMPLOYEES",
+        "PAYOUT": "PAYSLIPS"
+      }
+    },
+    {
+      "step": "PAYRPT",
+      "executable": "payrpt",
+      "dd": {
+        "PAYIN": "PAYSLIPS",
+        "RPTOUT": "DEPTRPT"
+      }
+    },
+    {
+      "step": "FORM16",
+      "executable": "form16",
+      "dd": {
+        "EMPIN": "EMPLOYEES",
+        "F16OUT": "FORM16OUT"
+      }
+    }
+  ],
+  "boundaryInputs": {
+    "dataset": "EMPLOYEES",
+    "thresholds": [
+      {
+        "copybook": "TAXSLAB",
+        "table": "TAX-SLAB",
+        "column": "SLAB-LOWER"
+      },
+      {
+        "copybook": "TAXSLAB",
+        "constant": "TAX-REBATE-LIMIT"
+      }
+    ],
+    "delta": 1200,
+    "measure": {
+      "field": "EMP-BASIC-MON",
+      "offset": {
+        "copybook": "TAXSLAB",
+        "constant": "TAX-STD-DEDUCTION"
+      },
+      "divisor": 12
+    },
+    "keyPrefix": "B",
+    "template": {
+      "EMP-NAME": "BND {label}",
+      "EMP-PAN": "BNDRY0000X",
+      "EMP-DEPT": "TST"
+    }
+  }
 }
