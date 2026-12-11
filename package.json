@@ -14,13 +14,17 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:env": "tsx scripts/check-env.ts",
-    "demo:golden": "tsx scripts/golden.ts"
+    "demo:golden": "tsx scripts/golden.ts",
+    "demo:verify": "tsx scripts/demo-verify.ts",
+    "dev:server": "pnpm --filter @cobalt/server dev"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "~5.8.3",
-    "vitest": "^3.2.7"
+    "vitest": "^3.2.7",
+    "@cobalt/core": "workspace:*",
+    "@cobalt/server": "workspace:*"
   }
 }

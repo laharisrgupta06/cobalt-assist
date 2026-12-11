@@ -1,0 +1,288 @@
+/**
+ * Validation pipeline for a proposed change (human or AI — it makes no difference):
+ * apply → safety check → compile baseline + candidate → build inputs (sample + boundary) →
+ * run job chain on both → compare outputs field by field → classify against the change intent.
+ */
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  boundaryRecords,
+  classify,
+  collectThresholds,
+  compareRecords,
+  compareReport,
+  unifiedDiff,
+  type BoundaryRecord,
+  type Counts,
+  type DatasetComparison,
+  type DatasetResult,
+  type IntentSpec,
+  type Threshold,
+} from "@cobalt/core";
+import { buildAll, cobcVersion, type CompileResult } from "../cobc/runner.js";
+import { checkCandidate, type DenylistFinding } from "../cobc/denylist.js";
+import type { Config } from "../config.js";
+import { listFiles, type Workspace, type WorkspaceManager } from "../workspace/manager.js";
+import { confine } from "../workspace/paths.js";
+import { runJobChain, type StepResult } from "./job-runner.js";
+import { copybookLookup, datasetLayout } from "./repo-models.js";
+
+export type StageName =
+  | "apply"
+  | "safety"
+  | "compile-baseline"
+  | "compile-candidate"
+  | "inputs"
+  | "run-baseline"
+  | "run-candidate"
+  | "compare";
+
+export interface StageEvent {
+  stage: StageName;
+  status: "start" | "ok" | "fail" | "skip";
+  message?: string;
+  durationMs?: number;
+}
+
+export type Verdict = "pass" | "needs-review" | "blocked" | "compile-failed" | "run-failed";
+
+export interface ValidationRequest {
+  workspace: Workspace;
+  /** Repo-relative path → full new content. */
+  changes: Record<string, string>;
+  intent: IntentSpec;
+  source: "manual" | "patch" | "ai";
+  label: string;
+  request?: string;
+}
+
+export interface ValidationResult {
+  runId: string;
+  label: string;
+  source: ValidationRequest["source"];
+  request?: string;
+  startedAt: string;
+  finishedAt: string;
+  cobcVersion: string;
+  intent: IntentSpec;
+  changedFiles: string[];
+  diff: string;
+  safety: DenylistFinding[];
+  compile: { baseline: CompileResult[]; candidate: CompileResult[] };
+  inputs: {
+    dataset?: string;
+    sampleRecords: number;
+    boundary: Pick<BoundaryRecord, "key" | "label">[];
+    thresholds: Threshold[];
+  };
+  runs: { baseline: StepResult[]; candidate: StepResult[] };
+  characterization?: { datasets: DatasetResult[]; counts: Counts };
+  verdict: Verdict;
+  stages: StageEvent[];
+}
+
+const SOURCE_RE = /\.(cbl|cob|cpy)$/i;
+
+function sourceFiles(dir: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const rel of listFiles(dir))
+    if (SOURCE_RE.test(rel)) out[rel] = readFileSync(join(dir, rel), "utf8");
+  return out;
+}
+
+async function cachedBuild(
+  cfg: Config,
+  repoDir: string,
+  ws: Workspace,
+  version: string,
+): Promise<{ bin: string; results: CompileResult[] }> {
+  const h = createHash("sha256");
+  h.update(
+    `${cfg.COBC_PATH}\n${version}\n${JSON.stringify(ws.manifest.executables)}\n${ws.manifest.cobcFlags.join(" ")}\n`,
+  );
+  for (const [p, c] of Object.entries(sourceFiles(repoDir)).sort(([a], [b]) => a.localeCompare(b)))
+    h.update(`${p}\n${c}\n`);
+  const dir = join(cfg.COBALT_HOME, "cache", "builds", h.digest("hex").slice(0, 24));
+  const meta = join(dir, "compile.json");
+  if (existsSync(meta))
+    return {
+      bin: join(dir, "bin"),
+      results: JSON.parse(readFileSync(meta, "utf8")) as CompileResult[],
+    };
+  const results = await buildAll(
+    { cobc: cfg.COBC_PATH, timeoutMs: cfg.COMPILE_TIMEOUT_MS },
+    repoDir,
+    ws.manifest,
+    join(dir, "bin"),
+  );
+  if (results.every((r) => r.ok)) writeFileSync(meta, JSON.stringify(results));
+  return { bin: join(dir, "bin"), results };
+}
+
+export async function validate(
+  req: ValidationRequest,
+  deps: { cfg: Config; manager: WorkspaceManager },
+  onEvent: (e: StageEvent) => void = () => {},
+): Promise<ValidationResult> {
+  const { cfg, manager } = deps;
+  const ws = req.workspace;
+  const run = manager.newRun();
+  const stages: StageEvent[] = [];
+  const emit = (e: StageEvent): void => {
+    stages.push(e);
+    onEvent(e);
+  };
+  const timed = async <T>(stage: StageName, fn: () => Promise<T> | T): Promise<T> => {
+    emit({ stage, status: "start" });
+    const t0 = Date.now();
+    const v = await fn();
+    emit({ stage, status: "ok", durationMs: Date.now() - t0 });
+    return v;
+  };
+  const startedAt = new Date().toISOString();
+  const version = await cobcVersion({ cobc: cfg.COBC_PATH, timeoutMs: 10_000 });
+  const result: ValidationResult = {
+    runId: run.id,
+    label: req.label,
+    source: req.source,
+    ...(req.request ? { request: req.request } : {}),
+    startedAt,
+    finishedAt: startedAt,
+    cobcVersion: version,
+    intent: req.intent,
+    changedFiles: [],
+    diff: "",
+    safety: [],
+    compile: { baseline: [], candidate: [] },
+    inputs: { sampleRecords: 0, boundary: [], thresholds: [] },
+    runs: { baseline: [], candidate: [] },
+    verdict: "pass",
+    stages,
+  };
+  const finish = (verdict: Verdict): ValidationResult => {
+    result.verdict = verdict;
+    result.finishedAt = new Date().toISOString();
+    writeFileSync(join(run.dir, "result.json"), JSON.stringify(result, null, 2));
+    return result;
+  };
+
+  // 1. Apply the change to a candidate copy; the workspace baseline is never touched.
+  const baseDir = join(run.dir, "baseline");
+  const candDir = join(run.dir, "candidate");
+  await timed("apply", () => {
+    cpSync(ws.baseline, baseDir, { recursive: true });
+    cpSync(ws.baseline, candDir, { recursive: true });
+    for (const [rel, content] of Object.entries(req.changes)) {
+      const before = existsSync(join(baseDir, rel))
+        ? readFileSync(confine(baseDir, rel), "utf8")
+        : "";
+      if (before === content) continue;
+      writeFileSync(confine(candDir, rel), content);
+      result.changedFiles.push(rel);
+      result.diff += unifiedDiff(rel, before, content);
+    }
+    writeFileSync(join(run.dir, "intent.json"), JSON.stringify(req.intent, null, 2));
+  });
+
+  // 2. Static safety check before any candidate code runs.
+  result.safety = await timed("safety", () =>
+    checkCandidate(sourceFiles(candDir), sourceFiles(baseDir)),
+  );
+  if (result.safety.length > 0) {
+    emit({
+      stage: "safety",
+      status: "fail",
+      message: `${result.safety.length} blocked construct(s)`,
+    });
+    return finish("blocked");
+  }
+
+  // 3. Compile.
+  const baseBuild = await timed("compile-baseline", () => cachedBuild(cfg, baseDir, ws, version));
+  result.compile.baseline = baseBuild.results;
+  const candBuild = await timed("compile-candidate", () => cachedBuild(cfg, candDir, ws, version));
+  result.compile.candidate = candBuild.results;
+  if (!baseBuild.results.every((r) => r.ok) || !candBuild.results.every((r) => r.ok)) {
+    emit({ stage: "compile-candidate", status: "fail", message: "compilation failed" });
+    return finish("compile-failed");
+  }
+
+  // 4. Inputs: sample datasets plus boundary records derived from thresholds in both versions of the code.
+  const inputs = await timed("inputs", () => {
+    const content: Record<string, string> = {};
+    for (const [name, ds] of Object.entries(ws.manifest.datasets)) {
+      if (ds.role === "input" && ds.path)
+        content[name] = readFileSync(join(baseDir, ds.path), "utf8");
+    }
+    const b = ws.manifest.boundaryInputs;
+    if (b) {
+      const lookups = [copybookLookup(baseDir, ws.manifest), copybookLookup(candDir, ws.manifest)];
+      const thresholds = collectThresholds(b.thresholds, lookups);
+      const offsetItem = b.measure.offset
+        ? lookups[0]?.(b.measure.offset.copybook)?.data.items.find(
+            (i) => i.name === b.measure.offset?.constant.toUpperCase(),
+          )
+        : undefined;
+      const ds = ws.manifest.datasets[b.dataset];
+      const layout = ds ? datasetLayout(baseDir, ws.manifest, ds.layout, ds.key) : undefined;
+      if (!layout) throw new Error(`boundary dataset ${b.dataset} has no record layout`);
+      const recs = boundaryRecords(b, thresholds, offsetItem?.value?.text ?? "0", layout);
+      const existing = content[b.dataset] ?? "";
+      result.inputs.sampleRecords = existing.split("\n").filter((l) => l.length > 0).length;
+      content[b.dataset] = existing + recs.map((r) => `${r.text}\n`).join("");
+      result.inputs = {
+        ...result.inputs,
+        dataset: b.dataset,
+        boundary: recs.map((r) => ({ key: r.key, label: r.label })),
+        thresholds,
+      };
+    }
+    return content;
+  });
+
+  // 5. Run the job chain on both versions with identical inputs.
+  const baseRun = await timed("run-baseline", () =>
+    runJobChain(
+      ws.manifest,
+      baseBuild.bin,
+      join(run.dir, "io-baseline"),
+      inputs,
+      cfg.RUN_TIMEOUT_MS,
+    ),
+  );
+  const candRun = await timed("run-candidate", () =>
+    runJobChain(
+      ws.manifest,
+      candBuild.bin,
+      join(run.dir, "io-candidate"),
+      inputs,
+      cfg.RUN_TIMEOUT_MS,
+    ),
+  );
+  result.runs = { baseline: baseRun.steps, candidate: candRun.steps };
+  if (!baseRun.ok || !candRun.ok) {
+    emit({ stage: "run-candidate", status: "fail", message: "a job step failed" });
+    return finish("run-failed");
+  }
+
+  // 6. Compare outputs and classify against the intent.
+  result.characterization = await timed("compare", () => {
+    const comparisons: DatasetComparison[] = [];
+    for (const [name, ds] of Object.entries(ws.manifest.datasets)) {
+      if (ds.role !== "output") continue;
+      const before = baseRun.outputs[name] ?? "";
+      const after = candRun.outputs[name] ?? "";
+      const layout = datasetLayout(baseDir, ws.manifest, ds.layout, ds.key);
+      comparisons.push(
+        layout
+          ? { dataset: name, records: compareRecords(layout, before, after) }
+          : { dataset: name, report: compareReport(before, after) },
+      );
+    }
+    return classify(req.intent, comparisons);
+  });
+  const c = result.characterization.counts;
+  mkdirSync(run.dir, { recursive: true });
+  return finish(c.unexpected === 0 && c.missingExpected === 0 ? "pass" : "needs-review");
+}
