@@ -647,6 +647,12 @@ no surcharge.
 ### 10.3 Test inputs and expected outputs
 - Sample: `EMPLOYEES.dat` (20 records). Boundary: generated from decoded slabs (thresholds ±1 rupee,
   rebate limit ±1, the new ₹30L threshold).
+- Boundary inputs (Gate 3): `cobalt.json` → `boundaryInputs` takes thresholds from the decoded `TAX-SLAB` table and
+  `TAX-REBATE-LIMIT`. Thresholds that differ only in formatting are merged, and the **union of baseline and candidate**
+  thresholds is used, so a new slab such as ₹30L is tested too. Each threshold *t* gets three records at *t* − ₹1,200,
+  *t* and *t* + ₹1,200 annual taxable income (monthly basic = floor((t + 75,000 ± 1,200)/12)). The "at" point is floored
+  so it never lands just above *t*, where a sub-paisa tax change would round away and be misread as missing-expected.
+  That gives 8 thresholds → 24 records (44 employees in total per run).
 - Golden outputs: produced by **actually running** the baseline with cobc in Phase 1, reviewed by a human
   against hand calculations for 4 representative employees (recorded in `demo-repo/README.md`), then
   committed under `demo-repo/expected/`.
@@ -890,6 +896,9 @@ deterministic step still runs, and the presenter makes the fix manually in the e
   computed, but only DISPLAY numerics are decoded in record diffs.
 - Job chain comes from `cobalt.json`, not JCL.
 - Impact data flow is field-level and conservative (no path sensitivity); it may over-report.
+- Characterization decodes both runs with the **baseline** record layouts, so a change to an output record layout shows up
+  as field differences rather than a layout diff. Scope predicates are evaluated on baseline values. Records are joined
+  across datasets by key value. `missing-expected` means none of a dataset's declared fields changed for an in-scope record.
 - GnuCOBOL semantics may differ from IBM/Unisys compilers.
 - Free-tier Groq limits restrict context size and live calls per minute.
 - Tax rules are simplified and illustrative; the Budget 2027 scenario is fictional.
@@ -927,6 +936,8 @@ deterministic step still runs, and the presenter makes the fix manually in the e
 | D11 | Demo trap is triggered by a human draft, not by hoping the LLM errs | Deterministic, honest, repeatable on stage |
 | D12 | Local laptop demo; Docker as P1 | Reliability; free-tier tokens not exposed publicly |
 | D13 | Single Express server + Vite SPA in a pnpm monorepo | Minimal moving parts, parallel workstreams |
+| D14 | Validation does not care who wrote the change: patch, manual edit or AI all go through the same `validate()` pipeline | One trustworthy path, and the demo trap does not depend on the LLM |
+| D15 | Baseline builds are cached by content hash in `.cobalt/cache/builds/` | A full validation of the demo takes ~1–2 s (cold) or ~60 ms (cached) |
 
 ### Phase 0 spike results (Gate 1, 2026-12-11, macOS arm64)
 - **GnuCOBOL:** `cobc (GnuCOBOL) 3.2.0` from Homebrew (`gnucobol 3.2_1`).
