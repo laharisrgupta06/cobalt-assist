@@ -16,7 +16,9 @@
     "check:env": "tsx scripts/check-env.ts",
     "demo:golden": "tsx scripts/golden.ts",
     "demo:verify": "tsx scripts/demo-verify.ts",
-    "dev:server": "pnpm --filter @cobalt/server dev"
+    "dev:server": "pnpm --filter @cobalt/server dev",
+    "ai:check": "tsx scripts/ai-check.ts",
+    "ai:live": "tsx scripts/ai-live.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
