@@ -255,3 +255,46 @@ export function findConstantTables(dd: DataDivision): ConstantTable[] {
   }
   return tables;
 }
+
+/**
+ * Encode a record from named field values (elementary, non-REDEFINES, first occurrence).
+ * Unnamed numeric fields become zeros, other fields spaces. Numeric values are decimal strings ("106250.00").
+ */
+export function encodeRecord(
+  dd: DataDivision,
+  recordId: string,
+  values: Record<string, string>,
+): string {
+  const byId = index(dd);
+  const rec = byId.get(recordId);
+  if (!rec) throw new Error(`unknown record ${recordId}`);
+  const buf: string[] = Array.from({ length: rec.size ?? 0 }, () => " ");
+  const unknown = new Set(Object.keys(values));
+  const walk = (item: DataItem): void => {
+    if (item.redefines) return;
+    if (item.childIds.length === 0) {
+      const size = item.size ?? 0;
+      const numeric = item.pic?.category === "numeric";
+      const given = values[item.name];
+      unknown.delete(item.name);
+      const text =
+        given !== undefined
+          ? formatDisplayValue(
+              { kind: numeric ? "numeric" : "string", text: given },
+              item.pic,
+              size,
+            )
+          : (numeric ? "0" : " ").repeat(size);
+      for (let k = 0; k < size; k++) buf[(item.offset ?? 0) + k] = text[k] ?? " ";
+      return;
+    }
+    for (const cid of item.childIds) {
+      const child = byId.get(cid);
+      if (child) walk(child);
+    }
+  };
+  walk(rec);
+  if (unknown.size > 0)
+    throw new Error(`no such field(s) in ${rec.name}: ${[...unknown].join(", ")}`);
+  return buf.join("");
+}
