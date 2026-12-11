@@ -70,6 +70,15 @@ definitions.
 Branches `feat/<area>-<topic>`, `fix/…`, `docs/…`; Conventional Commits; small logical commits; `main` always
 demo-able; no force-push to `main`; never commit `.env`, `.cobalt/`, build outputs or credentials.
 
+## Execution protocol (gated)
+- Work follows the gates in plan.md §14. Run one gate at a time (at most two phases per gate). Never run the whole project at once.
+- Each gate uses its own branch `feat/g<N>-<topic>`. Finish with the gate's acceptance tests actually run and a report.
+  Then **wait for explicit user approval** before merging to `main` and starting the next gate.
+- Stop and ask the user about missing credentials, external setup (accounts, installs beyond the gate's scope),
+  blockers, architecture changes or scope changes.
+- Do not skip phases or leave critical functionality incomplete to save time. If behind schedule, follow the cut order
+  in plan.md §14.4 and tell the user.
+
 ## Documentation
 Keep plan.md §13 (scope), §18 (limitations) and §20 (decisions) in sync with reality. Record Phase 0 spike
 findings in §20. End every phase with a report: summary, files changed, commands run, tests and actual results,

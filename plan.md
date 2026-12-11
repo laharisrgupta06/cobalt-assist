@@ -748,22 +748,66 @@ no surcharge.
 
 ---
 
-## 14. Implementation roadmap (~12 h, 3 streams; adjust if 2 coders: merge streams B+C)
+## 14. Implementation roadmap: gated execution
 
-| Phase | Time | Owner | Objectives | Key files | Acceptance criteria / tests |
-|---|---|---|---|---|---|
-| **0. Foundations & spikes** | 0:00–1:00 | All | Scaffold workspace; install GnuCOBOL; spike: compile+run a 10-line program with a copybook, DD_ env file mapping, `-ftrace` output, Groq key smoke call | root configs, `.env.example`, `scripts/check-env.ts` | `pnpm check:env` green (cobc found, key present); spike notes recorded in plan.md §20 |
-| **1. Demo dataset** | 0:45–2:30 | B | Write the 4 programs + 3 copybooks + data; manifest; run baseline; hand-verify 4 employees; write `naive.patch` and `reference.patch` | `demo-repo/**` | All programs compile with `-Wall` and no errors; golden outputs committed; naive vs reference differ only as designed (checked with plain `diff`) |
-| **2. Core analyzer** | 1:00–5:00 | A | Line model, preprocess, data parser + PIC + layout + constant tables, procedure parser, symbols, graph, impact + hazards, search, context pack, formatter | `packages/core/**` | Unit tests: REPLACING, PIC decode table, layout offsets, TAXSLAB decode (7 rows), graph edges in FR-4, impact AC in FR-5, formatter column rules; snapshot of demo index |
-| **3. Server: validation & characterization** | 2:30–6:00 | B | Workspace manager, cobc runner + diagnostics + denylist, job runner, harness (layout diff, classify, boundary), evidence report, `demo:verify` | `apps/server/src/{workspace,cobc,characterize,evidence}`, `scripts/demo-verify.ts` | `pnpm demo:verify`: naive → missing-expected ≥ 1 in FORM16; reference → 0 unexpected/0 missing; a forced syntax error yields parsed diagnostics with the correct line |
-| **4. AI layer** | 1:00–5:00 | C | Provider, governor, cache, prompts, verify, routes `explain` (SSE), `change/intent`, `change/propose`, repair loop | `apps/server/src/ai/**`, `routes/{explain,change,ai}.ts` | Unit: governor picks a fallback on simulated 429; citation verifier flags bad refs; zod rejects malformed JSON. Manual: live explain on TAXCALC returns verified citations |
-| **5. Web UI** | 3:00–8:00 | C (+A after core) | Shell, explorer, Monaco + COBOL Monarch, panels, map, SSE client, diff view, tests table, AI status | `apps/web/src/**` | Click-through of §17 works against the live server; no console errors |
-| **6. Integration & demo hardening** | 8:00–10:30 | All | Full rehearsal ×3; fix bugs; warm the cache with real calls; projector mode; README quick start | all | §17 runs end-to-end twice in a row on a fresh clone; `pnpm test` and `demo:verify` green |
-| **7. Buffer + P1** | 10:30–12:00 | — | P1 items in order; final docs sync | — | plan.md §18/§20 updated to match reality |
+The work is split into 10 phases grouped into **8 gates**. Each gate holds at most two closely related phases.
+Gates run one at a time. Each one ends with tests that were actually run, a progress report, and **explicit approval**
+before the next gate starts. Characterization (G3) deliberately comes before the procedure parser (G4), so the core
+claim, "it compiles but is still wrong, and we can prove it", works without AI or UI as early as possible.
 
-Dependencies: Phase 2 tests and Phase 3 need Phase 1's dataset. Stream A starts on a tiny inline fixture until
-the dataset lands. Phase 4 needs the `ContextPack` type (agreed in Phase 0, stubbed first). Phase 5 can mock
-API responses typed from `packages/core` until the routes exist.
+| Gate | Phases | Estimate | Milestone |
+|---|---|---|---|
+| **G1** | 1. Foundations and environment checks + 2. Demo COBOL dataset and golden outputs | ~2 h | **M1: the COBOL baseline runs** |
+| **G2** | 3. Core I: source model, COPY/REPLACING + source map, data division, PIC, layouts, constant tables | ~1.5 h | — |
+| **G3** | 4. Validation and characterization engine (server skeleton, cobc runner, diagnostics, denylist, job runner, layout diff, classifier, boundary inputs, evidence, `demo:verify`) | ~2 h | **M2: a working proof without AI** |
+| **G4** | 5. Core II: procedure parser, symbols, graph, impact + hazards, search + context packs, formatter | ~2 h | **M3: impact analysis flags FORM16** |
+| **G5** | 6. Server API (read-only routes) + Groq AI layer (provider, governor, cache, prompts, verification, explain/intent/propose/repair) | ~1.5–2 h | **M4: AI answers checked against the code** |
+| **G6** | 7. UI I: shell, explorer, Monaco + COBOL, map, data dictionary, Impact and Explain panels | ~1.5–2 h | — |
+| **G7** | 8. UI II: change request, intent card, diff, validation timeline, tests table, approval, AI status, reset | ~1.5–2 h | **M5: the full demo flow works in the UI** |
+| **G8** | 9. Integration and rehearsal + 10. P1 extras (time-boxed) | ~1.5–2 h | **M6: ready for the demo** |
+
+### 14.1 Acceptance criteria per gate
+- **G1:** `pnpm check:env` passes. All demo programs compile with `cobc -x -Wall` without errors. Golden outputs come
+  from real runs. Four employees match hand calculations. `naive.patch` changes PAYROLL outputs but not FORM16.
+  `reference.patch` changes both. Spike findings are recorded in §20.
+- **G2:** the TAXSLAB table decodes to 7 rows. Copybook items report their copybook origin line. Unit tests cover REPLACING,
+  PIC decoding and layout offsets.
+- **G3:** `pnpm demo:verify` passes. Naive gives ≥ 1 missing-expected in FORM16. Reference gives 0 unexpected and 0 missing.
+  A forced syntax error is parsed to the correct line.
+- **G4:** the index snapshot is stable. Seeding TAXSLAB reaches TAXCALC, FORM16, PAYROLL (via CALL) and PAYRPT (via dataset).
+  The `HARDCODED_TABLE_BOUND` hazard is reported at the exact FORM16 line. Formatter column rules are tested.
+- **G5:** fake-provider tests pass (429 fallback, bad citation flagged, malformed JSON rejected). One live explanation and
+  one live proposal succeed via Groq.
+- **G6:** demo steps 0:20–2:00 (§17) work against the live server.
+- **G7:** the complete §17 script works in the browser.
+- **G8:** §17 runs end-to-end twice in a row on a fresh clone. `pnpm test` and `demo:verify` pass. Docs are synced.
+
+### 14.2 Dependencies
+```
+G1 → G2 → G3 → G4 → G5 → G6 → G7 → G8   (critical path)
+```
+G3 needs only G2's layouts. G5 needs G4's context packs and G3's validation for the repair loop. G6 needs G5's read-only routes.
+
+### 14.3 Parallel team work (no overlapping code)
+| During | Teammate task |
+|---|---|
+| G1 | Hand-calculate tax for 4 employees; each developer creates their own Groq key, plus a fresh key reserved for demo day |
+| G2–G4 | Pitch deck, architecture slide, the "compiled but wrong" story |
+| G5–G7 | Review each gate's output in the browser; speaker notes for each demo step |
+| G8 | Timed rehearsals; one person plays a judge |
+Option (not default): a teammate builds G6 against G5's API types while G7 proceeds. This adds merge risk in `apps/web`.
+
+### 14.4 Cut order if behind schedule
+1. Paragraph-level flow view, AI purpose summaries for data items, P1 extras.
+2. Replace the dependency map with an impact list that has "why" paths.
+3. Reduce the repair loop to 1 attempt.
+**Never cut:** real compile output, characterization with classification, impact analysis finding the FORM16 hazard,
+citation verification, the approval gate.
+
+### 14.5 Gate protocol
+Work happens on a branch per gate (`feat/g<N>-<topic>`) with small commits, pushed. A gate report covers: summary, files changed,
+commands run, tests with actual output, open issues, next steps. On approval: merge to `main` (fast-forward when possible), push,
+and start only the next gate. Stop and ask about missing credentials, blockers, architecture changes or scope changes.
 
 ---
 
