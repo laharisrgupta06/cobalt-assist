@@ -623,7 +623,7 @@ Tax figures are **modelled on the new-regime slabs and are illustrative**. The "
 | `copybooks/TAXSLAB.cpy` | Tax constants | `TAX-SLAB-VALUES` (VALUE FILLERs) **REDEFINED** as `TAX-SLAB OCCURS 7 INDEXED BY SLAB-IX` (LOWER, RATE); `TAX-SLAB-COUNT VALUE 7`; STD-DEDUCTION 75000; REBATE-LIMIT 1200000; CESS-RATE 0.04 |
 | `src/PAYROLL.cbl` | Monthly batch driver | Reads EMPLOYEES, computes gross, `CALL 'TAXCALC' USING …`, writes PAYSLIPS |
 | `src/TAXCALC.cbl` | Tax subprogram | Slab loop **bounded by `TAX-SLAB-COUNT`** (good practice), rebate, cess, monthly TDS (ROUNDED) |
-| `src/FORM16.cbl` | Year-end annual tax statement | Recomputes annual tax with its own slab loop **`UNTIL SLAB-IX > 7`** (legacy hard-coded bound — the trap) |
+| `src/FORM16.cbl` | Year-end annual tax statement | Recomputes annual tax with its own slab loop, hard-coding the bound **`7` in two places** (`UNTIL SLAB-IX > 7`, `IF SLAB-IX < 7`): the trap. Output layout `F16-REC` is defined inline in the FD, not in a copybook |
 | `src/PAYRPT.cbl` | Department summary report | Reads PAYSLIPS, totals per DEPT, writes DEPTRPT (print-style lines) |
 | `data/EMPLOYEES.dat` | 20 sample employees | Spread across all slabs, including rebate edge and > ₹30L earners |
 
@@ -924,5 +924,17 @@ deterministic step still runs, and the presenter makes the fix manually in the e
 | D12 | Local laptop demo; Docker as P1 | Reliability; free-tier tokens not exposed publicly |
 | D13 | Single Express server + Vite SPA in a pnpm monorepo | Minimal moving parts, parallel workstreams |
 
-Phase 0 spike results (to fill in): GnuCOBOL version · DD_ mapping works? · `-ftrace` output format ·
-Groq account limits observed.
+### Phase 0 spike results (Gate 1, 2026-12-11, macOS arm64)
+- **GnuCOBOL:** `cobc (GnuCOBOL) 3.2.0` from Homebrew (`gnucobol 3.2_1`).
+- **File mapping:** `SELECT … ASSIGN TO "EMPIN"` resolves through the `DD_EMPIN` env var, and works with a cleared
+  env (`env -i PATH=…`). The job runner uses this. No manifest-path fallback is needed.
+- **Static CALL:** `cobc -x MAIN.cbl SUB.cbl` links the subprogram, and `CALL "SUB" USING …` works.
+- **Paragraph trace:** compiling with `-ftrace` and running with `COB_SET_TRACE=Y COB_TRACE_FILE=<path>` writes lines like
+  `Program-Id:  TAXCALC   Paragraph: 2100-TAX-ONE-SLAB   Line: 41` plus `Entry:`/`Exit:` lines. P1 coverage is feasible.
+- **Diagnostics:** `cobc -fsyntax-only` prints `FILE.cbl:9: error: 'L-INX' is not defined`, followed by a source excerpt.
+  Exit code 1.
+- **Preprocessor:** `cobc -E -I copybooks` emits `#line N "file"` markers around copybook text, so the P1 cross-check
+  of our expander is feasible.
+- **Toolchain:** pnpm 11 blocks dependency build scripts by default, so `pnpm-workspace.yaml` sets
+  `allowBuilds: { esbuild: true }`.
+- **Groq limits:** not yet observed (no key configured; due by Gate 5).

@@ -76,7 +76,7 @@ async function checkCobc(cobc: string): Promise<Check[]> {
     checks.push({
       name: "cobc compiles and runs a program",
       status: "fail",
-      detail: err instanceof Error ? err.message.split("\n")[0] ?? "" : String(err),
+      detail: err instanceof Error ? (err.message.split("\n")[0] ?? "") : String(err),
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -109,7 +109,9 @@ async function main(): Promise<void> {
   for (const c of checks) console.log(`${icon[c.status]} ${c.name.padEnd(36)} ${c.detail}`);
   const failed = checks.filter((c) => c.status === "fail").length;
   const warned = checks.filter((c) => c.status === "warn").length;
-  console.log(`\n${failed === 0 ? "Environment OK" : "Environment NOT ready"} (${failed} failed, ${warned} warnings)`);
+  console.log(
+    `\n${failed === 0 ? "Environment OK" : "Environment NOT ready"} (${failed} failed, ${warned} warnings)`,
+  );
   process.exitCode = failed === 0 ? 0 : 1;
 }
 
