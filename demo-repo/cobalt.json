@@ -1,0 +1,38 @@
+{
+  "$comment": "CobaltAssist manifest: how to build and run this COBOL repo as a batch job chain.",
+  "name": "demo-payroll",
+  "description": "Illustrative Indian payroll batch (new-regime slabs). Tax rules simplified.",
+  "sourceFormat": "fixed",
+  "programDirs": ["src"],
+  "copybookDirs": ["copybooks"],
+  "cobcFlags": ["-Wall"],
+  "executables": [
+    { "name": "payroll", "main": "src/PAYROLL.cbl", "link": ["src/TAXCALC.cbl"] },
+    { "name": "payrpt", "main": "src/PAYRPT.cbl", "link": [] },
+    { "name": "form16", "main": "src/FORM16.cbl", "link": [] }
+  ],
+  "datasets": {
+    "EMPLOYEES": {
+      "role": "input",
+      "path": "data/EMPLOYEES.dat",
+      "layout": { "copybook": "EMPREC", "record": "EMP-REC" },
+      "key": "EMP-ID"
+    },
+    "PAYSLIPS": {
+      "role": "output",
+      "layout": { "copybook": "PAYREC", "record": "PAY-REC" },
+      "key": "PAY-EMP-ID"
+    },
+    "DEPTRPT": { "role": "output", "layout": { "report": true } },
+    "FORM16OUT": {
+      "role": "output",
+      "layout": { "program": "src/FORM16.cbl", "record": "F16-REC" },
+      "key": "F16-EMP-ID"
+    }
+  },
+  "jobSteps": [
+    { "step": "PAYROLL", "executable": "payroll", "dd": { "EMPIN": "EMPLOYEES", "PAYOUT": "PAYSLIPS" } },
+    { "step": "PAYRPT", "executable": "payrpt", "dd": { "PAYIN": "PAYSLIPS", "RPTOUT": "DEPTRPT" } },
+    { "step": "FORM16", "executable": "form16", "dd": { "EMPIN": "EMPLOYEES", "F16OUT": "FORM16OUT" } }
+  ]
+}

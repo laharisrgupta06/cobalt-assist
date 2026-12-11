@@ -1,0 +1,21 @@
+diff --git a/copybooks/TAXSLAB.cpy b/copybooks/TAXSLAB.cpy
+--- a/copybooks/TAXSLAB.cpy
++++ b/copybooks/TAXSLAB.cpy
+@@ -18,12 +18,15 @@
+            05  FILLER              PIC V9(4)   VALUE .25.
+            05  FILLER              PIC 9(9)V99 VALUE 2400000.
+            05  FILLER              PIC V9(4)   VALUE .30.
++      *    BUDGET 2027: NEW 35% SLAB ABOVE RS 30,00,000
++           05  FILLER              PIC 9(9)V99 VALUE 3000000.
++           05  FILLER              PIC V9(4)   VALUE .35.
+        01  TAX-SLAB-TABLE REDEFINES TAX-SLAB-VALUES.
+-           05  TAX-SLAB            OCCURS 7 TIMES
++           05  TAX-SLAB            OCCURS 8 TIMES
+                                    INDEXED BY SLAB-IX.
+                10  SLAB-LOWER      PIC 9(9)V99.
+                10  SLAB-RATE       PIC V9(4).
+-       01  TAX-SLAB-COUNT          PIC 9(2)    VALUE 7.
++       01  TAX-SLAB-COUNT          PIC 9(2)    VALUE 8.
+        01  TAX-STD-DEDUCTION       PIC 9(7)V99 VALUE 75000.
+        01  TAX-REBATE-LIMIT        PIC 9(9)V99 VALUE 1200000.
+        01  TAX-CESS-RATE           PIC V99     VALUE .04.
