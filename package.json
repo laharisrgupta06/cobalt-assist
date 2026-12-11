@@ -1,0 +1,26 @@
+{
+  "name": "cobalt-assist",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Evidence-backed change workbench for COBOL",
+  "type": "module",
+  "packageManager": "pnpm@11.28.12",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check:env": "tsx scripts/check-env.ts",
+    "demo:golden": "tsx scripts/golden.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "~5.8.3",
+    "vitest": "^3.2.7"
+  }
+}

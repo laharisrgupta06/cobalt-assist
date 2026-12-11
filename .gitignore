@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.cobalt/
+*.log
+.DS_Store
+coverage/
+# compiled COBOL artefacts
+*.so
+*.dylib
+*.o
+/demo-repo/build/
