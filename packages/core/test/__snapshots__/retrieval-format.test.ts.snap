@@ -1,0 +1,113 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`demo index snapshot > is stable 1`] = `
+{
+  "calls": [
+    "para:PAYROLL:2000-PROCESS-EMPLOYEE -CALLS-> program:TAXCALC",
+    "program:PAYROLL -CALLS-> program:TAXCALC",
+    "file:PAYROLL:EMP-FILE -BOUND_TO-> dataset:EMPLOYEES",
+    "file:PAYROLL:PAY-FILE -BOUND_TO-> dataset:PAYSLIPS",
+    "file:PAYRPT:PAY-FILE -BOUND_TO-> dataset:PAYSLIPS",
+    "file:PAYRPT:RPT-FILE -BOUND_TO-> dataset:DEPTRPT",
+    "file:FORM16:EMP-FILE -BOUND_TO-> dataset:EMPLOYEES",
+    "file:FORM16:F16-FILE -BOUND_TO-> dataset:FORM16OUT",
+  ],
+  "hazards": [
+    "high HARDCODED_TABLE_BOUND src/FORM16.cbl:55",
+    "high HARDCODED_TABLE_BOUND src/FORM16.cbl:73",
+    "medium TRUNCATION_RISK src/PAYRPT.cbl:113",
+    "medium TRUNCATION_RISK src/PAYRPT.cbl:114",
+    "medium TRUNCATION_RISK src/PAYRPT.cbl:115",
+    "medium TRUNCATION_RISK src/PAYRPT.cbl:120",
+    "medium TRUNCATION_RISK src/PAYRPT.cbl:121",
+    "medium TRUNCATION_RISK src/PAYRPT.cbl:122",
+    "low TRUNCATION_RISK src/FORM16.cbl:65",
+    "low TRUNCATION_RISK src/TAXCALC.cbl:63",
+    "low TRUNCATION_RISK src/TAXCALC.cbl:64",
+  ],
+  "programs": [
+    {
+      "copies": [
+        "EMPREC",
+        "TAXSLAB",
+      ],
+      "id": "FORM16",
+      "paragraphs": [
+        "MAIN-LINE@39-45:6",
+        "EMP-LOOP@46-70:19",
+        "SLAB-CALC@71-86:9",
+      ],
+    },
+    {
+      "copies": [
+        "EMPREC",
+        "PAYREC",
+      ],
+      "id": "PAYROLL",
+      "paragraphs": [
+        "0000-MAIN@39-43:4",
+        "1000-INITIALIZE@44-53:7",
+        "1100-READ-EMPLOYEE@54-58:3",
+        "2000-PROCESS-EMPLOYEE@59-65:6",
+        "2100-COMPUTE-GROSS@66-69:2",
+        "2200-BUILD-PAYSLIP@70-79:9",
+        "9000-FINALIZE@80-83:2",
+      ],
+    },
+    {
+      "copies": [
+        "PAYREC",
+      ],
+      "id": "PAYRPT",
+      "paragraphs": [
+        "0000-MAIN@61-68:6",
+        "1000-READ-PAYSLIP@69-70:2",
+        "2000-ACCUMULATE@71-95:14",
+        "2100-ADD-TO-DEPT@96-104:8",
+        "3000-WRITE-REPORT@105-116:9",
+        "3100-WRITE-DEPT-LINE@117-123:6",
+      ],
+    },
+    {
+      "copies": [
+        "TAXSLAB",
+      ],
+      "id": "TAXCALC",
+      "paragraphs": [
+        "0000-MAIN@22-28:6",
+        "1000-COMPUTE-TAXABLE@29-35:3",
+        "2000-COMPUTE-SLAB-TAX@36-39:1",
+        "2100-TAX-ONE-SLAB@40-55:9",
+        "3000-APPLY-REBATE@56-61:2",
+        "4000-COMPUTE-CESS-TDS@62-65:2",
+      ],
+    },
+  ],
+  "stats": {
+    "edges": {
+      "BOUND_TO": 6,
+      "CALLS": 2,
+      "CHILD_OF": 114,
+      "CONTAINS": 22,
+      "DATAFLOW": 91,
+      "DEFINES": 158,
+      "INCLUDES": 6,
+      "PERFORMS": 20,
+      "READS_FIELD": 97,
+      "READS_FILE": 3,
+      "RECORD_OF": 6,
+      "REDEFINES": 2,
+      "WRITES_FIELD": 80,
+      "WRITES_FILE": 3,
+    },
+    "nodes": {
+      "copybook": 3,
+      "data": 161,
+      "dataset": 4,
+      "file": 6,
+      "paragraph": 22,
+      "program": 4,
+    },
+  },
+}
+`;

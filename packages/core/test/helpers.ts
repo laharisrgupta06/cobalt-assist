@@ -1,6 +1,12 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { mapResolver, type CopybookResolver } from "../src/index.js";
+import {
+  analyzeRepo,
+  mapResolver,
+  parseManifest,
+  type CopybookResolver,
+  type RepoAnalysis,
+} from "../src/index.js";
 
 export const DEMO = join(import.meta.dirname, "..", "..", "..", "demo-repo");
 
@@ -22,4 +28,13 @@ export function demoResolver(overrides: Record<string, string> = {}): CopybookRe
 /** Build fixed-format source from code lines (each prefixed with 7 spaces, comment lines with "      *"). */
 export function cobol(...lines: string[]): string {
   return lines.map((l) => (l.startsWith("*") ? `      ${l}` : `       ${l}`)).join("\n") + "\n";
+}
+
+/** Analyse the demo repository's programs and copybooks (optionally with file overrides). */
+export function demoAnalysis(overrides: Record<string, string> = {}): RepoAnalysis {
+  const files: Record<string, string> = {};
+  for (const dir of ["src", "copybooks"]) {
+    for (const f of readdirSync(join(DEMO, dir))) files[`${dir}/${f}`] = demoFile(`${dir}/${f}`);
+  }
+  return analyzeRepo({ ...files, ...overrides }, parseManifest(demoFile("cobalt.json")));
 }
