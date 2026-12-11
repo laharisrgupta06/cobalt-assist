@@ -725,7 +725,7 @@ no surcharge.
 
 **P1 — important if time allows (in this order)**
 1. Paragraph coverage via `-ftrace`.
-2. `cobc -E` cross-check test for the preprocessor.
+2. ~~`cobc -E` cross-check test for the preprocessor.~~ **Done in Gate 2** (`tests/cobc-preprocess.test.ts`): token streams match `cobc -E` for all demo programs.
 3. Paragraph-level PERFORM flow view.
 4. AI one-line purpose for data items.
 5. Docker image with GnuCOBOL.
@@ -884,6 +884,10 @@ deterministic step still runs, and the presenter makes the fix manually in the e
 - COBOL subset: fixed format; DISPLAY numerics for layout/diff; no COMP-3 decoding in diffs; no EXEC SQL/CICS,
   REPORT WRITER, SORT/MERGE, nested programs, or complex REPLACE directives.
 - Parser is structural, not a full COBOL-85 grammar; unparsed statements are surfaced as `OTHER`.
+- Preprocessor: REPLACING is applied line by line (pseudo-text cannot match across line breaks); the `REPLACE`
+  directive is not supported.
+- Data division: level 66 RENAMES is skipped with a warning. `SIGN … SEPARATE` is not modelled. COMP/COMP-3 sizes are
+  computed, but only DISPLAY numerics are decoded in record diffs.
 - Job chain comes from `cobalt.json`, not JCL.
 - Impact data flow is field-level and conservative (no path sensitivity); it may over-report.
 - GnuCOBOL semantics may differ from IBM/Unisys compilers.
