@@ -36,7 +36,7 @@ export function IconButton({
         aria-label={label}
         aria-pressed={pressed}
         style={{ width: size, height: size }}
-        className={`inline-flex shrink-0 items-center justify-center disabled:cursor-not-allowed disabled:opacity-50 ${toneCls} ${className}`}
+        className={`inline-flex rounded-sm shrink-0 items-center justify-center disabled:cursor-not-allowed disabled:opacity-50 ${toneCls} ${className}`}
         {...rest}
       >
         <Icon size={size >= 32 ? 18 : 16} strokeWidth={1.75} aria-hidden />

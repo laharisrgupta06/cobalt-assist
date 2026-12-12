@@ -1,28 +1,55 @@
-﻿import type { ValidationResult, StageEvent } from "@cobalt/server";
+import { useState } from "react";
+import { CircleCheck, TriangleAlert, CircleX, Check, Clock3, Minus } from "lucide-react";
+import type { ValidationResult, StageEvent } from "@cobalt/server";
+import type { DatasetResult } from "@cobalt/core";
+import { StatusCell } from "../ui/Chart";
+
+const labels = {
+  apply: "Apply edits",
+  safety: "Safety check",
+  "compile-baseline": "Compile baseline",
+  "compile-candidate": "Compile candidate",
+  inputs: "Prepare inputs",
+  "run-baseline": "Run baseline",
+  "run-candidate": "Run candidate",
+  compare: "Compare outputs",
+};
+const verdicts = {
+  pass: "Outputs match the declared intent",
+  "needs-review": "Compiled successfully. Review the output differences.",
+  blocked: "Safety check blocked this change",
+  "compile-failed": "Compilation failed",
+  "run-failed": "Job execution failed",
+};
 
 export function Timeline({ events }: { events: StageEvent[] }) {
   const stages = new Map(events.map((e) => [e.stage, e]));
   return (
-    <ol aria-live="polite" className="flex flex-wrap gap-1">
-      {Array.from(stages.values(), (e) => (
-        <li
-          key={e.stage}
-          className={
-            "px-2 py-1 text-xs " +
-            (e.status === "ok"
-              ? "bg-ok-tint text-ok"
-              : e.status === "fail"
-                ? "bg-hazard-tint text-hazard"
-                : "bg-pending-tint")
-          }
-        >
-          {e.stage} · {e.status === "start" ? "running" : e.status} {e.message}
-        </li>
-      ))}
+    <ol
+      aria-live="polite"
+      className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-2 py-2"
+    >
+      {Array.from(stages.values(), (e) => {
+        const Icon = { ok: Check, fail: CircleX, start: Clock3, skip: Minus }[e.status];
+        return (
+          <li
+            key={e.stage}
+            className={
+              "flex items-center gap-1 text-xs " +
+              (e.status === "ok" ? "text-ok" : e.status === "fail" ? "text-hazard" : "text-ink-2")
+            }
+          >
+            <Icon size={14} aria-hidden className="shrink-0" />
+            {labels[e.stage]} <span className="sr-only">{e.status}</span>
+            {e.status === "start" ? "…" : e.message}
+          </li>
+        );
+      })}
     </ol>
   );
 }
 
+const exceptions = (d: DatasetResult) => d.counts.missingExpected + d.counts.unexpected;
 export function Results({
   result: r,
   onDiagnostic,
@@ -31,18 +58,59 @@ export function Results({
   onDiagnostic: (file: string, line: number) => void;
 }) {
   const c = r.characterization?.counts;
+  const passed = r.verdict === "pass";
+  const Icon = passed ? CircleCheck : c ? TriangleAlert : CircleX;
+  const datasets = [...(r.characterization?.datasets ?? [])].sort(
+    (a, b) => exceptions(b) - exceptions(a),
+  );
   return (
     <div className="space-y-3">
-      <h2 className="font-label text-xl">
-        {r.verdict} · {r.cobcVersion}
-      </h2>
+      <section className="border border-rule bg-surface" aria-label="Validation outcome">
+        <div
+          className={
+            "flex items-center gap-3 border-l-4 px-3 py-3 " +
+            (passed ? "border-ok bg-ok-tint text-ok" : "border-hazard bg-hazard-tint text-hazard")
+          }
+        >
+          <Icon size={23} aria-hidden className="shrink-0" />
+          <div>
+            <h2 className="font-label text-xl font-semibold leading-tight">
+              {verdicts[r.verdict]}
+            </h2>
+            <p className="mt-1 text-sm text-ink">
+              {c ? c.total + " outputs compared" : r.cobcVersion} · {r.changedFiles.length}{" "}
+              {r.changedFiles.length === 1 ? "file" : "files"} changed
+            </p>
+          </div>
+        </div>
+        {c && (
+          <dl className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))]">
+            {(["unchanged", "expected", "unexpected", "missingExpected"] as const).map((key) => (
+              <div
+                key={key}
+                className={
+                  "border-t border-rule px-3 py-2 " +
+                  (c[key] && (key === "unexpected" || key === "missingExpected")
+                    ? "bg-hazard-tint text-hazard"
+                    : "text-ink")
+                }
+              >
+                <dt className="label-caps">{key === "missingExpected" ? "Missing" : key}</dt>
+                <dd className="font-mono text-2xl tabular-nums">{c[key]}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </section>
       {r.safety.map((f, i) => (
         <p key={i} className="text-hazard">
           {f.origin.file}:{f.origin.line} {f.message}
         </p>
       ))}
       <details open={!c}>
-        <summary>Compiler log · {r.compile.candidate.length} candidate builds</summary>
+        <summary className="cursor-pointer text-ink-2 hover:text-accent">
+          Compiler log · {r.cobcVersion} · {r.compile.candidate.length} candidate builds
+        </summary>
         {r.compile.candidate
           .flatMap((item) => item.diagnostics)
           .map((d, i) =>
@@ -78,111 +146,123 @@ export function Results({
       </details>
       {r.coverage && (
         <details>
-          <summary>
-            Paragraph coverage ? {r.coverage.candidate.hit}/{r.coverage.candidate.total} visited
+          <summary className="cursor-pointer text-ink-2 hover:text-accent">
+            Paragraph coverage · {r.coverage.candidate.hit}/{r.coverage.candidate.total} visited
           </summary>
           {Object.entries(r.coverage).map(([side, cov]) => (
             <p key={side}>
-              {side} ? {cov.hit}/{cov.total} ? Missed {cov.missed.join(", ") || "none"}
+              {side} · {cov.hit}/{cov.total} · Missed {cov.missed.join(", ") || "none"}
             </p>
           ))}
         </details>
       )}
-      {c && (
-        <>
-          <div className="flex flex-wrap gap-2 font-mono text-sm">
-            {Object.entries(c).map(([key, n]) => (
-              <span
-                key={key}
-                className={
-                  "border border-rule px-2 py-1 " +
-                  (n && (key === "unexpected" || key === "missingExpected")
-                    ? "bg-hazard-tint text-hazard"
-                    : "bg-surface")
-                }
-              >
-                {key === "missingExpected" ? "missing-expected" : key} {n}
-              </span>
-            ))}
-          </div>
-          {r.characterization?.datasets.map((d) => {
-            const flagged = d.counts.missingExpected + d.counts.unexpected;
-            return (
-              <details
-                key={d.dataset}
-                open={!!flagged}
-                className="border border-rule bg-surface p-3"
-              >
-                <summary className={flagged ? "text-hazard" : "text-ok"}>
-                  {d.dataset} · {d.counts.expected} expected · {d.counts.unexpected} unexpected ·{" "}
-                  {d.counts.missingExpected} missing-expected
-                </summary>
-                {d.report && (
-                  <pre className="overflow-auto text-xs">
-                    {d.report.ops
-                      .filter((o) => o.kind !== "same")
-                      .map((o) => (o.kind === "del" ? "− " : "+ ") + o.text)
-                      .join("\n")}
-                  </pre>
-                )}
-                {d.records.length > 0 && (
-                  <table className="mt-2 w-full text-left text-sm">
-                    <thead>
-                      <tr>
-                        <th>Record / fields</th>
-                        <th>Classification</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[...d.records]
-                        .sort(
-                          (a, b) =>
-                            Number(a.classification === "unchanged") -
-                            Number(b.classification === "unchanged"),
-                        )
-                        .map((x, i) => (
-                          <tr key={i} className="border-t border-rule align-top">
-                            <td className="py-1">
-                              <details>
-                                <summary className="font-mono">{x.key}</summary>
-                                {x.diffs.length
-                                  ? x.diffs.map((f) => (
-                                      <div
-                                        className={
-                                          x.unexpectedFields.includes(f.field) ? "text-hazard" : ""
-                                        }
-                                        key={f.field}
-                                      >
-                                        {f.field} · {f.before} → {f.after}
-                                      </div>
-                                    ))
-                                  : x.classification === "missing-expected"
-                                    ? "Expected a change, observed none."
-                                    : x.status}
-                              </details>
-                            </td>
-                            <td
-                              className={
-                                x.classification === "unexpected" ||
-                                x.classification === "missing-expected"
-                                  ? "text-hazard"
-                                  : x.classification === "expected"
-                                    ? "text-ok"
-                                    : "text-ink-2"
-                              }
-                            >
-                              {x.classification}
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                )}
-              </details>
-            );
-          })}
-        </>
+
+      {datasets.length > 0 && (
+        <section className="divide-y divide-rule border border-rule bg-surface">
+          <h3 className="label-caps bg-ink px-3 py-2 text-paper">Output datasets</h3>
+          {datasets.map((d) => (
+            <Dataset key={r.runId + d.dataset} d={d} />
+          ))}
+        </section>
       )}
     </div>
+  );
+}
+
+function Dataset({ d }: { d: DatasetResult }) {
+  const flagged = exceptions(d);
+  const [all, setAll] = useState(false);
+  const noteworthy = d.records.filter((x) => x.classification !== "unchanged");
+  const filtered = flagged ? noteworthy.filter((x) => x.classification !== "expected") : noteworthy;
+  const records = all || !filtered.length ? d.records : filtered;
+  return (
+    <details open={!!flagged}>
+      <summary
+        className={
+          "cursor-pointer px-3 py-2 hover:bg-accent-tint " + (flagged ? "text-hazard" : "text-ink")
+        }
+      >
+        <span className="mr-3 font-mono font-semibold">{d.dataset}</span>
+        <span className="text-sm">
+          {d.counts.expected} expected
+          {d.counts.unexpected > 0 && " · " + d.counts.unexpected + " unexpected"}
+          {d.counts.missingExpected > 0 && " · " + d.counts.missingExpected + " missing"}
+          {!flagged && " · No exceptions"}
+        </span>
+      </summary>
+      <div className="px-3 pb-2">
+        {d.report && (
+          <pre className="overflow-auto text-xs">
+            {d.report.changed
+              ? d.report.ops
+                  .filter((o) => o.kind !== "same")
+                  .map((o) => (o.kind === "del" ? "− " : "+ ") + o.text)
+                  .join("\n")
+              : "Report unchanged"}
+          </pre>
+        )}
+        {d.records.length > 0 && (
+          <>
+            {filtered.length > 0 && filtered.length < d.records.length && (
+              <label className="mb-2 flex cursor-pointer items-center gap-2 text-xs text-ink-2">
+                <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
+                Show all {d.records.length} records
+              </label>
+            )}
+            <table className="w-full text-left text-sm">
+              <thead className="bg-sunken text-ink-2">
+                <tr>
+                  <th className="px-2 py-1">Record / fields</th>
+                  <th className="px-2 py-1">Classification</th>
+                </tr>
+              </thead>
+              <tbody>
+                {records.map((x) => {
+                  const missing = x.classification === "missing-expected";
+                  return (
+                    <tr key={x.key} className="border-t border-rule align-top">
+                      <td className="px-2 py-1">
+                        <details>
+                          <summary className="cursor-pointer font-mono hover:text-accent">
+                            {x.key}
+                          </summary>
+                          {x.diffs.length
+                            ? x.diffs.map((f) => (
+                                <div
+                                  className={
+                                    x.unexpectedFields.includes(f.field) ? "text-hazard" : ""
+                                  }
+                                  key={f.field}
+                                >
+                                  {f.field} · {f.before} → {f.after}
+                                </div>
+                              ))
+                            : missing
+                              ? "A change was expected, but the output stayed the same."
+                              : x.status}
+                        </details>
+                      </td>
+                      <td className="px-2 py-1">
+                        <StatusCell
+                          kind={
+                            missing || x.classification === "unexpected"
+                              ? "miss"
+                              : x.classification === "expected"
+                                ? "ok"
+                                : "edge"
+                          }
+                        >
+                          {missing ? "Missing change" : x.classification}
+                        </StatusCell>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </>
+        )}
+      </div>
+    </details>
   );
 }

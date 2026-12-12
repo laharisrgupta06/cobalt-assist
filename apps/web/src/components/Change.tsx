@@ -98,9 +98,16 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
     setSource(p ? "AI proposal" : "Prepared developer edit");
     if (p) onMeta(p.meta);
   }
+  // Wait for the baseline and the editor to mount before scrolling the review pane.
+  const [revealDiff, setRevealDiff] = useState(false);
   function focusDiff() {
-    requestAnimationFrame(() => editor.current?.scrollIntoView({ block: "start" }));
+    setRevealDiff(true);
   }
+  useEffect(() => {
+    if (!revealDiff || tests || (file && base[file] === undefined)) return;
+    editor.current?.scrollIntoView({ block: "start" });
+    setRevealDiff(false);
+  }, [revealDiff, tests, file, base]);
   async function generate() {
     const data = await post<{ intent: IntentSpec; issues: string[]; meta: LlmMeta }>(
       "/change/intent",
@@ -154,14 +161,18 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
   const flagged = run?.result.verdict === "needs-review";
   const rejected = proposal?.results.some((x) => x.status === "rejected");
   const canValidate = !!(intent && prompt.trim() && Object.keys(changes).length && !rejected);
-  const actions = (
+  const actions = intent && (
     <div className="flex flex-wrap items-center gap-2">
-      <Button disabled={!intent || !prompt.trim()} onClick={() => void task("Proposing", propose)}>
+      <Button
+        variant={flagged || !canValidate ? "primary" : "secondary"}
+        disabled={!!busy || !prompt.trim()}
+        onClick={() => void task("Proposing", propose)}
+      >
         Propose change
       </Button>
       <Button
-        variant="primary"
-        disabled={!canValidate}
+        variant={run || !canValidate ? "secondary" : "primary"}
+        disabled={!!busy || !canValidate}
         onClick={() => void task("Validating", validate)}
       >
         Validate
@@ -171,18 +182,20 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
   return (
     <div ref={root} className="min-h-0 flex-1 overflow-auto bg-paper text-sm">
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-ink bg-surface px-3 py-2">
-        {["Change", "Tests"].map((label, i) => (
-          <Button
-            key={label}
-            variant={tests === !!i ? "primary" : "ghost"}
-            aria-pressed={tests === !!i}
-            onClick={() => page(!!i)}
-          >
-            {label}
-          </Button>
-        ))}
-        <span role="status" className="ml-auto font-mono text-xs">
-          {busy ? busy + "…" : report ? "Approved" : run?.result.verdict}
+        {!report &&
+          ["Draft", "Tests"].map((label, i) => (
+            <Button
+              key={label}
+              variant={tests === !!i ? "primary" : "ghost"}
+              aria-pressed={tests === !!i}
+              onClick={() => page(!!i)}
+            >
+              {label}
+            </Button>
+          ))}
+        {!report && !busy && <div className="ml-auto">{actions}</div>}
+        <span role="status" className="empty:hidden ml-auto font-mono text-xs">
+          {busy ? busy + "…" : report ? "Approved" : ""}
         </span>
         {error && (
           <p className="w-full break-words text-hazard" role="alert">
@@ -207,15 +220,25 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
         <fieldset disabled={!!busy} className="mx-auto min-w-0 max-w-5xl space-y-4 p-4">
           {tests ? (
             <>
-              <Timeline events={events} />
+              {run ? (
+                <details>
+                  <summary className="cursor-pointer text-ink-2 hover:text-accent">
+                    Validation stages · {new Set(events.map((e) => e.stage)).size} recorded
+                  </summary>
+                  <Timeline events={events} />
+                </details>
+              ) : (
+                <Timeline events={events} />
+              )}
               {repair && <p>{repair} · Review the updated diff in Change.</p>}
               {run ? (
                 <>
-                  {run.attempts.map((a, i) => (
-                    <p key={a.proposalId}>
-                      Attempt {i + 1} · {a.verdict}
-                    </p>
-                  ))}
+                  {run.attempts.length > 1 &&
+                    run.attempts.map((a, i) => (
+                      <p key={a.proposalId}>
+                        Attempt {i + 1} · {a.verdict}
+                      </p>
+                    ))}
                   <Results
                     result={run.result}
                     onDiagnostic={(path, line) => {
@@ -228,43 +251,54 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
                       }
                     }}
                   />
-                  {flagged && (
-                    <label className="flex gap-2 text-hazard">
-                      <input
-                        type="checkbox"
-                        checked={ack}
-                        onChange={(e) => setAck(e.target.checked)}
-                      />
-                      I acknowledge the unexpected and missing changes.
-                    </label>
-                  )}
-                  {!run.reviewable && (
-                    <p>
-                      Approval requires changed files, accepted edits, successful compilation and
-                      completed tests.
-                    </p>
-                  )}
-                  <Button
-                    variant="primary"
-                    disabled={!run.reviewable || (flagged && !ack)}
-                    onClick={() =>
-                      void task("Approving", async () => {
-                        const out = await post<{ report: string }>("/change/approve", {
-                          runId: run.result.runId,
-                          acknowledged: ack,
-                        });
-                        onApplied(changes);
-                        setReport(out.report);
-                        page(true);
-                      })
-                    }
-                  >
-                    Approve
-                  </Button>
-                  {actions}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {flagged && (
+                      <label className="flex cursor-pointer items-center gap-2 text-hazard">
+                        <input
+                          type="checkbox"
+                          checked={ack}
+                          onChange={(e) => setAck(e.target.checked)}
+                        />
+                        I acknowledge all flagged differences.
+                      </label>
+                    )}
+                    {!run.reviewable && (
+                      <p>
+                        Approval requires changed files, accepted edits, successful compilation and
+                        completed tests.
+                      </p>
+                    )}
+                    <Button
+                      variant={flagged && !ack ? "secondary" : "primary"}
+                      disabled={!run.reviewable || (flagged && !ack)}
+                      onClick={() =>
+                        void task("Approving", async () => {
+                          const out = await post<{ report: string }>("/change/approve", {
+                            runId: run.result.runId,
+                            acknowledged: ack,
+                          });
+                          onApplied(changes);
+                          setReport(out.report);
+                          page(true);
+                        })
+                      }
+                    >
+                      Approve
+                    </Button>
+                  </div>
                 </>
               ) : (
-                !busy && <p>Validate a change to see compile and test results.</p>
+                !busy && (
+                  <div className="space-y-3 border border-rule bg-surface p-5">
+                    <h2 className="font-label text-xl">No test results yet</h2>
+                    <p>
+                      {canValidate
+                        ? "Select Validate to compile the candidate and compare its outputs."
+                        : "Load a draft or prepare a change before running tests."}
+                    </p>
+                    <Button onClick={() => page(false)}>Back to change</Button>
+                  </div>
+                )
               )}
             </>
           ) : (
@@ -284,7 +318,7 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
               </label>
               <div className="flex flex-wrap gap-2">
                 <Button
-                  variant="primary"
+                  variant={intent ? "secondary" : "primary"}
                   disabled={!prompt.trim()}
                   onClick={() => void task("Drafting intent", generate)}
                 >
@@ -331,7 +365,6 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
                 </>
               )}
               <div ref={editor} className="scroll-mt-16 space-y-3">
-                {actions}
                 {proposal && (
                   <section className="space-y-2 border-l-4 border-accent bg-surface p-3">
                     <p className="font-mono text-xs">
@@ -407,7 +440,6 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
                         setChanges((old) => ({ ...old, [file]: text }));
                       }}
                     />
-                    {actions}
                   </>
                 )}
               </div>

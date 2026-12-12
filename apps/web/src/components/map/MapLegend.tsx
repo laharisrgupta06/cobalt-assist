@@ -31,10 +31,10 @@ export function MapLegend({ palette, impact }: { palette: Palette; impact: boole
     ["Dataset", palette.dataset],
   ];
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule bg-surface px-3 py-2 text-xs whitespace-nowrap text-ink-2">
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 bg-paper px-3 py-1.5 text-xs whitespace-nowrap text-ink-2">
       {kinds.map(([label, c]) => (
         <span key={label} className="inline-flex items-center gap-2">
-          <span aria-hidden className="h-3 w-2" style={{ background: c }} />
+          <span aria-hidden className="size-2 rounded-full" style={{ background: c }} />
           {label}
         </span>
       ))}
