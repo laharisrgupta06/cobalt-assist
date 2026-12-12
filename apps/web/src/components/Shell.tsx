@@ -6,14 +6,17 @@ import {
   Braces,
   ChevronDown,
   ChevronUp,
+  Maximize2,
+  Minimize2,
   FileCode2,
   MessageSquareText,
   RotateCw,
   X,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import type { RepoInfo } from "../api/types";
 import { Button } from "../ui/Button";
-import { EmptyState } from "../ui/EmptyState";
+import { WorkspaceArt } from "./WorkspaceArt";
 import { ErrorNote } from "../ui/ErrorNote";
 import { IconButton } from "../ui/IconButton";
 
@@ -82,6 +85,7 @@ export function EditorTabs({ tabs, current, onSelect, onClose }: EditorTabsProps
 }
 
 interface EditorStartProps {
+  repo: RepoInfo | null;
   programFile: string | null;
   copybookFile: string | null;
   question: string;
@@ -91,6 +95,7 @@ interface EditorStartProps {
 
 /** First-run state: the three steps that open the demo story. */
 export function EditorStart({
+  repo,
   programFile,
   copybookFile,
   question,
@@ -98,36 +103,60 @@ export function EditorStart({
   onAsk,
 }: EditorStartProps) {
   return (
-    <div className="flex h-full items-center justify-center bg-paper p-6">
-      <div className="max-w-md">
-        <EmptyState
-          icon={FileCode2}
-          title="Open a program to start"
-          actions={
-            <div className="flex flex-col items-start gap-2">
-              {programFile ? (
-                <Button variant="primary" icon={FileCode2} onClick={() => onOpen(programFile)}>
+    <section className="workspace-start h-full overflow-auto">
+      <div className="mx-auto flex min-h-full max-w-5xl flex-col justify-center gap-6 px-[6%] py-6">
+        <div className="relative">
+          <WorkspaceArt />
+          <div className="workspace-intro relative">
+            <p className="label-caps mb-3 flex items-center gap-2 text-accent">
+              <span className="h-0.5 w-6 bg-accent" />
+              COBOL workspace
+            </p>
+            <h1 className="text-[clamp(1.7rem,5.2cqw,2.8rem)] leading-[1.1] font-bold tracking-tight text-ink">
+              {repo?.name ?? "Loading repository"}
+            </h1>
+            <p className="mt-3 max-w-sm text-base text-ink-2">
+              Trace monthly tax from the payroll program to the shared tax slabs.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {programFile && (
+                <Button icon={FileCode2} variant="primary" onClick={() => onOpen(programFile)}>
                   Open {programFile.split("/").pop()}
                 </Button>
-              ) : null}
-              {copybookFile ? (
+              )}
+              {copybookFile && (
                 <Button icon={Braces} onClick={() => onOpen(copybookFile)}>
                   Open {copybookFile.split("/").pop()}
                 </Button>
-              ) : null}
-              <Button variant="ghost" icon={MessageSquareText} onClick={() => onAsk(question)}>
-                Ask “{question}”
-              </Button>
+              )}
             </div>
-          }
-        >
-          <p>
-            Source opens read-only. Hover a field to decode its PIC and table values; select lines
-            to explain them or chart their impact.
-          </p>
-        </EmptyState>
+            <button
+              className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline"
+              onClick={() => onAsk(question)}
+            >
+              <MessageSquareText aria-hidden size={16} />
+              Ask “{question}”
+            </button>
+          </div>
+        </div>
+        {repo && (
+          <dl className="grid grid-cols-3 gap-y-3 border-t border-rule pt-4 @min-[28rem]:grid-cols-5">
+            {Object.entries({
+              Programs: repo.programs.length,
+              Copybooks: repo.copybooks.length,
+              Paragraphs: repo.stats.nodes.paragraph ?? 0,
+              Fields: repo.stats.nodes.data ?? 0,
+              Edges: Object.values(repo.stats.edges).reduce((a, b) => a + b, 0),
+            }).map(([label, count]) => (
+              <div key={label} className="flex flex-col-reverse">
+                <dt className="text-sm text-ink-3">{label}</dt>
+                <dd className="font-mono text-xl font-semibold text-ink">{count}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -136,10 +165,13 @@ interface MapDockProps {
   height: number;
   onToggle: () => void;
   splitter: ReactNode;
-  children: ReactNode;
+  children: (close: () => void) => ReactNode;
 }
 
 export function MapDock({ open, height, onToggle, splitter, children }: MapDockProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const close = () => dialog.current?.close();
   return (
     <>
       {open ? splitter : null}
@@ -148,7 +180,7 @@ export function MapDock({ open, height, onToggle, splitter, children }: MapDockP
         className="flex shrink-0 flex-col border-t border-rule bg-paper"
         style={{ height: open ? height : undefined }}
       >
-        <div className="flex h-8 shrink-0 items-center gap-2 border-b border-rule bg-sunken px-2">
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-rule bg-surface px-2">
           <IconButton
             icon={open ? ChevronDown : ChevronUp}
             label={open ? "Hide dependency map" : "Show dependency map"}
@@ -157,10 +189,38 @@ export function MapDock({ open, height, onToggle, splitter, children }: MapDockP
           />
           <h2 className="label-caps shrink-0 whitespace-nowrap text-ink">Dependency map</h2>
           <span className="hidden truncate text-xs text-ink-3 md:inline">
-            Select a node to open it; a dataset charts its impact.
+            Select a file to open it or a dataset to trace its impact.
           </span>
+          <button
+            className="ml-auto inline-flex h-7 shrink-0 items-center gap-1.5 rounded-sm px-2 text-sm font-semibold text-accent hover:bg-accent-tint"
+            onClick={() => {
+              setExpanded(true);
+              dialog.current?.showModal();
+            }}
+          >
+            <Maximize2 size={15} aria-hidden />
+            Expand
+          </button>
         </div>
-        {open ? <div className="min-h-0 flex-1">{children}</div> : null}
+        {open && !expanded ? <div className="min-h-0 flex-1">{children(close)}</div> : null}
+        <dialog
+          ref={dialog}
+          aria-label="Expanded dependency map"
+          onClose={() => setExpanded(false)}
+          className="m-auto h-[88dvh] w-[94vw] rounded-xl border border-rule bg-paper text-ink shadow-xl backdrop:bg-bar/60"
+        >
+          {expanded && (
+            <div className="flex h-full flex-col">
+              <div className="flex items-center justify-between border-b border-rule bg-surface px-5 py-3">
+                <h2 className="font-semibold text-lg">Dependency map</h2>
+                <Button icon={Minimize2} onClick={close}>
+                  Close map
+                </Button>
+              </div>
+              <div className="min-h-0 flex-1">{children(close)}</div>
+            </div>
+          )}
+        </dialog>
       </section>
     </>
   );
