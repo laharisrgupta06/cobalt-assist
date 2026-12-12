@@ -3,9 +3,8 @@
 Everything else from the redesign and the finish review is done and recorded in `DESIGN.md`. Delete this file
 once the items below are closed.
 
-1. **Live Explain check (Gate 6 acceptance, demo step 0:45).** The Groq key is now in `.env`. Restart the API
-   server so it reads it, then ask "How is monthly TDS computed?" in the Explain panel and confirm a streamed
-   answer whose citation chips turn to confirmed.
+1. ~~Live Explain check~~: done 2026-12-12. "How is monthly TDS computed?" answered live by
+   openai/gpt-oss-120b via Groq in 1.1 s; citations confirmed 2/2, unknown identifiers 0, verdict Confirmed.
 2. **Approval.** Gate 6 is merged to `main` only after the team approves the Gate 6 report; Gate 7 starts after
    that.
 
