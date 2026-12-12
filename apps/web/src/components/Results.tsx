@@ -23,7 +23,13 @@ export function Timeline({ events }: { events: StageEvent[] }) {
   );
 }
 
-export function Results({ result: r }: { result: ValidationResult }) {
+export function Results({
+  result: r,
+  onDiagnostic,
+}: {
+  result: ValidationResult;
+  onDiagnostic: (file: string, line: number) => void;
+}) {
   const c = r.characterization?.counts;
   return (
     <div className="space-y-3">
@@ -37,6 +43,20 @@ export function Results({ result: r }: { result: ValidationResult }) {
       ))}
       <details open={!c}>
         <summary>Compiler log · {r.compile.candidate.length} candidate builds</summary>
+        {r.compile.candidate
+          .flatMap((item) => item.diagnostics)
+          .map((d, i) =>
+            d.file && d.line ? (
+              <button
+                type="button"
+                key={i}
+                className="block text-left text-accent underline"
+                onClick={() => onDiagnostic(d.file!, d.line!)}
+              >
+                {d.file}:{d.line} {d.message}
+              </button>
+            ) : null,
+          )}
         {Object.entries(r.compile).map(([side, items]) => (
           <div key={side}>
             {items.map((item) => (
@@ -56,6 +76,18 @@ export function Results({ result: r }: { result: ValidationResult }) {
           <pre className="whitespace-pre-wrap">{JSON.stringify(r.runs, null, 2)}</pre>
         )}
       </details>
+      {r.coverage && (
+        <details>
+          <summary>
+            Paragraph coverage ? {r.coverage.candidate.hit}/{r.coverage.candidate.total} visited
+          </summary>
+          {Object.entries(r.coverage).map(([side, cov]) => (
+            <p key={side}>
+              {side} ? {cov.hit}/{cov.total} ? Missed {cov.missed.join(", ") || "none"}
+            </p>
+          ))}
+        </details>
+      )}
       {c && (
         <>
           <div className="flex flex-wrap gap-2 font-mono text-sm">
