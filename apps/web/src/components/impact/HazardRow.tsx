@@ -2,6 +2,7 @@
  * One hazard on the impact chart: hatched status cell, plain-language title, the analyser's code verbatim,
  * its message and a link to the exact line.
  */
+import { useState } from "react";
 import type { Hazard, Origin } from "../../api/types";
 import { StatusCell } from "../../ui/Chart";
 
@@ -12,6 +13,7 @@ const title = (kind: string) => {
 
 export function HazardRow({ h, onJump }: { h: Hazard; onJump: (o: Origin) => void }) {
   const high = h.severity === "high";
+  const [open, setOpen] = useState(false);
   return (
     <li className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-3 py-3">
       <StatusCell kind={high ? "hazard" : "warn"}>{high ? "Hazard" : "Risk"}</StatusCell>
@@ -29,7 +31,14 @@ export function HazardRow({ h, onJump }: { h: Hazard; onJump: (o: Origin) => voi
           </button>
         </div>
         <p className="font-mono text-xs text-ink-3">{h.kind}</p>
-        <p className="mt-1 text-sm text-ink-2">{h.message}</p>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className={`mt-1 w-full text-left text-sm text-ink-2 hover:text-ink ${open ? "" : "line-clamp-1"}`}
+        >
+          {h.message}
+        </button>
       </div>
     </li>
   );

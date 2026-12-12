@@ -30,19 +30,16 @@ The `impeccable-finish-reviewer` returned "fix" with eight items. Applied so far
 
 ## Finish review: fixes still to do
 
+Done since: the hazard count reads `11 · 2 high`, hazard messages clamp to one line (click to expand), and the
+risks fold into a closed "Risks (9)" list, so the Programs group shows without scrolling at 1440×900.
+
 1. **Fixed columns on the impact chart.** Hazard rows (`src/components/impact/HazardRow.tsx`) and affected
    rows (`Group` in `src/components/ImpactPanel.tsx`) should share one grid,
    `grid-cols-[6.5rem_minmax(0,1fr)_auto]`: status · item (title + code) · location (mono, right-aligned,
    never wrapping under the title). Add a reversed ink header row "Status / Item / Location" (`label-caps`)
    at the top of each table. A small `impact/ChartTable.tsx` holding the frame, header row and shared grid
    class would serve both. Moving `Group` to `impact/AffectedGroup.tsx` keeps ImpactPanel under 300 lines.
-2. **Affected programs in the first view.** Clamp each hazard message to one line (`line-clamp-1`); the item
-   cell is a button with `aria-expanded` that expands it. Show high hazards as "High (2)" and fold the rest
-   into a closed `<details>` "Risks (9)". At 1440×900 the panel should show both FORM16 hazards and the start
-   of the Programs group.
-3. **Consistent hazard count.** Chart header field should read `11 · 2 high` (not `2 high`) so it agrees
-   with the list below it.
-4. **Affected list agrees with the map.** When an affected program row's program has a hazard
+2. **Affected list agrees with the map.** When an affected program row's program has a hazard
    (`result.hazards[].program`), its status cell uses the hatched `hazard` kind. Otherwise use `edge` with
    the first non-SEED hop's kind (not the last hop, which reads as "TAXSLAB contains PAYRPT").
 
