@@ -33,8 +33,8 @@ const KIND: Record<string, string> = {
 };
 
 const rowCls = (on: boolean) =>
-  `flex h-8 w-full items-center gap-2 px-2 text-left text-sm ${
-    on ? "bg-accent-fill text-on-accent" : "text-ink hover:bg-accent-tint"
+  `flex h-9 w-full rounded-sm items-center gap-2 px-2 text-left text-sm ${
+    on ? "bg-accent-tint font-semibold text-accent" : "text-ink hover:bg-accent-tint"
   }`;
 
 export function Explorer({ repo, files, current, onOpen, onSymbol, onDataset }: Props) {
@@ -86,10 +86,23 @@ export function Explorer({ repo, files, current, onOpen, onSymbol, onDataset }: 
         aria-current={on || undefined}
         className={rowCls(on)}
       >
-        <Icon size={16} strokeWidth={1.75} className={on ? "" : "text-ink-3"} aria-hidden />
+        <Icon
+          size={16}
+          strokeWidth={1.75}
+          className={
+            on
+              ? "text-accent"
+              : icon === Braces
+                ? "text-copybook"
+                : icon === FileCode2
+                  ? "text-program"
+                  : "text-ink-3"
+          }
+          aria-hidden
+        />
         <span className="truncate font-mono">{label}</span>
         {sub ? (
-          <span className={`ml-auto shrink-0 text-xs ${on ? "text-on-accent" : "text-ink-3"}`}>
+          <span className={`ml-auto shrink-0 text-xs ${on ? "text-accent" : "text-ink-3"}`}>
             {sub}
           </span>
         ) : null}
@@ -114,7 +127,7 @@ export function Explorer({ repo, files, current, onOpen, onSymbol, onDataset }: 
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => move(e, -1)}
-              placeholder="SLAB-RATE"
+              placeholder="File or symbol"
               autoComplete="off"
               spellCheck={false}
               className={`${inputClass} pr-9 pl-8 font-mono`}
@@ -192,7 +205,7 @@ export function Explorer({ repo, files, current, onOpen, onSymbol, onDataset }: 
                   aria-label={`Show impact of dataset ${d.name}`}
                   className={rowCls(false)}
                 >
-                  <Database size={16} strokeWidth={1.75} className="text-ink-3" aria-hidden />
+                  <Database size={16} strokeWidth={1.75} className="text-dataset" aria-hidden />
                   <span className="font-mono">{d.name}</span>
                   <span className="text-xs text-ink-3">{d.role}</span>
                   <Waypoints
@@ -227,7 +240,7 @@ function Section({
 }) {
   return (
     <section className="mb-4">
-      <h2 className="label-caps mb-1 flex items-baseline justify-between px-2 text-accent">
+      <h2 className="label-caps mb-1 flex items-baseline justify-between px-2 text-ink-3">
         {title}
         {count !== undefined ? (
           <span className="tabular font-mono text-xs font-normal">{count}</span>

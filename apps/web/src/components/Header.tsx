@@ -75,7 +75,7 @@ export function Header(p: Props) {
   const cobcOk = p.health ? !/unavailable/i.test(p.health.cobc) : null;
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 overflow-hidden bg-bar px-2 text-on-bar md:gap-3 md:px-3">
+    <header className="flex h-14 shrink-0 items-center gap-1 overflow-hidden bg-bar px-1 sm:gap-2 sm:px-2 text-on-bar md:gap-3 md:px-3">
       <IconButton
         tone="bar"
         icon={PanelLeft}
@@ -83,14 +83,32 @@ export function Header(p: Props) {
         pressed={p.explorerOpen}
         onClick={p.onExplorer}
       />
-      <span className="font-label text-xl font-semibold tracking-[0.02em]">CobaltAssist</span>
-      <button
-        className="border border-on-bar px-2 py-1 text-sm"
-        aria-pressed={p.changing}
-        onClick={p.onChange}
-      >
-        {p.changing ? "Code" : "Change"}
-      </button>
+      <span className="flex items-center gap-2 text-base sm:text-lg font-bold tracking-tight">
+        <svg aria-hidden viewBox="0 0 32 32" className="size-7 shrink-0 sm:size-8">
+          <path fill="#79aeff" d="M16 1 30 9 23 13 16 9 9 13 9 21 2 17 2 9Z" />
+          <path fill="#447eff" d="M2 17 9 21 16 25 23 21 30 25 16 33 2 25Z" />
+          <path fill="#b2f4ed" d="M16 13 23 17 16 21 9 17Z" />
+        </svg>
+        <span className="hidden sm:inline">CobaltAssist</span>
+      </span>
+      <div className="flex rounded-lg bg-on-bar/10 p-1 sm:ml-3" role="group" aria-label="Workspace">
+        {["Code", "Change"].map((label, i) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={p.changing === !!i}
+            className={
+              "rounded-sm px-2 py-1 text-sm font-semibold sm:px-4 " +
+              (p.changing === !!i ? "bg-on-bar text-bar" : "text-on-bar hover:bg-on-bar/10")
+            }
+            onClick={() => {
+              if (p.changing !== !!i) p.onChange();
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <IconButton
         tone="bar"
         icon={RotateCcw}
@@ -109,20 +127,19 @@ export function Header(p: Props) {
       {p.repo ? (
         <Tooltip label={`${p.repo.description} · ${counts}`} className="hidden min-w-0 xl:flex">
           <span className="flex min-w-0 items-center gap-2 font-mono text-sm text-on-bar-2">
-            <span className="shrink-0 text-on-bar">{p.repo.name}</span>
-            <span className="tabular truncate">{counts}</span>
+            <span className="truncate text-on-bar-2">{p.repo.name}</span>
           </span>
         </Tooltip>
       ) : null}
-      <div className="ml-auto flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 md:gap-3">
         {p.preparedAt ? (
-          <span className="label-caps hidden border border-on-bar px-2 py-1 whitespace-nowrap md:inline">
+          <span className="hidden text-xs text-on-bar-2 whitespace-nowrap 2xl:inline">
             Chart prepared {clock(p.preparedAt)}
           </span>
         ) : null}
         {p.health ? (
           <Tooltip label={p.health.cobc}>
-            <span className="flex items-center gap-2 text-sm whitespace-nowrap">
+            <span className="hidden items-center gap-2 text-sm whitespace-nowrap sm:flex">
               {cobcOk ? (
                 <CircleCheck size={16} strokeWidth={1.75} aria-hidden />
               ) : (
@@ -136,7 +153,9 @@ export function Header(p: Props) {
             </span>
           </Tooltip>
         ) : null}
-        {(ai?.activity?.cached ?? p.lastAI?.cached) && <span className="text-xs">CACHED</span>}
+        {(ai?.activity?.cached ?? p.lastAI?.cached) && (
+          <span className="hidden text-xs md:inline">CACHED</span>
+        )}
         <AiState ai={ai} error={aiError} />
         <div role="group" aria-label="Theme" className="flex items-center">
           {THEMES.map((t) => (
@@ -210,12 +229,15 @@ function AiState({ ai, error }: { ai: AiStatus | null; error: boolean }) {
   return (
     <Tooltip label={`${ai.provider} · cache ${ai.cache} · ${detail}`}>
       <span className="flex items-center gap-2 text-sm whitespace-nowrap">
-        <span className="hidden font-mono md:inline">
+        <span className="hidden font-mono lg:inline">
           {ai.provider} &middot; {wait > 0 ? "Waiting " + Math.ceil(wait / 1000) + "s " : ""}
           {active?.model.split("/").pop()}
         </span>
         <span className="hidden items-center gap-2 xl:flex">
-          <span className="relative h-2 w-14 border border-on-bar-2" aria-hidden>
+          <span
+            className="relative h-1.5 w-12 overflow-hidden rounded-full bg-on-bar/25"
+            aria-hidden
+          >
             <span
               className="absolute inset-y-0 left-0 bg-on-bar"
               style={{ width: `${Math.max(pct, 3)}%` }}
