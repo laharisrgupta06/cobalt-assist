@@ -7,8 +7,13 @@ import MonacoEditor, { type OnMount } from "@monaco-editor/react";
 import { useEffect, useRef, useState } from "react";
 import type { Hazard } from "../api/types";
 import { COBOL_ID } from "../monaco/cobol-language";
+import { columnZone } from "../monaco/columns";
 import { monaco } from "../monaco/setup";
+import { editorThemeId } from "../monaco/themes";
 import { symbolMarkdown, type SymbolIndex } from "../symbols";
+import { PALETTE, type Theme } from "../theme/palette";
+import { ColumnRuler } from "./ColumnRuler";
+import type { Cursor } from "./StatusBar";
 
 export interface LineRange {
   start: number;
@@ -23,12 +28,14 @@ export type EditorAction =
 interface Props {
   path: string;
   content: string;
-  contrast: boolean;
+  theme: Theme;
+  largeText: boolean;
   hazards: Hazard[];
   impactLines: number[];
   reveal: (LineRange & { nonce: number }) | null;
   symbols: SymbolIndex | null;
   onSelection: (range: LineRange | null) => void;
+  onCursor: (c: Cursor) => void;
   onAction: (a: EditorAction) => void;
 }
 
@@ -43,12 +50,18 @@ export function Editor(props: Props) {
   const revealDeco = useRef<string[]>([]);
   // Monaco mounts asynchronously; effects below re-run once it is ready.
   const [ready, setReady] = useState(0);
+  const [cursor, setCursor] = useState<Cursor | null>(null);
 
   const isCobol = /\.(cbl|cob|cpy)$/i.test(props.path);
 
   const onMount: OnMount = (editor) => {
     ed.current = editor;
     setReady((n) => n + 1);
+    editor.onDidChangeCursorPosition((e) => {
+      const c = { line: e.position.lineNumber, column: e.position.column };
+      setCursor(c);
+      live.current.onCursor(c);
+    });
     editor.onDidChangeCursorSelection((e) => {
       const s = e.selection;
       live.current.onSelection(
@@ -140,13 +153,13 @@ export function Editor(props: Props) {
           glyphMarginClassName: h.severity === "high" ? "glyph-hazard-high" : "glyph-hazard",
           glyphMarginHoverMessage: { value: `**${h.kind}** (${h.severity})\n\n${h.message}` },
           overviewRuler: {
-            color: h.severity === "high" ? "#ef4444" : "#f59e0b",
+            color: h.severity === "high" ? PALETTE[props.theme].hazard : PALETTE[props.theme].warn,
             position: monaco.editor.OverviewRulerLane.Right,
           },
         },
       })),
     );
-  }, [props.hazards, props.content, ready]);
+  }, [props.hazards, props.content, props.theme, ready]);
 
   useEffect(() => {
     const e = ed.current;
@@ -179,26 +192,40 @@ export function Editor(props: Props) {
   }, [props.reveal, props.content, ready]);
 
   return (
-    <MonacoEditor
-      path={props.path}
-      value={props.content}
-      language={isCobol ? COBOL_ID : props.path.endsWith(".json") ? "json" : "plaintext"}
-      theme={props.contrast ? "cobalt-contrast" : "cobalt-dark"}
-      onMount={onMount}
-      options={{
-        readOnly: true,
-        domReadOnly: true,
-        fontFamily: "'JetBrains Mono', 'SF Mono', Menlo, monospace",
-        fontSize: props.contrast ? 16 : 13,
-        minimap: { enabled: false },
-        rulers: isCobol ? [6, 7, 11, 72] : [],
-        glyphMargin: true,
-        wordWrap: "off",
-        scrollBeyondLastLine: false,
-        renderWhitespace: "none",
-        automaticLayout: true,
-        hover: { delay: 250, sticky: true },
-      }}
-    />
+    <div className="flex h-full flex-col">
+      {isCobol ? (
+        <ColumnRuler
+          editor={ed.current}
+          active={cursor ? columnZone(cursor.column).zone : null}
+          key={ready}
+        />
+      ) : null}
+      <div className="min-h-0 flex-1">
+        <MonacoEditor
+          path={props.path}
+          value={props.content}
+          language={isCobol ? COBOL_ID : props.path.endsWith(".json") ? "json" : "plaintext"}
+          theme={editorThemeId(props.theme)}
+          onMount={onMount}
+          options={{
+            readOnly: true,
+            domReadOnly: true,
+            fontFamily: "'JetBrains Mono Variable', ui-monospace, Menlo, monospace",
+            fontSize: props.largeText ? 16 : 14,
+            lineHeight: props.largeText ? 26 : 22,
+            minimap: { enabled: false },
+            rulers: isCobol ? [6, 7, 11, 72] : [],
+            glyphMargin: true,
+            wordWrap: "off",
+            scrollBeyondLastLine: false,
+            renderWhitespace: "none",
+            automaticLayout: true,
+            hover: { delay: 250, sticky: true },
+            padding: { top: 8 },
+            fixedOverflowWidgets: true,
+          }}
+        />
+      </div>
+    </div>
   );
 }

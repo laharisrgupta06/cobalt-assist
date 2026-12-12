@@ -110,8 +110,12 @@ describe("explain over POST SSE", () => {
     const html = renderToStaticMarkup(
       createElement(Markdown, { text, citeStatus: status, onCite: () => {} }),
     );
-    expect(html).toContain("✓ TAXCALC.cbl:62-65");
-    expect(html).toContain("⚠ OTHER.cbl:3-4");
+    expect(html).toMatch(
+      /data-status="verified"[^>]*aria-label="Citation TAXCALC\.cbl:62-65, confirmed/,
+    );
+    expect(html).toMatch(
+      /data-status="unverified"[^>]*aria-label="Citation OTHER\.cbl:3-4, not confirmed/,
+    );
     expect(html).toContain("file not in the provided context");
   });
 

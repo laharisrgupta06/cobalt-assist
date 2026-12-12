@@ -1,9 +1,14 @@
 /**
- * Data dictionary card for one data item: decoded PIC, origin, layout, 88-levels, readers and writers,
- * and the decoded constant table when the item belongs to one. All of it comes from the deterministic index.
+ * Data dictionary card for one data item: decoded PIC, origin, layout, 88-levels, readers and writers, and
+ * the decoded constant table when the item belongs to one. All of it comes from the deterministic index.
  */
+import { BookOpenText, Search, Waypoints } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Origin, SymbolInfo } from "../api/types";
+import { Button } from "../ui/Button";
+import { ChartHeader, Provenance } from "../ui/Chart";
+import { EmptyState } from "../ui/EmptyState";
+import { Pending } from "../ui/Feedback";
 
 interface Props {
   info: SymbolInfo | null;
@@ -11,17 +16,42 @@ interface Props {
   error: string | null;
   onJump: (o: Origin) => void;
   onImpact: (id: string, label: string) => void;
+  /** Looks a data name up in the index and pins it here (the empty state's action). */
+  onLookup: (name: string) => void;
 }
 
-export function DataDictionary({ info, loading, error, onJump, onImpact }: Props) {
-  if (loading) return <p className="p-3 text-[13px] text-slate-400">Loading…</p>;
-  if (error) return <p className="p-3 text-[13px] text-red-400">{error}</p>;
-  if (!info)
+const EXAMPLE = "TAX-SLAB";
+
+export function DataDictionary({ info, loading, error, onJump, onImpact, onLookup }: Props) {
+  if (loading)
     return (
-      <p className="p-3 text-[13px] text-slate-400">
-        Hover a field in the editor for a quick card, or right-click → “Show in data dictionary” (or
-        pick a DATA result in the explorer search) to pin it here.
-      </p>
+      <div className="p-4">
+        <Pending lines={6} label="Loading the dictionary entry" />
+      </div>
+    );
+  if (error || !info)
+    return (
+      <div className="p-4">
+        <EmptyState
+          icon={BookOpenText}
+          title={error ? "No entry for that word" : "Data dictionary"}
+          actions={
+            <Button variant="primary" icon={Search} onClick={() => onLookup(EXAMPLE)}>
+              Look up {EXAMPLE}
+            </Button>
+          }
+        >
+          <p>
+            {error
+              ? `${error}. Pick a data item instead.`
+              : "Every field's PIC, layout, readers and writers, decoded from the source."}
+          </p>
+          <p className="mt-2 text-ink-3">
+            Hover a field in the editor for a quick card. Right-click it and choose “Show in data
+            dictionary”, or pick a DATA result in the search, to pin it here.
+          </p>
+        </EmptyState>
+      </div>
     );
   const { node, item } = info;
   const loc = (o?: Origin) =>
@@ -29,84 +59,71 @@ export function DataDictionary({ info, loading, error, onJump, onImpact }: Props
       <button
         type="button"
         onClick={() => onJump(o)}
-        className="font-mono text-sky-300 hover:underline"
+        className="inline-flex min-h-6 items-center font-mono text-accent hover:underline"
       >
         {o.file}:{o.line}
       </button>
     ) : null;
   return (
-    <div className="h-full space-y-3 overflow-y-auto p-3 text-[13px] text-slate-200">
-      <div>
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className="font-mono text-base font-semibold text-slate-50">{node.label}</h3>
-          <button
-            type="button"
-            onClick={() => onImpact(node.id, node.label)}
-            className="rounded border border-sky-600/60 px-2 py-0.5 text-[11px] text-sky-200 hover:bg-sky-600/20"
-          >
-            Impact of this field
-          </button>
-        </div>
-        <p className="text-[12px] text-slate-400">
-          {node.kind}
-          {node.program ? ` · as seen from ${node.program}` : ""} · {loc(node.origin)}
-        </p>
+    <div className="h-full space-y-4 overflow-y-auto p-4">
+      <ChartHeader
+        title="Field"
+        subject={node.label}
+        source="analyser"
+        fields={
+          item
+            ? [
+                { label: "Level", value: item.level },
+                { label: "PIC", value: item.pic ?? "—" },
+                { label: "Size", value: `${item.size} B @ ${item.offset}` },
+              ]
+            : [{ label: "Kind", value: node.kind }]
+        }
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button icon={Waypoints} onClick={() => onImpact(node.id, node.label)}>
+          Show impact of {node.label}
+        </Button>
+        {node.program ? (
+          <span className="text-sm text-ink-3">as seen from {node.program}</span>
+        ) : null}
       </div>
       {item ? (
-        <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-1 text-[12px]">
-          <dt className="text-slate-400">Level</dt>
-          <dd>{item.level}</dd>
-          <dt className="text-slate-400">PIC</dt>
-          <dd className="font-mono">{item.pic ?? "—"}</dd>
-          <dt className="text-slate-400">Meaning</dt>
-          <dd>{item.description}</dd>
-          <dt className="text-slate-400">Usage</dt>
-          <dd>{item.usage}</dd>
-          <dt className="text-slate-400">Path</dt>
-          <dd className="font-mono break-all">{item.path.join(" › ")}</dd>
-          <dt className="text-slate-400">Layout</dt>
-          <dd>
-            offset {item.offset}, {item.size} byte{item.size === 1 ? "" : "s"}
-          </dd>
+        <dl className="divide-y divide-rule border border-rule bg-surface text-sm">
+          <Row term="Meaning">{item.description}</Row>
+          <Row term="Usage">{item.usage}</Row>
+          <Row term="Path">
+            <span className="font-mono break-all">{item.path.join(" › ")}</span>
+          </Row>
           {item.value ? (
-            <>
-              <dt className="text-slate-400">VALUE</dt>
-              <dd className="font-mono">{item.value.text}</dd>
-            </>
+            <Row term="VALUE">
+              <span className="font-mono">{item.value.text}</span>
+            </Row>
           ) : null}
           {item.occurs ? (
-            <>
-              <dt className="text-slate-400">OCCURS</dt>
-              <dd>
-                {item.occurs.max} times
-                {item.occurs.indexedBy.length
-                  ? `, indexed by ${item.occurs.indexedBy.join(", ")}`
-                  : ""}
-                {item.occurs.dependingOn ? `, depending on ${item.occurs.dependingOn}` : ""}
-              </dd>
-            </>
+            <Row term="OCCURS">
+              {item.occurs.max} times
+              {item.occurs.indexedBy.length
+                ? `, indexed by ${item.occurs.indexedBy.join(", ")}`
+                : ""}
+              {item.occurs.dependingOn ? `, depending on ${item.occurs.dependingOn}` : ""}
+            </Row>
           ) : null}
           {item.redefines ? (
-            <>
-              <dt className="text-slate-400">REDEFINES</dt>
-              <dd className="font-mono">{item.redefines}</dd>
-            </>
+            <Row term="REDEFINES">
+              <span className="font-mono">{item.redefines}</span>
+            </Row>
           ) : null}
-          <dt className="text-slate-400">Defined in</dt>
-          <dd>
+          <Row term="Defined in">
             {loc(item.origin)}
-            {item.copybook ? (
-              <span className="text-slate-400"> (copybook {item.copybook})</span>
-            ) : null}
-          </dd>
+            {item.copybook ? <span className="text-ink-3"> (copybook {item.copybook})</span> : null}
+          </Row>
         </dl>
-      ) : (
-        <p className="text-[12px] text-slate-400">No data item details for this node kind.</p>
-      )}
+      ) : null}
       {item?.conditions.length ? (
         <Block title="88-level conditions">
           {item.conditions.map((c) => (
-            <li key={c.name} className="font-mono text-[12px]">
+            <li key={c.name} className="px-3 py-2 font-mono text-sm">
               {c.name} ={" "}
               {c.values
                 .map((v) => (v.thru ? `${v.from.text} THRU ${v.thru.text}` : v.from.text))
@@ -122,27 +139,32 @@ export function DataDictionary({ info, loading, error, onJump, onImpact }: Props
         </div>
       ) : null}
       {info.table ? (
-        <div>
-          <h4 className="mb-1 text-[12px] font-semibold tracking-wide text-slate-300 uppercase">
-            Decoded table {info.table.name} ({info.table.rows.length} rows)
-          </h4>
-          <table className="w-full border-collapse text-[12px]">
+        <section className="space-y-1">
+          <h3 className="label-caps text-ink">
+            Decoded table {info.table.name}{" "}
+            <span className="tabular font-mono text-xs font-normal text-ink-3">
+              {info.table.rows.length} rows
+            </span>
+          </h3>
+          <table className="tabular w-full border-collapse border border-ink bg-surface text-sm">
             <thead>
-              <tr className="text-left text-slate-400">
-                <th className="border-b border-slate-700 px-2 py-1">#</th>
+              <tr className="bg-ink text-paper">
+                <th scope="col" className="label-caps px-2 py-1 text-right">
+                  #
+                </th>
                 {info.table.columns.map((c) => (
-                  <th key={c} className="border-b border-slate-700 px-2 py-1 font-mono">
+                  <th key={c} scope="col" className="label-caps px-2 py-1 text-right">
                     {c}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-rule">
               {info.table.rows.map((r, i) => (
-                <tr key={i} className="odd:bg-slate-800/40">
-                  <td className="px-2 py-0.5 text-slate-400">{i + 1}</td>
+                <tr key={i}>
+                  <td className="px-2 py-1 text-right text-ink-3">{i + 1}</td>
                   {info.table?.columns.map((c) => (
-                    <td key={c} className="px-2 py-0.5 text-right font-mono">
+                    <td key={c} className="px-2 py-1 text-right font-mono">
                       {r[c]}
                     </td>
                   ))}
@@ -150,23 +172,32 @@ export function DataDictionary({ info, loading, error, onJump, onImpact }: Props
               ))}
             </tbody>
           </table>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Decoded from VALUE clauses by the analyser, not by AI.
+          <p className="text-xs text-ink-3">
+            <Provenance source="analyser">
+              Decoded from VALUE clauses by the analyser, not by AI
+            </Provenance>
           </p>
-        </div>
+        </section>
       ) : null}
+    </div>
+  );
+}
+
+function Row({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[7rem_1fr] gap-3 px-3 py-2">
+      <dt className="text-ink-3">{term}</dt>
+      <dd className="min-w-0 text-ink">{children}</dd>
     </div>
   );
 }
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div>
-      <h4 className="mb-1 text-[12px] font-semibold tracking-wide text-slate-300 uppercase">
-        {title}
-      </h4>
-      <ul className="space-y-0.5">{children}</ul>
-    </div>
+    <section className="space-y-1">
+      <h3 className="label-caps text-ink">{title}</h3>
+      <ul className="divide-y divide-rule border border-rule bg-surface">{children}</ul>
+    </section>
   );
 }
 
@@ -181,18 +212,18 @@ function Access({
 }) {
   return (
     <Block title={`${title} (${list.length})`}>
-      {list.length === 0 ? <li className="text-[12px] text-slate-500">none</li> : null}
+      {list.length === 0 ? <li className="px-3 py-2 text-sm text-ink-3">None</li> : null}
       {list.map((a, i) => (
-        <li key={i} className="text-[12px]">
+        <li key={i} className="px-3 py-2 text-sm">
           <button
             type="button"
             disabled={!a.origin}
             onClick={() => a.origin && onJump(a.origin)}
-            className="font-mono text-sky-300 hover:underline disabled:text-slate-300"
+            className="inline-flex min-h-6 items-center font-mono text-accent enabled:hover:underline disabled:text-ink"
           >
             {a.paragraph ?? "?"}
           </button>
-          <span className="text-slate-400"> · {a.program}</span>
+          <span className="text-ink-3"> · {a.program}</span>
         </li>
       ))}
     </Block>

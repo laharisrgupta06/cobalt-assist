@@ -1,31 +1,42 @@
 /**
- * Presentational pieces of the workbench shell: the server-unreachable screen, the editor tab strip and the
- * collapsible dependency-map dock.
+ * Presentational pieces of the workbench shell: the server-unreachable screen, the editor tab strip, the
+ * editor's first-run state and the collapsible dependency-map dock.
  */
+import {
+  Braces,
+  ChevronDown,
+  ChevronUp,
+  FileCode2,
+  MessageSquareText,
+  RotateCw,
+  X,
+} from "lucide-react";
 import type { ReactNode } from "react";
+import { Button } from "../ui/Button";
+import { EmptyState } from "../ui/EmptyState";
+import { ErrorNote } from "../ui/ErrorNote";
+import { IconButton } from "../ui/IconButton";
 
-interface LoadErrorProps {
-  message: string;
-  onRetry: () => void;
-}
-
-export function LoadError({ message, onRetry }: LoadErrorProps) {
+export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div className="flex h-full items-center justify-center p-8">
-      <div className="max-w-lg rounded border border-red-600/60 bg-red-500/10 p-4 text-[14px] text-red-200">
-        <p className="font-semibold">Cannot reach the CobaltAssist server.</p>
-        <p className="mt-1 text-red-300">{message}</p>
-        <p className="mt-2 text-slate-300">
-          Start it with <code className="font-mono">pnpm --filter @cobalt/server start</code> (port
-          8787), then retry.
-        </p>
-        <button
-          type="button"
-          onClick={onRetry}
-          className="mt-3 rounded bg-red-600 px-3 py-1 text-white hover:bg-red-500"
-        >
-          Retry
-        </button>
+    <div className="flex h-full items-center justify-center bg-paper p-8">
+      <div className="w-full max-w-lg">
+        <ErrorNote
+          title="Cannot reach the CobaltAssist server."
+          recovery={
+            <>
+              Start it with{" "}
+              <code className="font-mono">corepack pnpm --filter @cobalt/server start</code> (port
+              8787), then retry.
+            </>
+          }
+          detail={message}
+          action={
+            <Button variant="primary" icon={RotateCw} onClick={onRetry}>
+              Retry
+            </Button>
+          }
+        />
       </div>
     </div>
   );
@@ -39,97 +50,118 @@ interface EditorTabsProps {
 }
 
 export function EditorTabs({ tabs, current, onSelect, onClose }: EditorTabsProps) {
+  if (tabs.length === 0) return null;
   return (
-    <div className="flex h-8 shrink-0 items-end gap-0.5 overflow-x-auto border-b border-slate-700/70 bg-slate-950 px-1">
-      {tabs.map((t) => (
-        <div
-          key={t}
-          className={`flex items-center gap-1 rounded-t px-2 py-1 text-[12px] ${t === current ? "bg-[#0f1520] text-slate-100" : "text-slate-400 hover:text-slate-200"}`}
-        >
-          <button type="button" onClick={() => onSelect(t)} className="font-mono">
-            {t.split("/").pop()}
-          </button>
-          <button
-            type="button"
-            aria-label={`Close ${t}`}
-            onClick={() => onClose(t)}
-            className="text-slate-500 hover:text-slate-200"
+    <div className="flex h-10 shrink-0 items-stretch overflow-x-auto border-b border-rule bg-sunken">
+      {tabs.map((t) => {
+        const on = t === current;
+        return (
+          <div
+            key={t}
+            className={`flex shrink-0 items-center gap-1 border-r border-rule pr-1 pl-3 ${on ? "border-t-2 border-t-accent-fill bg-surface text-ink" : "border-t-2 border-t-transparent text-ink-2 hover:text-ink"}`}
           >
-            ×
-          </button>
-        </div>
-      ))}
-      {current ? (
-        <span className="ml-auto self-center truncate pr-2 text-[11px] whitespace-nowrap text-slate-500">
-          read-only · editing arrives in the change workbench
-        </span>
-      ) : null}
+            <button
+              type="button"
+              onClick={() => onSelect(t)}
+              aria-current={on || undefined}
+              className="font-mono text-sm"
+            >
+              {t.split("/").pop()}
+            </button>
+            <IconButton
+              icon={X}
+              label={`Close ${t.split("/").pop()}`}
+              size={24}
+              onClick={() => onClose(t)}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+interface EditorStartProps {
+  programFile: string | null;
+  copybookFile: string | null;
+  question: string;
+  onOpen: (path: string) => void;
+  onAsk: (q: string) => void;
+}
+
+/** First-run state: the three steps that open the demo story. */
+export function EditorStart({
+  programFile,
+  copybookFile,
+  question,
+  onOpen,
+  onAsk,
+}: EditorStartProps) {
+  return (
+    <div className="flex h-full items-center justify-center bg-paper p-6">
+      <div className="max-w-md">
+        <EmptyState
+          icon={FileCode2}
+          title="Open a program to start"
+          actions={
+            <div className="flex flex-col items-start gap-2">
+              {programFile ? (
+                <Button variant="primary" icon={FileCode2} onClick={() => onOpen(programFile)}>
+                  Open {programFile.split("/").pop()}
+                </Button>
+              ) : null}
+              {copybookFile ? (
+                <Button icon={Braces} onClick={() => onOpen(copybookFile)}>
+                  Open {copybookFile.split("/").pop()}
+                </Button>
+              ) : null}
+              <Button variant="ghost" icon={MessageSquareText} onClick={() => onAsk(question)}>
+                Ask “{question}”
+              </Button>
+            </div>
+          }
+        >
+          <p>
+            Source opens read-only. Hover a field to decode its PIC and table values; select lines
+            to explain them or chart their impact.
+          </p>
+        </EmptyState>
+      </div>
     </div>
   );
 }
 
 interface MapDockProps {
   open: boolean;
+  height: number;
   onToggle: () => void;
-  highlighted: boolean;
+  splitter: ReactNode;
   children: ReactNode;
 }
 
-export function MapDock({ open, onToggle, highlighted, children }: MapDockProps) {
+export function MapDock({ open, height, onToggle, splitter, children }: MapDockProps) {
   return (
-    <div
-      className={`shrink-0 border-t border-slate-700/70 ${open ? "h-[34%] min-h-[180px]" : "h-7"}`}
-    >
-      <div className="flex h-7 items-center gap-2 overflow-hidden bg-slate-950 px-2 text-[11px] whitespace-nowrap text-slate-400">
-        <button
-          type="button"
-          onClick={onToggle}
-          className="font-semibold tracking-wider uppercase hover:text-slate-200"
-        >
-          {open ? "▾" : "▸"} Map
-        </button>
-        <span className="truncate">
-          programs · copybooks · datasets
-          {highlighted ? " — impact highlighted (yellow = seed, red = hazard)" : ""}
-        </span>
-      </div>
-      {open ? <div className="h-[calc(100%-1.75rem)]">{children}</div> : null}
-    </div>
-  );
-}
-
-export type PanelTab = "explain" | "impact" | "symbol";
-
-const PANEL_TABS: readonly (readonly [PanelTab, string])[] = [
-  ["explain", "Explain"],
-  ["impact", "Impact"],
-  ["symbol", "Data dictionary"],
-];
-
-interface PanelTabsProps {
-  tab: PanelTab;
-  onTab: (t: PanelTab) => void;
-}
-
-export function PanelTabs({ tab, onTab }: PanelTabsProps) {
-  return (
-    <nav className="flex shrink-0 border-b border-slate-700/70 text-[13px]">
-      {PANEL_TABS.map(([k, label]) => (
-        <button
-          key={k}
-          type="button"
-          onClick={() => onTab(k)}
-          className={`px-3 py-2 ${tab === k ? "border-b-2 border-sky-400 text-sky-200" : "text-slate-400 hover:text-slate-200"}`}
-        >
-          {label}
-        </button>
-      ))}
-      <span
-        className="ml-auto self-center pr-3 text-[11px] whitespace-nowrap text-slate-600"
-        title="Change and Tests panels arrive in Gate 7"
+    <>
+      {open ? splitter : null}
+      <section
+        aria-label="Dependency map"
+        className="flex shrink-0 flex-col border-t border-rule bg-paper"
+        style={{ height: open ? height : undefined }}
       >
-        Change · Tests: Gate 7
-      </span>
-    </nav>
+        <div className="flex h-8 shrink-0 items-center gap-2 border-b border-rule bg-sunken px-2">
+          <IconButton
+            icon={open ? ChevronDown : ChevronUp}
+            label={open ? "Hide dependency map" : "Show dependency map"}
+            size={24}
+            onClick={onToggle}
+          />
+          <h2 className="label-caps shrink-0 whitespace-nowrap text-ink">Dependency map</h2>
+          <span className="hidden truncate text-xs text-ink-3 md:inline">
+            Select a node to open it; a dataset charts its impact.
+          </span>
+        </div>
+        {open ? <div className="min-h-0 flex-1">{children}</div> : null}
+      </section>
+    </>
   );
 }
