@@ -50,7 +50,7 @@ export function run(
 
 /** Minimal environment for the compiler: PATH and temp/home only (no secrets such as API keys). */
 export function compilerEnv(): Record<string, string> {
-  const keep = ["PATH", "TMPDIR", "HOME", "LANG"];
+  const keep = ["PATH", "TMPDIR", "TEMP", "TMP", "HOME", "LANG"];
   const env: Record<string, string> = {};
   for (const k of keep) if (process.env[k]) env[k] = process.env[k] as string;
   for (const [k, v] of Object.entries(process.env)) if (k.startsWith("COB_") && v) env[k] = v;
