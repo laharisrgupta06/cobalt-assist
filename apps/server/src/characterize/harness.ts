@@ -1,3 +1,4 @@
+import type { Proposal } from "../ai/tasks/change.js";
 /**
  * Validation pipeline for a proposed change (human or AI — it makes no difference):
  * apply → safety check → compile baseline + candidate → build inputs (sample + boundary) →
@@ -59,6 +60,9 @@ export interface ValidationRequest {
 
 export interface ValidationResult {
   runId: string;
+  impact?: Proposal["impact"];
+  model?: Proposal["meta"];
+  approval?: { at: string; acknowledged: boolean };
   label: string;
   source: ValidationRequest["source"];
   request?: string;
