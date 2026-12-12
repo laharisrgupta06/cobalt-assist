@@ -1,0 +1,120 @@
+/**
+ * Typed client for the CobaltAssist API (same origin via the Vite proxy) plus a POST-capable SSE reader.
+ * The browser's EventSource only supports GET, and the streaming routes are POST, so streams use fetch.
+ */
+import type {
+  AiStatus,
+  ExplainRequest,
+  FileContent,
+  FileEntry,
+  GraphData,
+  Hazard,
+  Health,
+  ImpactRequest,
+  ImpactResponse,
+  RepoInfo,
+  SearchHit,
+  SymbolInfo,
+} from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, init);
+  const text = await res.text();
+  let body: unknown;
+  try {
+    body = text ? JSON.parse(text) : undefined;
+  } catch {
+    body = undefined;
+  }
+  if (!res.ok) {
+    const msg =
+      (body as { error?: string } | undefined)?.error ?? `${res.status} ${res.statusText}`.trim();
+    throw new ApiError(msg, res.status);
+  }
+  return body as T;
+}
+
+const post = <T>(path: string, data: unknown): Promise<T> =>
+  request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+
+const q = encodeURIComponent;
+
+export const api = {
+  health: () => request<Health>("/health"),
+  repo: () => request<RepoInfo>("/repo"),
+  files: () => request<FileEntry[]>("/files"),
+  file: (path: string, side: "working" | "baseline" = "working") =>
+    request<FileContent>(`/files/content?path=${q(path)}&side=${side}`),
+  graph: (level: "program" | "all" = "program") => request<GraphData>(`/graph?level=${level}`),
+  impact: (req: ImpactRequest) => post<ImpactResponse>("/impact", req),
+  search: (text: string, limit = 15) => request<SearchHit[]>(`/search?q=${q(text)}&limit=${limit}`),
+  hazards: () => request<Hazard[]>("/hazards"),
+  symbol: (id: string) => request<SymbolInfo>(`/symbol?id=${q(id)}`),
+  aiStatus: () => request<AiStatus>("/ai/status"),
+};
+
+export interface SseHandlers {
+  onEvent: (event: string, data: unknown) => void;
+  signal?: AbortSignal;
+}
+
+/** POST a JSON body and dispatch each Server-Sent Event as it arrives. */
+export async function postSse(path: string, body: unknown, h: SseHandlers): Promise<void> {
+  const res = await fetch(`/api${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify(body),
+    ...(h.signal ? { signal: h.signal } : {}),
+  });
+  if (!res.ok || !res.body) {
+    const text = await res.text().catch(() => "");
+    throw new ApiError(text || `${res.status} ${res.statusText}`, res.status);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let idx: number;
+    while ((idx = buf.indexOf("\n\n")) >= 0) {
+      dispatch(buf.slice(0, idx), h.onEvent);
+      buf = buf.slice(idx + 2);
+    }
+  }
+  if (buf.trim()) dispatch(buf, h.onEvent);
+}
+
+function dispatch(block: string, onEvent: SseHandlers["onEvent"]): void {
+  let event = "message";
+  const data: string[] = [];
+  for (const line of block.split("\n")) {
+    if (line.startsWith("event:")) event = line.slice(6).trim();
+    else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+  }
+  if (data.length === 0) return;
+  const raw = data.join("\n");
+  let parsed: unknown = raw;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    // keep raw text
+  }
+  onEvent(event, parsed);
+}
+
+export const explainStream = (req: ExplainRequest, h: SseHandlers) => postSse("/explain", req, h);
