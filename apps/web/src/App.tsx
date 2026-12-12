@@ -1,169 +1,83 @@
 /**
- * CobaltAssist workbench shell: header, explorer, editor tabs, right-hand panels and the dependency map.
+ * CobaltAssist workbench: app bar, explorer, editor with the dependency map docked below, the Explain /
+ * Impact / Data dictionary panel and the status bar. Side panes resize and collapse; below 1280px they
+ * become overlays (focus moves in, Tab stays inside, Escape closes) so nothing overflows.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "./api/client";
-import type {
-  FileEntry,
-  GraphData,
-  GraphNode,
-  Hazard,
-  Health,
-  ImpactResponse,
-  Origin,
-  RepoInfo,
-  SymbolInfo,
-} from "./api/types";
-import { DataDictionary } from "./components/DataDictionary";
-import { Editor, type EditorAction, type LineRange } from "./components/Editor";
-import { ExplainPanel, type ExplainAsk } from "./components/ExplainPanel";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { GraphNode, ImpactResponse, Origin } from "./api/types";
+import { Editor, type EditorAction } from "./components/Editor";
+import { SUGGESTIONS, type ExplainAsk } from "./components/ExplainPanel";
 import { Explorer } from "./components/Explorer";
-import { GraphView, type MapHighlight } from "./components/GraphView";
+import { GraphView } from "./components/GraphView";
 import { Header } from "./components/Header";
-import { ImpactPanel, type ImpactSeed } from "./components/ImpactPanel";
-import { EditorTabs, LoadError, MapDock, PanelTabs, type PanelTab } from "./components/Shell";
+import type { ImpactSeed } from "./components/ImpactPanel";
 import type { Citation } from "./components/Markdown";
-import { SymbolIndex } from "./symbols";
+import { EditorStart, EditorTabs, LoadError, MapDock } from "./components/Shell";
+import { SidePanel, type PanelTab } from "./components/SidePanel";
+import { StatusBar, type Cursor } from "./components/StatusBar";
+import { hazardsIn, impactLines, isCobolFile, mapHighlight, seedIdFor } from "./impactView";
+import { useDisplayPrefs } from "./theme/prefs";
+import { Button } from "./ui/Button";
+import { ErrorNote } from "./ui/ErrorNote";
+import { Pending } from "./ui/Feedback";
+import { Splitter } from "./ui/Splitter";
+import { useOverlayFocus } from "./ui/useOverlayFocus";
+import { useDictionary } from "./useDictionary";
+import { useFiles } from "./useFiles";
+import { EXPLORER_BOUNDS, MAP_BOUNDS, PANEL_BOUNDS, useLayout } from "./useLayout";
+import { useWorkspace } from "./useWorkspace";
 
-interface Reveal extends LineRange {
-  file: string;
-  nonce: number;
-}
-
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const OVERLAY = "absolute inset-y-0 z-30 flex flex-col border-ink bg-surface";
 
 export function App() {
-  const [repo, setRepo] = useState<RepoInfo | null>(null);
-  const [files, setFiles] = useState<FileEntry[]>([]);
-  const [health, setHealth] = useState<Health | null>(null);
-  const [mapGraph, setMapGraph] = useState<GraphData | null>(null);
-  const [symbols, setSymbols] = useState<SymbolIndex | null>(null);
-  const [hazards, setHazards] = useState<Hazard[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  const [tabs, setTabs] = useState<string[]>([]);
-  const [current, setCurrent] = useState<string | null>(null);
-  const [contents, setContents] = useState<Record<string, string>>({});
-  const [fileError, setFileError] = useState<string | null>(null);
-  const [reveal, setReveal] = useState<Reveal | null>(null);
-  const [selection, setSelection] = useState<LineRange | null>(null);
+  const { prefs, theme, update } = useDisplayPrefs();
+  const L = useLayout();
+  const { repo, files, health, mapGraph, symbols, hazards, loadError, reload } = useWorkspace();
+  const F = useFiles(L.dismissExplorer);
+  const { current, open } = F;
+  const [cursor, setCursor] = useState<Cursor | null>(null);
 
   const [tab, setTab] = useState<PanelTab>("explain");
   const [explainAsk, setExplainAsk] = useState<ExplainAsk | null>(null);
   const [impactSeed, setImpactSeed] = useState<ImpactSeed | null>(null);
   const [impact, setImpact] = useState<ImpactResponse | null>(null);
+  const [preparedAt, setPreparedAt] = useState<Date | null>(null);
   const [highlightOn, setHighlightOn] = useState(true);
-  const [symbol, setSymbol] = useState<{
-    info: SymbolInfo | null;
-    loading: boolean;
-    error: string | null;
-  }>({
-    info: null,
-    loading: false,
-    error: null,
-  });
-  const [contrast, setContrast] = useState(false);
-  const [mapOpen, setMapOpen] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoadError(null);
-    try {
-      const [r, f, g, all, hz] = await Promise.all([
-        api.repo(),
-        api.files(),
-        api.graph("program"),
-        api.graph("all"),
-        api.hazards(),
-      ]);
-      setRepo(r);
-      setFiles(f);
-      setMapGraph(g);
-      setSymbols(new SymbolIndex(all, r));
-      setHazards(hz);
-      api.health().then(setHealth, () => setHealth(null));
-    } catch (e) {
-      setLoadError(errText(e));
-    }
-  }, []);
+  const explorerRef = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  useOverlayFocus(explorerRef, L.narrow && L.explorerOpen, L.dismissExplorer);
+  useOverlayFocus(panelRef, L.narrow && L.panelOpen, L.dismissPanel);
+  useEffect(() => setCursor(null), [current]);
+  const dict = useDictionary(symbols, open, () => showPanel("symbol"));
+  const showSymbol = dict.show;
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("contrast", contrast);
-  }, [contrast]);
-
-  const open = useCallback(
-    async (path: string, line?: number, end?: number) => {
-      setTabs((t) => (t.includes(path) ? t : [...t, path]));
-      setCurrent(path);
-      setSelection(null);
-      setFileError(null);
-      if (line) setReveal({ file: path, start: line, end: end ?? line, nonce: Date.now() });
-      if (contents[path] === undefined) {
-        try {
-          const f = await api.file(path);
-          setContents((c) => ({ ...c, [path]: f.content }));
-        } catch (e) {
-          setFileError(`Could not open ${path}: ${errText(e)}`);
-        }
-      }
-    },
-    [contents],
-  );
+  const showPanel = (t: PanelTab) => {
+    setTab(t);
+    L.openPanel();
+  };
 
   const jump = useCallback((o: Origin) => void open(o.file, o.line), [open]);
   const cite = useCallback((c: Citation) => void open(c.file, c.start, c.end), [open]);
 
-  const closeTab = (path: string) => {
-    setTabs((t) => {
-      const next = t.filter((p) => p !== path);
-      if (current === path) setCurrent(next.at(-1) ?? null);
-      return next;
-    });
-  };
-
-  const showSymbol = useCallback(
-    (id: string) => {
-      setTab("symbol");
-      setSymbol({ info: null, loading: true, error: null });
-      if (!symbols) return;
-      symbols
-        .load(id)
-        .then((info) =>
-          setSymbol({
-            info: info ?? null,
-            loading: false,
-            error: info ? null : `No dictionary entry for ${id}`,
-          }),
-        )
-        .catch((e: unknown) => setSymbol({ info: null, loading: false, error: errText(e) }));
-    },
-    [symbols],
-  );
-
   const runImpact = (label: string, request: ImpactSeed["request"]) => {
-    setTab("impact");
+    showPanel("impact");
     setImpactSeed({ label, request, nonce: Date.now() });
   };
 
+  const explain = (request: ExplainAsk["request"]) => {
+    showPanel("explain");
+    setExplainAsk({ request, nonce: Date.now() });
+  };
+
   const onEditorAction = (a: EditorAction) => {
-    if (a.kind === "explain") {
-      setTab("explain");
-      setExplainAsk({
-        request: { selection: { file: a.file, startLine: a.range.start, endLine: a.range.end } },
-        nonce: Date.now(),
-      });
-    } else if (a.kind === "impact") {
-      const lines = Array.from(
-        { length: a.range.end - a.range.start + 1 },
-        (_, i) => a.range.start + i,
-      );
-      runImpact(`${a.file.split("/").pop()}:${a.range.start}-${a.range.end}`, {
-        file: a.file,
-        lines,
-      });
+    if (a.kind === "explain")
+      explain({ selection: { file: a.file, startLine: a.range.start, endLine: a.range.end } });
+    else if (a.kind === "impact") {
+      const n = a.range.end - a.range.start + 1;
+      const lines = Array.from({ length: n }, (_, i) => a.range.start + i);
+      const name = a.file.split("/").pop();
+      runImpact(`${name}:${a.range.start}-${a.range.end}`, { file: a.file, lines });
     } else showSymbol(a.id);
   };
 
@@ -172,135 +86,198 @@ export function App() {
     else if (n.origin) void open(n.origin.file, n.origin.line);
   };
 
-  const currentSeedId = useMemo(() => {
-    if (!current || !repo) return null;
-    const p = repo.programs.find((x) => x.file === current);
-    if (p) return `program:${p.id}`;
-    const c = repo.copybooks.find((x) => x.file === current);
-    return c ? `copybook:${c.name.toUpperCase()}` : null;
-  }, [current, repo]);
+  const onImpactResult = (r: ImpactResponse | null) => {
+    setImpact(r);
+    setPreparedAt(r ? new Date() : null);
+  };
 
-  const fileHazards = useMemo(
-    () => hazards.filter((h) => h.origin.file === current),
-    [hazards, current],
-  );
-  const impactLines = useMemo(() => {
-    if (!impact || !current) return [];
-    const out = new Set<number>();
-    for (const list of Object.values(impact.affected))
-      for (const e of list ?? [])
-        if (e.origin?.file === current && e.kind !== "program" && e.kind !== "copybook")
-          out.add(e.origin.line);
-    return [...out];
-  }, [impact, current]);
+  const demoProgram =
+    repo?.programs.find((p) => p.id === "TAXCALC")?.file ?? repo?.programs[0]?.file ?? null;
+  const demoCopybook =
+    repo?.copybooks.find((c) => c.name.toUpperCase() === "TAXSLAB")?.file ?? null;
+  const starter = useMemo(() => {
+    const id = seedIdFor(repo, demoCopybook);
+    return id && demoCopybook
+      ? { label: demoCopybook.split("/").pop() ?? demoCopybook, request: { seeds: [id] } }
+      : null;
+  }, [repo, demoCopybook]);
 
-  const highlight: MapHighlight | null = useMemo(() => {
-    if (!impact || !highlightOn) return null;
-    const affected = new Set<string>();
-    for (const list of Object.values(impact.affected))
-      for (const e of list ?? []) affected.add(e.id);
-    return {
-      affected,
-      seeds: new Set(impact.seeds),
-      hazards: new Set(impact.hazards.map((h) => `program:${h.program}`)),
-    };
-  }, [impact, highlightOn]);
+  const currentSeedId = useMemo(() => seedIdFor(repo, current), [repo, current]);
+  const fileHazards = useMemo(() => hazardsIn(hazards, current), [hazards, current]);
+  const lines = useMemo(() => impactLines(impact, current), [impact, current]);
+  const highlight = useMemo(() => mapHighlight(impact, highlightOn), [impact, highlightOn]);
 
-  if (loadError) return <LoadError message={loadError} onRetry={() => void load()} />;
-
-  const content = current ? contents[current] : undefined;
+  if (loadError) return <LoadError message={loadError} onRetry={() => void reload()} />;
 
   return (
-    <div className="flex h-full flex-col">
-      <Header repo={repo} health={health} contrast={contrast} onContrast={setContrast} />
-      <div className="flex min-h-0 flex-1">
-        <aside className="w-60 shrink-0 border-r border-slate-700/70 bg-slate-900/60">
-          {repo ? (
-            <Explorer
-              repo={repo}
-              files={files}
-              current={current}
-              onOpen={(p, l) => void open(p, l)}
-              onSymbol={showSymbol}
-              onDataset={(name) => runImpact(name, { seeds: [`dataset:${name}`] })}
-            />
-          ) : (
-            <p className="p-3 text-[13px] text-slate-400">Loading index…</p>
-          )}
-        </aside>
-        <main className="flex min-w-0 flex-1 flex-col">
-          <div className="flex min-h-0 flex-1 flex-col">
-            <EditorTabs tabs={tabs} current={current} onSelect={setCurrent} onClose={closeTab} />
-            <div className="relative min-h-0 flex-1 bg-[#0f1520]">
-              {fileError ? <p className="p-3 text-[13px] text-red-400">{fileError}</p> : null}
-              {current && content !== undefined ? (
-                <Editor
-                  path={current}
-                  content={content}
-                  contrast={contrast}
-                  hazards={fileHazards}
-                  impactLines={impactLines}
-                  reveal={reveal && reveal.file === current ? reveal : null}
-                  symbols={symbols}
-                  onSelection={setSelection}
-                  onAction={onEditorAction}
+    <div className="flex h-full flex-col bg-paper text-ink">
+      <Header
+        repo={repo}
+        health={health}
+        preparedAt={preparedAt}
+        prefs={prefs}
+        onPrefs={update}
+        explorerOpen={L.explorerOpen}
+        panelOpen={L.panelOpen}
+        onExplorer={L.toggleExplorer}
+        onPanel={L.togglePanel}
+      />
+      <div className="relative flex min-h-0 flex-1">
+        {L.explorerOpen ? (
+          <aside
+            ref={explorerRef}
+            aria-label="Explorer"
+            className={
+              L.narrow
+                ? `${OVERLAY} left-0 w-[min(320px,88vw)] border-r`
+                : "flex shrink-0 flex-col bg-surface"
+            }
+            style={L.narrow ? undefined : { width: L.explorerW }}
+          >
+            {repo ? (
+              <Explorer
+                repo={repo}
+                files={files}
+                current={current}
+                onOpen={(p, l) => void open(p, l)}
+                onSymbol={showSymbol}
+                onDataset={(name) => runImpact(name, { seeds: [`dataset:${name}`] })}
+              />
+            ) : (
+              <div className="p-4">
+                <Pending lines={8} label="Loading the index" />
+              </div>
+            )}
+          </aside>
+        ) : null}
+        {L.explorerOpen && !L.narrow ? (
+          <Splitter
+            label="Resize explorer"
+            edge="right"
+            size={L.explorerW}
+            bounds={EXPLORER_BOUNDS}
+            onSize={L.setExplorerW}
+          />
+        ) : null}
+        <main className="flex min-w-0 flex-1 flex-col border-x border-rule">
+          <EditorTabs
+            tabs={F.tabs}
+            current={current}
+            onSelect={F.setCurrent}
+            onClose={F.closeTab}
+          />
+          <div className="relative min-h-0 flex-1 bg-surface">
+            {F.fileError ? (
+              <div className="p-4">
+                <ErrorNote
+                  title={`Could not open ${F.fileError.path}.`}
+                  recovery="Check that the server is running, then open the file again."
+                  detail={F.fileError.message}
+                  action={
+                    <Button size="sm" onClick={() => F.fileError && void open(F.fileError.path)}>
+                      Open again
+                    </Button>
+                  }
                 />
-              ) : !fileError ? (
-                <div className="flex h-full items-center justify-center text-[13px] text-slate-500">
-                  {current
-                    ? "Loading…"
-                    : "Open a program or copybook from the explorer or the map."}
-                </div>
-              ) : null}
-            </div>
+              </div>
+            ) : current && F.content !== undefined ? (
+              <Editor
+                path={current}
+                content={F.content}
+                theme={theme}
+                largeText={prefs.largeText}
+                hazards={fileHazards}
+                impactLines={lines}
+                reveal={F.reveal}
+                symbols={symbols}
+                onSelection={F.setSelection}
+                onCursor={setCursor}
+                onAction={onEditorAction}
+              />
+            ) : current ? (
+              <div className="p-4">
+                <Pending lines={10} label={`Opening ${current}`} />
+              </div>
+            ) : (
+              <EditorStart
+                programFile={demoProgram}
+                copybookFile={demoCopybook}
+                question={SUGGESTIONS[0] ?? "How is monthly TDS computed?"}
+                onOpen={(p) => void open(p)}
+                onAsk={(question) => explain({ question })}
+              />
+            )}
           </div>
           <MapDock
-            open={mapOpen}
-            onToggle={() => setMapOpen((o) => !o)}
-            highlighted={highlight !== null}
+            open={L.mapOpen}
+            height={L.mapH}
+            onToggle={L.toggleMap}
+            splitter={
+              <Splitter
+                label="Resize dependency map"
+                edge="top"
+                size={L.mapH}
+                bounds={MAP_BOUNDS}
+                onSize={L.setMapH}
+              />
+            }
           >
             {mapGraph ? (
-              <GraphView graph={mapGraph} highlight={highlight} onOpen={onMapNode} />
+              <GraphView graph={mapGraph} highlight={highlight} theme={theme} onOpen={onMapNode} />
             ) : null}
           </MapDock>
         </main>
-        <section className="flex w-[420px] shrink-0 flex-col border-l border-slate-700/70 bg-slate-900/60">
-          <PanelTabs tab={tab} onTab={setTab} />
-          <div className="min-h-0 flex-1">
-            <div className={tab === "explain" ? "h-full" : "hidden"}>
-              <ExplainPanel
-                aiConfigured={health ? health.ai : null}
-                currentFile={current}
-                selection={selection}
-                pending={explainAsk}
-                onCite={cite}
-                onDone={() => undefined}
-              />
-            </div>
-            <div className={tab === "impact" ? "h-full" : "hidden"}>
-              <ImpactPanel
-                currentFile={current}
-                currentSeedId={currentSeedId}
-                selection={selection}
-                pending={impactSeed}
-                highlightOn={highlightOn}
-                onHighlightOn={setHighlightOn}
-                onResult={setImpact}
-                onJump={jump}
-              />
-            </div>
-            <div className={tab === "symbol" ? "h-full" : "hidden"}>
-              <DataDictionary
-                info={symbol.info}
-                loading={symbol.loading}
-                error={symbol.error}
-                onJump={jump}
-                onImpact={(id, label) => runImpact(label, { seeds: [id] })}
-              />
-            </div>
-          </div>
+        {L.panelOpen && !L.narrow ? (
+          <Splitter
+            label="Resize side panel"
+            edge="left"
+            size={L.panelW}
+            bounds={PANEL_BOUNDS}
+            onSize={L.setPanelW}
+          />
+        ) : null}
+        <section
+          ref={panelRef}
+          aria-label="Side panel"
+          hidden={!L.panelOpen}
+          className={
+            L.narrow
+              ? `${OVERLAY} right-0 w-[min(452px,100%)] border-l`
+              : "flex shrink-0 flex-col bg-paper"
+          }
+          style={L.narrow ? undefined : { width: L.panelW }}
+        >
+          <SidePanel
+            tab={tab}
+            onTab={setTab}
+            explain={{
+              aiConfigured: health ? health.ai : null,
+              currentFile: current,
+              selection: F.selection,
+              pending: explainAsk,
+              onCite: cite,
+            }}
+            impact={{
+              currentFile: current,
+              currentSeedId,
+              selection: F.selection,
+              pending: impactSeed,
+              highlightOn,
+              onHighlightOn: setHighlightOn,
+              onResult: onImpactResult,
+              onJump: jump,
+              starter,
+            }}
+            symbol={{
+              ...dict.symbol,
+              onJump: jump,
+              onImpact: (id, label) => runImpact(label, { seeds: [id] }),
+              onLookup: (name) => void dict.lookup(name),
+            }}
+          />
         </section>
       </div>
+      <StatusBar file={current} cursor={cursor} cobol={isCobolFile(current)} />
     </div>
   );
 }

@@ -67,9 +67,22 @@ export function symbolMarkdown(s: SymbolInfo): string {
     `**${item.name}**${item.pic ? ` \`PIC ${item.pic}\`` : ""} · level ${item.level}`,
     "",
     `${item.description} · offset ${item.offset}, size ${item.size}`,
+  ];
+  if (s.table) {
+    lines.push("", `**Decoded table ${s.table.name}** (${s.table.rows.length} rows)`, "");
+    lines.push(
+      `| # | ${s.table.columns.join(" | ")} |`,
+      `|---|${s.table.columns.map(() => "---").join("|")}|`,
+    );
+    s.table.rows.forEach((r, i) =>
+      lines.push(`| ${i + 1} | ${s.table?.columns.map((c) => r[c] ?? "").join(" | ")} |`),
+    );
+    lines.push("", "_Decoded from VALUE clauses by the analyser, not by AI._");
+  }
+  lines.push(
     "",
     `Defined at \`${item.origin.file}:${item.origin.line}\`${item.copybook ? ` (copybook ${item.copybook})` : ""}${node.program ? ` · seen from ${node.program}` : ""}`,
-  ];
+  );
   if (item.value) lines.push("", `VALUE \`${item.value.text}\``);
   if (item.occurs)
     lines.push(
@@ -87,16 +100,6 @@ export function symbolMarkdown(s: SymbolInfo): string {
       ? [`${label}: ${list.map((r) => `${r.paragraph ?? "?"} (${r.program ?? "?"})`).join(", ")}`]
       : [];
   lines.push("", ...acc("Read by", s.readers), "", ...acc("Written by", s.writers));
-  if (s.table) {
-    lines.push("", `**Decoded table ${s.table.name}** (${s.table.rows.length} rows)`, "");
-    lines.push(
-      `| # | ${s.table.columns.join(" | ")} |`,
-      `|---|${s.table.columns.map(() => "---").join("|")}|`,
-    );
-    s.table.rows.forEach((r, i) =>
-      lines.push(`| ${i + 1} | ${s.table?.columns.map((c) => r[c] ?? "").join(" | ")} |`),
-    );
-  }
   lines.push("", "_Right-click → Show in data dictionary_");
   return lines.join("\n");
 }

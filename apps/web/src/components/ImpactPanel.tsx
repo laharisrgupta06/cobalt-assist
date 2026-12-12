@@ -1,18 +1,20 @@
 /**
- * Impact panel: pick a seed (current file, selected lines, a symbol or a node), run the deterministic
- * impact analysis and show hazards first, then affected nodes grouped by kind with their "why" paths.
+ * Impact panel: pick a seed (current file, selected lines, a symbol or a node), run the deterministic impact
+ * analysis and issue the result as a prepared chart: hazards first, then affected items with why-paths.
  */
+import { ChevronRight, Waypoints } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
-import type {
-  Hazard,
-  ImpactRequest,
-  ImpactResponse,
-  LabelledEntry,
-  NodeKind,
-  Origin,
-} from "../api/types";
+import type { ImpactRequest, ImpactResponse, LabelledEntry, NodeKind, Origin } from "../api/types";
+import { Button } from "../ui/Button";
+import { ChartHeader, StatusCell } from "../ui/Chart";
+import { EmptyState } from "../ui/EmptyState";
+import { ErrorNote } from "../ui/ErrorNote";
+import { Pending } from "../ui/Feedback";
+import { useDelayed } from "../ui/useDelayed";
 import type { LineRange } from "./Editor";
+import { HazardRow } from "./impact/HazardRow";
+import { WhyPath } from "./impact/WhyPath";
 
 export interface ImpactSeed {
   label: string;
@@ -29,6 +31,8 @@ interface Props {
   onHighlightOn: (on: boolean) => void;
   onResult: (r: ImpactResponse | null) => void;
   onJump: (o: Origin) => void;
+  /** A seed to offer from the empty state when nothing is open (the demo's copybook). */
+  starter: { label: string; request: ImpactRequest } | null;
 }
 
 const ORDER: NodeKind[] = ["program", "copybook", "dataset", "file", "paragraph", "data"];
@@ -41,106 +45,146 @@ const TITLE: Record<NodeKind, string> = {
   data: "Data items",
 };
 
+const lines = (r: LineRange) => Array.from({ length: r.end - r.start + 1 }, (_, i) => r.start + i);
+
 export function ImpactPanel(p: Props) {
   const [seed, setSeed] = useState<ImpactSeed | null>(null);
   const [result, setResult] = useState<ImpactResponse | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [at, setAt] = useState<Date | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const slow = useDelayed(busy !== null, 100);
   const [error, setError] = useState<string | null>(null);
 
   const run = async (s: ImpactSeed) => {
     setSeed(s);
-    setBusy(true);
+    setBusy(s.label);
     setError(null);
     try {
       const r = await api.impact(s.request);
       setResult(r);
+      setAt(new Date());
       p.onResult(r);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setResult(null);
       p.onResult(null);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
+
+  const runStarter = (st: NonNullable<Props["starter"]>) =>
+    void run({ label: st.label, request: st.request, nonce: Date.now() });
 
   useEffect(() => {
     if (p.pending) void run(p.pending);
   }, [p.pending?.nonce]);
 
-  const lines = (r: LineRange) =>
-    Array.from({ length: r.end - r.start + 1 }, (_, i) => r.start + i);
+  const name = p.currentFile?.split("/").pop();
+  const seeds: { label: string; text: string; request: ImpactRequest }[] = [];
+  if (p.currentSeedId && name)
+    seeds.push({ label: name, text: `Analyse ${name}`, request: { seeds: [p.currentSeedId] } });
+  if (p.currentFile && p.selection)
+    seeds.push({
+      label: `${name}:${p.selection.start}-${p.selection.end}`,
+      text: `Analyse lines ${p.selection.start}–${p.selection.end}`,
+      request: { file: p.currentFile, lines: lines(p.selection) },
+    });
   const total = result
     ? Object.values(result.affected).reduce((n, l) => n + (l?.length ?? 0), 0)
     : 0;
-  const seedButtons: ({ label: string; request: ImpactRequest } | null)[] = [
-    p.currentSeedId && p.currentFile
-      ? { label: `File ${p.currentFile.split("/").pop()}`, request: { seeds: [p.currentSeedId] } }
-      : null,
-    p.currentFile && p.selection
-      ? {
-          label: `Lines ${p.selection.start}-${p.selection.end}`,
-          request: { file: p.currentFile, lines: lines(p.selection) },
-        }
-      : null,
-  ];
-  const seeds = seedButtons.filter(
-    (x): x is { label: string; request: ImpactRequest } => x !== null,
-  );
+  const high = result?.hazards.filter((h) => h.severity === "high").length ?? 0;
 
   return (
     <div className="flex h-full flex-col">
-      <div className="space-y-2 border-b border-slate-700/70 p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12px] text-slate-400">Seed:</span>
-          {seeds.length === 0 ? (
-            <span className="text-[12px] text-slate-500">
-              Open a file, select lines, or right-click → Impact.
-            </span>
-          ) : null}
-          {seeds.map((b) => (
-            <button
-              key={b.label}
-              type="button"
-              disabled={busy}
-              onClick={() => void run({ ...b, nonce: Date.now() })}
-              className="rounded border border-sky-600/60 bg-sky-600/15 px-2 py-0.5 text-[12px] text-sky-200 hover:bg-sky-600/30 disabled:opacity-50"
-            >
-              {b.label}
-            </button>
-          ))}
-        </div>
-        <label className="flex items-center gap-2 text-[12px] text-slate-300">
+      <div className="flex flex-wrap items-center gap-2 border-b border-rule p-4">
+        {seeds.map((b) => (
+          <Button
+            key={b.label}
+            icon={Waypoints}
+            loading={slow && busy === b.label}
+            disabled={busy !== null}
+            onClick={() => void run({ label: b.label, request: b.request, nonce: Date.now() })}
+          >
+            {b.text}
+          </Button>
+        ))}
+        <label className="ml-auto flex h-8 cursor-pointer items-center gap-2 text-sm text-ink-2">
           <input
             type="checkbox"
             checked={p.highlightOn}
             onChange={(e) => p.onHighlightOn(e.target.checked)}
+            className="size-4 accent-[var(--c-accent-fill)]"
           />
           Highlight on map
         </label>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {busy ? <p className="text-[13px] text-slate-400">Analysing…</p> : null}
-        {error ? <p className="text-[13px] text-red-400">Impact failed: {error}</p> : null}
-        {!busy && !result && !error ? (
-          <p className="text-[13px] text-slate-400">
-            Impact analysis is deterministic: it walks the code graph (copybooks, CALL arguments,
-            data flow and datasets) and shows why each item is affected.
-          </p>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        {!result && !busy && !error ? (
+          <EmptyState
+            icon={Waypoints}
+            title="Blast radius"
+            actions={
+              !seeds.length && p.starter ? (
+                <Button
+                  variant="primary"
+                  icon={Waypoints}
+                  onClick={() => p.starter && runStarter(p.starter)}
+                >
+                  Analyse {p.starter.label}
+                </Button>
+              ) : undefined
+            }
+          >
+            <p>
+              Impact is computed, not guessed. The analyser walks copybooks, CALL arguments, data
+              flow and datasets, and shows why each item is affected.
+            </p>
+            {seeds.length ? (
+              <p className="mt-2 text-ink-3">Choose a seed above.</p>
+            ) : (
+              <p className="mt-2 text-ink-3">
+                Open a file or select lines, or pick a dataset in the explorer.
+              </p>
+            )}
+          </EmptyState>
+        ) : null}
+        {busy && !result ? <Pending lines={6} label="Analysing impact" /> : null}
+        {error ? (
+          <ErrorNote
+            title="Impact analysis did not run."
+            recovery="Check that the server is running, then choose the seed again."
+            detail={error}
+          />
         ) : null}
         {result && seed ? (
           <>
-            <p className="mb-2 text-[12px] text-slate-400">
-              Seed <span className="font-mono text-slate-200">{seed.label}</span> · {total} affected
-            </p>
+            <ChartHeader
+              title="Impact chart"
+              subject={seed.label}
+              source="analyser"
+              preparedAt={at ?? undefined}
+              fields={[
+                { label: "Affected", value: total },
+                { label: "Programs", value: result.affected.program?.length ?? 0 },
+                {
+                  label: "Hazards",
+                  value: high ? `${high} high` : result.hazards.length,
+                  tone: high ? "hazard" : "ok",
+                },
+              ]}
+            />
             {result.hazards.length ? (
-              <div className="mb-3 space-y-2">
-                {result.hazards.map((h, i) => (
-                  <HazardCard key={i} h={h} onJump={p.onJump} />
-                ))}
-              </div>
+              <section aria-label="Hazards">
+                <h3 className="label-caps mb-1 text-hazard">Hazards ({result.hazards.length})</h3>
+                <ul className="divide-y divide-rule border border-rule bg-surface">
+                  {result.hazards.map((h, i) => (
+                    <HazardRow key={i} h={h} onJump={p.onJump} />
+                  ))}
+                </ul>
+              </section>
             ) : (
-              <p className="mb-3 text-[12px] text-emerald-400">No hazards on the affected paths.</p>
+              <p className="text-sm text-ok">No hazards on the affected paths.</p>
             )}
             {ORDER.map((k) => {
               const list = result.affected[k];
@@ -161,22 +205,6 @@ export function ImpactPanel(p: Props) {
   );
 }
 
-function HazardCard({ h, onJump }: { h: Hazard; onJump: (o: Origin) => void }) {
-  const high = h.severity === "high";
-  return (
-    <button
-      type="button"
-      onClick={() => onJump(h.origin)}
-      className={`block w-full rounded border p-2 text-left ${high ? "border-red-500/70 bg-red-500/10" : "border-amber-500/60 bg-amber-500/10"}`}
-    >
-      <div className={`text-[12px] font-semibold ${high ? "text-red-300" : "text-amber-300"}`}>
-        ⚠ {h.kind} · {h.program} {h.origin.file}:{h.origin.line}
-      </div>
-      <div className="mt-1 text-[12px] text-slate-200">{h.message}</div>
-    </button>
-  );
-}
-
 function Group({
   title,
   list,
@@ -189,51 +217,51 @@ function Group({
   open: boolean;
 }) {
   return (
-    <details open={open} className="mb-2">
-      <summary className="cursor-pointer text-[12px] font-semibold tracking-wide text-slate-300 uppercase">
-        {title} ({list.length})
+    <details open={open} className="group">
+      <summary className="label-caps mb-1 flex cursor-pointer list-none items-center gap-1 text-ink hover:text-accent">
+        <ChevronRight
+          size={16}
+          strokeWidth={1.75}
+          className="transition-transform duration-150 group-open:rotate-90"
+          aria-hidden
+        />
+        {title}
+        <span className="tabular font-mono text-xs font-normal text-ink-3">{list.length}</span>
       </summary>
-      <ul className="mt-1 space-y-1">
-        {list.map((e) => (
-          <li key={e.id} className="rounded bg-slate-800/60 px-2 py-1">
-            <button
-              type="button"
-              disabled={!e.origin}
-              onClick={() => e.origin && onJump(e.origin)}
-              className="font-mono text-[12px] text-sky-200 hover:underline disabled:text-slate-200 disabled:no-underline"
-            >
-              {e.label}
-              {e.program && e.kind !== "program" ? (
-                <span className="text-slate-400"> · {e.program}</span>
-              ) : null}
-            </button>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-1 text-[11px] text-slate-400">
-              <span>why:</span>
-              {e.why
-                .filter((w) => w.kind !== "SEED")
-                .map((w, i) => (
-                  <span key={i} className="inline-flex items-center gap-1">
-                    {i === 0 ? (
-                      <span className="font-mono text-slate-300">{w.fromLabel}</span>
+      <ul className="divide-y divide-rule border border-rule bg-surface">
+        {list.map((e) => {
+          const last = e.why.at(-1);
+          const isSeed = e.why.every((w) => w.kind === "SEED");
+          return (
+            <li key={e.id} className="grid grid-cols-[6.5rem_1fr] gap-x-3 px-3 py-2">
+              <span>
+                <StatusCell kind={isSeed ? "seed" : "edge"}>
+                  {isSeed ? "Seed" : (last?.kind ?? "—")}
+                </StatusCell>
+              </span>
+              <div className="min-w-0 space-y-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="truncate font-mono text-sm text-ink">
+                    {e.label}
+                    {e.program && e.kind !== "program" ? (
+                      <span className="text-ink-3"> · {e.program}</span>
                     ) : null}
+                  </span>
+                  {e.origin ? (
                     <button
                       type="button"
-                      disabled={!w.origin}
-                      title={w.origin ? `${w.origin.file}:${w.origin.line}` : undefined}
-                      onClick={() => w.origin && onJump(w.origin)}
-                      className="rounded bg-slate-700/70 px-1 text-[10px] text-slate-300 enabled:hover:bg-slate-600"
+                      onClick={() => e.origin && onJump(e.origin)}
+                      className="inline-flex min-h-6 items-center shrink-0 font-mono text-xs text-accent hover:underline"
                     >
-                      {w.kind}
+                      {e.origin.file.split("/").pop()}:{e.origin.line}
                     </button>
-                    <span className="font-mono text-slate-300">{w.toLabel}</span>
-                  </span>
-                ))}
-              {e.why.every((w) => w.kind === "SEED") ? (
-                <span className="text-yellow-300">seed</span>
-              ) : null}
-            </div>
-          </li>
-        ))}
+                  ) : null}
+                </div>
+                {isSeed ? null : <WhyPath steps={e.why} onJump={onJump} />}
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </details>
   );
