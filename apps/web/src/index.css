@@ -1,0 +1,206 @@
+@import "tailwindcss";
+
+/* Only palette tokens exist as colours; the values come from src/theme/palette.ts at runtime. */
+@theme {
+  --color-*: initial;
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
+  --font-label: "Barlow Semi Condensed", "Atkinson Hyperlegible Next Variable", sans-serif;
+  /* Square corners: the chart is ruled, not rounded. */
+  --radius-sm: 0;
+  /* Secondary text 1.5, headings 1.25 (VectorLab typography). */
+  --text-sm--line-height: 1.5;
+  --text-xl--line-height: 1.25;
+}
+
+@theme inline {
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-paper: var(--c-paper);
+  --color-surface: var(--c-surface);
+  --color-sunken: var(--c-sunken);
+  --color-ink: var(--c-ink);
+  --color-ink-2: var(--c-ink2);
+  --color-ink-3: var(--c-ink3);
+  --color-rule: var(--c-rule);
+  --color-rule-strong: var(--c-rule-strong);
+  --color-accent: var(--c-accent);
+  --color-accent-fill: var(--c-accent-fill);
+  --color-on-accent: var(--c-on-accent);
+  --color-accent-tint: var(--c-accent-tint);
+  --color-bar: var(--c-bar);
+  --color-on-bar: var(--c-on-bar);
+  --color-on-bar-2: var(--c-on-bar2);
+  --color-hazard: var(--c-hazard);
+  --color-hazard-tint: var(--c-hazard-tint);
+  --color-warn: var(--c-warn);
+  --color-warn-tint: var(--c-warn-tint);
+  --color-ok: var(--c-ok);
+  --color-ok-tint: var(--c-ok-tint);
+  --color-pending-tint: var(--c-pending-tint);
+  --color-program: var(--c-program);
+  --color-copybook: var(--c-copybook);
+  --color-dataset: var(--c-dataset);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+html.large-text {
+  font-size: 112.5%;
+}
+
+body {
+  background: var(--c-paper);
+  color: var(--c-ink);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-rule-strong) transparent;
+}
+
+::selection {
+  background: var(--c-accent-tint);
+  color: var(--c-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+}
+
+input,
+textarea {
+  caret-color: var(--c-accent);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Condensed capitals for chart labels and reversed header cells. */
+.label-caps {
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Non-colour hazard mark: diagonal hatch. */
+.hatch-hazard {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--c-hazard-hatch) 0 6px,
+    var(--c-hazard-tint) 6px 12px
+  );
+}
+
+/* Editor decorations */
+.deco-hazard-high {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--c-hazard-hatch) 0 6px,
+    var(--c-hazard-tint) 6px 12px
+  );
+}
+.deco-hazard {
+  background: var(--c-warn-tint);
+}
+.glyph-hazard-high,
+.glyph-hazard {
+  width: 8px !important;
+  height: 8px !important;
+  margin: 6px 0 0 8px;
+}
+.glyph-hazard-high {
+  background: var(--c-hazard);
+}
+.glyph-hazard {
+  border: 2px solid var(--c-warn);
+}
+.deco-impact-line {
+  background: var(--c-accent);
+  width: 3px !important;
+  margin-left: 3px;
+}
+.deco-reveal {
+  background: var(--c-reveal);
+}
+
+/* Monaco hover cards */
+.monaco-hover table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.monaco-editor .monaco-hover,
+.monaco-editor .monaco-hover .monaco-hover-content {
+  max-height: none !important;
+}
+.monaco-hover .hover-row .markdown-hover table {
+  margin: 4px 0;
+}
+.monaco-hover td,
+.monaco-hover th {
+  padding: 2px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--c-rule);
+}
+.monaco-hover th {
+  background: var(--c-ink);
+  color: var(--c-paper);
+  font-family: var(--font-label);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom: 0;
+}
+
+/* Dependency map */
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-label-background-color: var(--c-paper);
+  --xy-edge-label-color: var(--c-ink2);
+  --xy-controls-button-background-color: var(--c-surface);
+  --xy-controls-button-background-color-hover: var(--c-accent-tint);
+  --xy-controls-button-color: var(--c-ink);
+  --xy-controls-button-color-hover: var(--c-ink);
+  --xy-controls-button-border-color: var(--c-rule);
+  --xy-controls-box-shadow: none;
+}
+.react-flow__controls {
+  border: 1px solid var(--c-rule-strong);
+}
+.react-flow__controls-button {
+  width: 28px;
+  height: 28px;
+}
+.react-flow__node:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .react-flow__edge.animated path {
+    stroke-dasharray: none !important;
+    animation: none !important;
+  }
+}
