@@ -116,6 +116,7 @@ export interface SymbolInfo {
 }
 
 export interface AiStatus {
+  activity?: { model: string; cached: boolean; waitingUntil?: number };
   configured: boolean;
   provider: string;
   cache: "on" | "off";

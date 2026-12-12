@@ -1,9 +1,12 @@
+import type { LlmMeta } from "@cobalt/server";
+import { post } from "../api/client";
 /**
  * App bar: product, repository and its real index counts, the "chart prepared" stamp after an impact run,
  * compiler and AI status (polled from the governor's own accounting), panel toggles and display controls.
  */
 import {
   ALargeSmall,
+  RotateCcw,
   CircleAlert,
   CircleCheck,
   Monitor,
@@ -21,6 +24,9 @@ import { IconButton } from "../ui/IconButton";
 import { Tooltip } from "../ui/Tooltip";
 
 interface Props {
+  changing: boolean;
+  onChange: () => void;
+  lastAI: LlmMeta | undefined;
   repo: RepoInfo | null;
   health: Health | null;
   preparedAt: Date | null;
@@ -54,7 +60,7 @@ export function Header(p: Props) {
         () => live && setAiError(true),
       );
     void poll();
-    const t = setInterval(poll, 4000);
+    const t = setInterval(poll, 1000);
     return () => {
       live = false;
       clearInterval(t);
@@ -78,6 +84,28 @@ export function Header(p: Props) {
         onClick={p.onExplorer}
       />
       <span className="font-label text-xl font-semibold tracking-[0.02em]">CobaltAssist</span>
+      <button
+        className="border border-on-bar px-2 py-1 text-sm"
+        aria-pressed={p.changing}
+        onClick={p.onChange}
+      >
+        {p.changing ? "Code" : "Change"}
+      </button>
+      <IconButton
+        tone="bar"
+        icon={RotateCcw}
+        label="Reset demo workspace"
+        onClick={() => {
+          if (
+            confirm(
+              "Reset demo workspace? This discards edits and restores the baseline. Evidence stays saved.",
+            )
+          )
+            void post("/workspace/reset", { confirm: true })
+              .then(() => location.reload())
+              .catch((e) => alert(e.message));
+        }}
+      />
       {p.repo ? (
         <Tooltip label={`${p.repo.description} · ${counts}`} className="hidden min-w-0 xl:flex">
           <span className="flex min-w-0 items-center gap-2 font-mono text-sm text-on-bar-2">
@@ -108,6 +136,7 @@ export function Header(p: Props) {
             </span>
           </Tooltip>
         ) : null}
+        {(ai?.activity?.cached ?? p.lastAI?.cached) && <span className="text-xs">CACHED</span>}
         <AiState ai={ai} error={aiError} />
         <div role="group" aria-label="Theme" className="flex items-center">
           {THEMES.map((t) => (
@@ -160,7 +189,11 @@ function AiState({ ai, error }: { ai: AiStatus | null; error: boolean }) {
       </Tooltip>
     );
   }
-  const active = ai.models.find((m) => !m.disabled && m.coolingMs === 0) ?? ai.models[0];
+  const active =
+    ai.models.find((m) => m.model === ai.activity?.model) ??
+    ai.models.find((m) => !m.disabled && m.coolingMs === 0) ??
+    ai.models[0];
+  const wait = Math.max(0, (ai.activity?.waitingUntil ?? 0) - Date.now());
   const pct = active
     ? Math.min(100, Math.round((active.usedTokens / Math.max(1, active.budget)) * 100))
     : 0;
@@ -177,7 +210,10 @@ function AiState({ ai, error }: { ai: AiStatus | null; error: boolean }) {
   return (
     <Tooltip label={`${ai.provider} · cache ${ai.cache} · ${detail}`}>
       <span className="flex items-center gap-2 text-sm whitespace-nowrap">
-        <span className="hidden font-mono md:inline">{active?.model.split("/").pop()}</span>
+        <span className="hidden font-mono md:inline">
+          {ai.provider} &middot; {wait > 0 ? "Waiting " + Math.ceil(wait / 1000) + "s " : ""}
+          {active?.model.split("/").pop()}
+        </span>
         <span className="hidden items-center gap-2 xl:flex">
           <span className="relative h-2 w-14 border border-on-bar-2" aria-hidden>
             <span

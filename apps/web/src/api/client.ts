@@ -26,7 +26,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, init);
   const text = await res.text();
   let body: unknown;
@@ -43,7 +43,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-const post = <T>(path: string, data: unknown): Promise<T> =>
+export const post = <T>(path: string, data: unknown): Promise<T> =>
   request<T>(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
