@@ -11,7 +11,7 @@ import {
 export const DEMO = join(import.meta.dirname, "..", "..", "..", "demo-repo");
 
 export function demoFile(rel: string): string {
-  return readFileSync(join(DEMO, rel), "utf8");
+  return readFileSync(join(DEMO, rel), "utf8").replace(/\r\n/g, "\n");
 }
 
 export function demoCopybooks(overrides: Record<string, string> = {}): Record<string, string> {

@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkCandidate, confine, parseDiagnostics, PathError } from "../src/index.js";
 
@@ -32,7 +33,7 @@ describe("parseDiagnostics", () => {
 
 describe("confine", () => {
   it("allows paths inside the root and rejects escapes", () => {
-    expect(confine("/w/repo", "src/A.cbl")).toBe("/w/repo/src/A.cbl");
+    expect(confine("/w/repo", "src/A.cbl")).toBe(resolve("/w/repo/src/A.cbl"));
     for (const bad of ["../x", "src/../../x", "/etc/passwd", "a\0b"])
       expect(() => confine("/w/repo", bad)).toThrow(PathError);
   });
