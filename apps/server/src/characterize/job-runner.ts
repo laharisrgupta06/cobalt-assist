@@ -21,6 +21,7 @@ export interface StepResult {
 export interface JobRun {
   ok: boolean;
   steps: StepResult[];
+  visited: Set<string>;
   /** Output dataset name → content (only datasets that were produced). */
   outputs: Record<string, string>;
 }
@@ -36,6 +37,7 @@ export async function runJobChain(
   for (const [ds, content] of Object.entries(inputs))
     writeFileSync(join(ioDir, `${ds}.dat`), content);
   const steps: StepResult[] = [];
+  const visited = new Set<string>();
   let failed = false;
   for (const step of manifest.jobSteps) {
     if (failed) {
@@ -59,7 +61,18 @@ export async function runJobChain(
           }
         : { PATH: "/usr/bin:/bin" };
     for (const [dd, ds] of Object.entries(step.dd)) env[`DD_${dd}`] = join(ioDir, `${ds}.dat`);
+    const trace = join(ioDir, "trace-" + steps.length + ".log");
+    if (manifest.cobcFlags.includes("-ftrace")) {
+      env.COB_SET_TRACE = "Y";
+      env.COB_TRACE_FILE = trace;
+    }
     const r = await run(join(binDir, step.executable), [], { cwd: ioDir, env, timeoutMs });
+    if (existsSync(trace)) {
+      for (const match of readFileSync(trace, "utf8").matchAll(
+        /Program-Id:\s+(\S+)\s+Paragraph:\s+(\S+)/gi,
+      ))
+        visited.add((match[1] + ":" + match[2]).toUpperCase());
+    }
     steps.push({
       step: step.step,
       executable: step.executable,
@@ -77,5 +90,5 @@ export async function runJobChain(
     const p = join(ioDir, `${name}.dat`);
     if (ds.role === "output" && existsSync(p)) outputs[name] = readFileSync(p, "utf8");
   }
-  return { ok: !failed, steps, outputs };
+  return { ok: !failed, steps, outputs, visited };
 }

@@ -28,7 +28,9 @@ The `impeccable-finish-reviewer` returned "fix" with eight items. Applied so far
   names in `title` (`src/components/ColumnRuler.tsx`).
 - **7. Square corners:** every `rounded-sm` removed and `--radius-sm: 0`.
 
-## Finish review: fixes still to do
+## Impact chart fixes implemented in G8
+
+The four items below shipped in the G8 working tree. The rehearsal captures the 1440 x 900 impact view. Separate design review items remain below.
 
 1. **Fixed columns on the impact chart.** Hazard rows (`src/components/impact/HazardRow.tsx`) and affected
    rows (`Group` in `src/components/ImpactPanel.tsx`) should share one grid,
@@ -62,9 +64,8 @@ in navy. Either amend the contract text or switch to a 2px outline.
 5. VectorLab ux-audit report (10-point hard gate, domain-skill table, 375 and 1280 screenshots, 60-30-10
    estimate). Already verified live: no page overflow at 375/1024/1280/1440, overlay focus trap and restore,
    Ask/Explain notes, draft persistence, tabs keyboard, focus ring, tooltips on focus.
-6. Gate 6 report, then wait for approval before merging to `main` or starting Gate 7.
+
 
 ## Before recording the demo
 
-The server that was running during this work had no `cobc` on its PATH and no Groq key in `.env`, so the
-header showed "cobc not found" and "AI not configured". The recorded demo needs both.
+Run the preflight checks in the root README. The G8 rehearsal used GnuCOBOL 3.2 and a configured Groq key.

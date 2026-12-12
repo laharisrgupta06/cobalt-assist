@@ -39,6 +39,9 @@ describe.skipIf(!hasCobc())("validate()", () => {
     );
     expect(r.verdict).toBe("pass");
     expect(r.characterization?.counts.unchanged).toBe(r.characterization?.counts.total);
+    expect(r.coverage?.candidate).toEqual(r.coverage?.baseline);
+    expect(r.coverage?.candidate).toMatchObject({ hit: 22, total: 22, missed: [] });
+    expect(renderEvidenceMarkdown(r)).toContain("## Paragraph coverage");
     expect(r.inputs.boundary).toHaveLength(21);
   });
 

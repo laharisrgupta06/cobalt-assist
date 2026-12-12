@@ -438,7 +438,7 @@ cobalt-assist/
 │       ├── DESIGN.md                      # visual system derived from the shipped UI (D24)
 │       ├── .impeccable/                   # design.json, direction contract (surfaces/); runtime dirs ignored
 │       └── src/
-│           ├── App.tsx                    # shell: panes, overlays below 1200px, wiring
+│           ├── App.tsx                    # shell: panes, overlays below 1280px, wiring
 │           ├── api/                       # typed client + SSE helper
 │           ├── components/{Header,Explorer,Editor,ColumnRuler,GraphView,SidePanel,ExplainPanel,
 │           │               ImpactPanel,DataDictionary,StatusBar,Shell,Markdown}.tsx
@@ -693,7 +693,7 @@ in fixed columns with a status cell. Light is the default theme because the demo
 │ status bar: file · Ln, Col · column zone · read-only · provenance legend (analyser fact / model text)   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
-Explorer, side panel and map are resizable (pointer or arrow keys, sizes saved) and collapsible. Below 1200px the
+Explorer, side panel and map are resizable (pointer or arrow keys, sizes saved) and collapsible. Below 1280px the
 explorer and side panel become overlays that start closed; nothing overflows the page at 375px.
 
 ### 11.2 Panels
@@ -705,14 +705,14 @@ explorer and side panel become overlays that start closed; nothing overflows the
 - **Change:** request textarea → intent card (editable predicate and fields) → Propose → diff view, rationale,
   citations, attempts log → Validate.
 - **Tests:** stage timeline (live SSE): apply · format · compile (real log, expandable) · run baseline ·
-  run candidate · diff. Summary chips: `unchanged 41 · expected 6 · unexpected 0 · missing 3`. Record table
+  run candidate · diff. Summary chips: `unchanged 80 · expected 5 · unexpected 0 · missing 4`. Record table
   with expandable field diffs (before → after, coloured by classification). Approve button with gating reasons.
 - **Data dictionary card:** on hover or symbol click. Decoded PIC, origin, 88-levels, readers and writers,
   decoded table rows.
 
 ### 11.3 Key interactions
 - Click a citation → editor reveals the range. Click a map node → open the file. Click a hazard → jump to the line.
-- "Load developer draft" (Change panel) loads `scenarios/*/naive.patch` into the working copy, labelled
+- "Load developer draft" (Change panel) loads `scenarios/*/naive.patch` into a staged candidate, labelled
   as a prepared developer edit.
 - "Reset demo workspace" in the header menu.
 
@@ -858,7 +858,7 @@ and start only the next gate. Stop and ask about missing credentials, blockers, 
 ---
 
 ## 16. Setup and execution
-**Prerequisites:** macOS/Linux; Node 22 LTS; pnpm ≥ 9; GnuCOBOL 3.2 (`brew install gnucobol`, or
+**Prerequisites:** macOS/Linux or Windows with a configured compiler toolchain; Node 22 LTS; pnpm 11.28.12; GnuCOBOL 3.2 (`brew install gnucobol`, or
 `apt-get install gnucobol` on Debian/Ubuntu); a Groq account and API key (free tier) created by each developer
 at console.groq.com — **do it yourself; never paste keys into chat or commits**.
 
@@ -870,11 +870,12 @@ cp .env.example .env        # then set GROQ_API_KEY in .env
 pnpm check:env              # verifies cobc, node, env
 pnpm test                   # unit + integration (no live AI)
 pnpm demo:verify            # headless characterization check
-pnpm dev                    # server :8787 + web :5173
+pnpm dev:server             # terminal 1, API :8787
+pnpm dev:web                # terminal 2, web :5173
 pnpm ai:check               # key accepted? models available? real rate limits (tiny requests)
 pnpm ai:live                # live explain → intent → propose → validate (uses real tokens; --fresh skips cache)
 ```
-`.env.example` (planned):
+`.env.example`:
 ```
 LLM_PROVIDER=groq
 LLM_BASE_URL=https://api.groq.com/openai/v1
@@ -898,10 +899,10 @@ External accounts: **Groq only.** No database, no cloud deploy.
 |---|---|---|
 | 0:00 | Hook: "COBOL runs India's payroll and banking. Changing it is scary because it compiles even when it's wrong." | Title, workspace loaded |
 | 0:20 | Ingest `demo-repo` | Real counts: programs, copybooks, paragraphs, fields, edges; map renders |
-| 0:45 | Ask: "How is monthly TDS computed?" | Streamed answer citing TAXCALC and TAXSLAB lines, all ✓ verified; hover `SLAB-RATE` → data dictionary shows the decoded slab table from the copybook |
-| 1:40 | Enter request: "Budget 2027: add a 35% slab above ₹30 lakh." Intent card generated | Scope `TAXABLE-ANNUAL > 3000000`; expected fields listed |
-| 2:00 | Impact tab | TAXSLAB → TAXCALC, FORM16, PAYROLL (CALL), PAYRPT (dataset). **Red hazard: FORM16 line N hard-codes the bound 7** |
-| 2:30 | "Load developer draft" (copybook-only edit) → Validate | Compile ✓ (real cobc log). Tests: PAYROLL expected changes ✓, **FORM16: 3 missing-expected**. "It compiled. It was still wrong." |
+| 0:45 | Ask: "How is monthly TDS computed?" | Streamed answer citing TAXCALC and TAXSLAB lines, all ✓ verified; open Data dictionary and select `TAX-SLAB` → data dictionary shows the decoded slab table from the copybook |
+| 1:40 | Enter request: "Budget 2027: add a 35% slab above ₹30 lakh." Intent card generated | Scope `PAY-TAXABLE-ANN > 3000000`; expected fields listed |
+| 2:00 | Impact tab | TAXSLAB → TAXCALC, FORM16, PAYROLL (CALL), PAYRPT (dataset). **Red hazard: FORM16 lines 55 and 73 hard-code the bound 7** |
+| 2:30 | "Load developer draft" (copybook-only edit) → Validate | Compile ✓ (real cobc log). Tests: PAYROLL expected changes ✓, **FORM16: 4 missing-expected**. "It compiled. It was still wrong." |
 | 3:20 | "Propose change" (live Groq) | Diff across TAXSLAB.cpy and FORM16.cbl, rationale citing the hazard |
 | 3:50 | Validate | Compile ✓, tests: expected only, 0 unexpected, 0 missing |
 | 4:20 | Approve | Evidence report (request, intent, impact, compile log, test summary, model used) |
@@ -940,11 +941,11 @@ deterministic step still runs, and the presenter makes the fix manually in the e
   by anchors, compilation and characterization, not by citations.
 - Tax rules are simplified and illustrative; the Budget 2027 scenario is fictional.
 - FORTRAN is not implemented.
-- UI (Gate 6): the editor is read-only until the change workbench (Gate 7) adds save/validate routes. The data
+- UI: use Change for editable candidate diffs. Code remains read-only. The data
   dictionary hover resolves a word to the current program's field first; in a copybook it picks the first including
   program. The production bundle includes all Monaco languages and workers (~7 MB TS worker), acceptable for a local
-  demo. The live explain flow in the UI was exercised with a fake provider only until a Groq key is configured.
-- UI redesign: laptop-first. There is no phone layout; below 1200px the side panes become overlays. The dependency map
+  demo. Live and cached Groq browser runs are recorded in G8-REPORT.md.
+- UI redesign: laptop-first. There is no phone layout; below 1280px the side panes become overlays. The dependency map
   fits the whole graph, so at 1440×900 node names render at about 12px; smaller windows shrink them further (zoom
   controls stay available). The map does not re-fit after a window resize. React Flow 13 has no colour-mode prop, so
   the map reads palette values directly. Panel state survives tab switches but not a page reload.
