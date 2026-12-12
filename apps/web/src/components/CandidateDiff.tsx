@@ -9,6 +9,7 @@ interface Props {
   modified: string;
   theme: Theme;
   readOnly: boolean;
+  line?: number | undefined;
   onEdit: (text: string) => void;
 }
 // Keyed by file and candidate revision. Preserve undo history across keystrokes.
@@ -30,7 +31,15 @@ export function CandidateDiff(props: Props) {
     const after = monaco.editor.createModel(modified, COBOL_ID);
     // StrictMode immediately disposes the first mount. Only start a diff for a live editor.
     queueMicrotask(() => {
-      if (editor.current === diff) diff.setModel({ original: before, modified: after });
+      if (editor.current !== diff) return;
+      diff.setModel({ original: before, modified: after });
+      const line = initial.current.line;
+      if (line) {
+        const pane = diff.getModifiedEditor();
+        pane.setPosition({ lineNumber: line, column: 1 });
+        pane.revealLineInCenter(line);
+        pane.focus();
+      }
     });
     const listener = after.onDidChangeContent(() => onEdit(after.getValue()));
     return () => {

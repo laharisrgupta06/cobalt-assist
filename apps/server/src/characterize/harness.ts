@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  analyzeRepo,
   boundaryRecords,
   classify,
   collectThresholds,
@@ -81,6 +82,7 @@ export interface ValidationResult {
     thresholds: Threshold[];
   };
   runs: { baseline: StepResult[]; candidate: StepResult[] };
+  coverage?: { baseline: ParagraphCoverage; candidate: ParagraphCoverage };
   characterization?: { datasets: DatasetResult[]; counts: Counts };
   verdict: Verdict;
   stages: StageEvent[];
@@ -93,6 +95,19 @@ function sourceFiles(dir: string): Record<string, string> {
   for (const rel of listFiles(dir))
     if (SOURCE_RE.test(rel)) out[rel] = readFileSync(join(dir, rel), "utf8");
   return out;
+}
+
+interface ParagraphCoverage {
+  hit: number;
+  total: number;
+  missed: string[];
+}
+function coverage(dir: string, ws: Workspace, visited: Set<string>): ParagraphCoverage {
+  const names = analyzeRepo(sourceFiles(dir), ws.manifest).programs.flatMap((p) =>
+    p.proc.paragraphs.map((x) => x.id),
+  );
+  const missed = names.filter((name) => !visited.has(name.toUpperCase()));
+  return { hit: names.length - missed.length, total: names.length, missed };
 }
 
 async function cachedBuild(
@@ -270,6 +285,12 @@ export async function validate(
     return finish("run-failed");
   }
 
+  if (baseRun.visited.size && candRun.visited.size) {
+    result.coverage = {
+      baseline: coverage(baseDir, ws, baseRun.visited),
+      candidate: coverage(candDir, ws, candRun.visited),
+    };
+  }
   // 6. Compare outputs and classify against the intent.
   result.characterization = await timed("compare", () => {
     const comparisons: DatasetComparison[] = [];
