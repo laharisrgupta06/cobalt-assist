@@ -269,8 +269,9 @@ Notation: **FR-x** requirement, then *Input → Output*, behaviour, and acceptan
 | Language | **TypeScript (strict)** everywhere | One language for UI, API and analyzer; shared types; the team knows it | Python (second toolchain; system Python is 3.9) |
 | Monorepo | **pnpm workspaces** | Already installed; clean package boundaries for 3 parallel coders | Nx/Turbo (overhead) |
 | Frontend | **React 18 + Vite + Tailwind CSS** | Fast DX, team familiarity | Next.js (SSR not needed) |
-| Editor | **Monaco** (`@monaco-editor/react`) + custom Monarch COBOL tokenizer | Diff editor, decorations for diagnostics and citations | CodeMirror (weaker diff view) |
+| Editor | **Monaco** (`@monaco-editor/react`, bundled locally) + custom column-aware COBOL tokenizer (see D21) | Diff editor, decorations for diagnostics and citations | CodeMirror (weaker diff view) |
 | Graph UI | **React Flow (@xyflow/react) + dagre** layout | Interactive, quick to style, good highlighting | Cytoscape (heavier styling), D3 (time) |
+| Icons and fonts | **lucide-react**; **@fontsource** packages (Atkinson Hyperlegible Next, Barlow Semi Condensed, JetBrains Mono), self-hosted (see D23) | One consistent icon set; legible faces that load offline with no CDN | Unicode glyphs (inconsistent, read as emoji); Google Fonts CDN (network at demo time) |
 | Backend | **Node 22 + Express 5** | Familiar, minimal, enough for ~12 routes | Fastify/Hono (marginal gains); serverless (cobc needs a host) |
 | Streaming | **Server-Sent Events** | One-way token stream and pipeline stage events; trivial on both ends | WebSockets (bidirectional not needed) |
 | Validation of payloads | **zod** | Runtime checks of LLM JSON and API inputs | ajv (more verbose) |
@@ -433,12 +434,19 @@ cobalt-assist/
 │   │       ├── evidence/report.ts
 │   │       └── sse.ts
 │   └── web/
+│       ├── PRODUCT.md                     # product truth for the design work (D24)
+│       ├── DESIGN.md                      # visual system derived from the shipped UI (D24)
+│       ├── .impeccable/                   # design.json, direction contract (surfaces/); runtime dirs ignored
 │       └── src/
-│           ├── App.tsx
+│           ├── App.tsx                    # shell: panes, overlays below 1200px, wiring
 │           ├── api/                       # typed client + SSE helper
-│           ├── components/{Explorer,Editor,DiffView,GraphView,ExplainPanel,
-│           │               ImpactPanel,ChangePanel,TestsPanel,DataDictionary,AiStatus}.tsx
-│           └── monaco/cobol-language.ts  # Monarch tokenizer
+│           ├── components/{Header,Explorer,Editor,ColumnRuler,GraphView,SidePanel,ExplainPanel,
+│           │               ImpactPanel,DataDictionary,StatusBar,Shell,Markdown}.tsx
+│           ├── components/{explain,impact,map}/   # Evidence, HazardRow, WhyPath, MapNode, MapLegend
+│           ├── ui/                        # primitives: Button, IconButton, Tooltip, Tabs, Field, Splitter,
+│           │                              #   EmptyState, ErrorNote, Feedback, Chart (chart header, status cell)
+│           ├── theme/{palette,prefs}.ts   # light/dark tokens, theme + large-text preference (D24)
+│           └── monaco/{cobol-language,themes,columns}.ts  # tokenizer (D21), editor themes, column zones
 ├── demo-repo/                   # the COBOL payroll system under analysis (see §10)
 │   ├── cobalt.json              # manifest: paths, build, job chain, keys, input builder
 │   ├── src/{PAYROLL,TAXCALC,FORM16,PAYRPT}.cbl
@@ -541,6 +549,11 @@ console.groq.com/settings/limits):
 | `openai/gpt-oss-20b` | Production | 131K | Yes | Yes | Yes | **Fallback 2** / cheap tasks (identifier glosses) |
 | `llama-3.3-70b-versatile`, `llama-3.1-8b-instant` | Shutdown date 2026-08-16 per deprecations page | — | — | — | — | **Do not use** |
 
+**Verified on the team's account (Gate 5, `pnpm ai:check`):** all three models are available, each with **8,000 tokens/min
+and 1,000 requests/day**. Groq admits a request against input tokens **plus `max_completion_tokens`** (a 143-token call
+reduced the remaining budget by 411 with max 300), so the governor reserves input + max output, and every task shrinks its
+context pack until that sum fits (`fitToBudget`).
+
 Constraints that shape the design:
 - **Free tier ≈ 30 RPM, ~8K TPM, ~200K TPD, ~1K RPD per model.** One call with real context uses most of a
   minute's budget.
@@ -573,9 +586,8 @@ OpenRouter or a local Ollama is a config change. An Anthropic adapter is a ~80-l
 - Before a call: pick the first model in `LLM_MODELS` with budget for `estimatedInput + maxOutput`.
   Otherwise wait for the earliest-freeing model; the UI shows "waiting 23 s for budget".
 - On a 429: honour `retry-after`, mark the model cooling, and move to the next model.
-- Default budgets: context pack ≤ **3,500 tokens**, system and instructions ≤ 700, `max_completion_tokens`
-  1,200 (explain) and 1,800 (propose). All are configurable via env so a paid tier can raise them without code
-  changes.
+- Default budgets: context pack ≤ **3,000 tokens** (shrunk automatically to fit), `max_completion_tokens` 1,200 (explain)
+  and 3,000 (propose/repair: gpt-oss reasoning tokens count as output). All configurable via env.
 
 ### 9.4 Response cache
 - Key = sha256(provider, model, prompt version, messages, schema). Stored in `.cobalt/ai-cache/`.
@@ -663,23 +675,31 @@ no surcharge.
 
 ## 11. User interface and experience
 
-### 11.1 Layout (single page, dark theme with high-contrast projector mode)
+### 11.1 Layout (single page; light and dark themes; Large text for recording)
+Visual direction "Coach chart" (DESIGN.md): every deterministic result is issued as a prepared chart, like the
+reservation chart on an Indian Railways coach: a header block (what, from what, analyser or model, time), then rows
+in fixed columns with a status cell. Light is the default theme because the demo is a compressed screen recording.
 ```
-┌ CobaltAssist ▸ demo-repo   [Index: 4 prog · 3 cpy · 38 para · 112 fields]   AI: Groq gpt-oss-120b ▮▮▮▯ 5.1K/8K TPM ┐
-├──────────────┬────────────────────────────────────────────┬─────────────────────────────────────────┤
-│ EXPLORER     │  EDITOR (Monaco)  tabs: TAXCALC.cbl ×      │  [Explain] [Impact] [Change] [Tests]    │
-│ ▸ Programs   │  · COBOL highlighting, area guides         │                                         │
-│ ▸ Copybooks  │  · citation / impact / diagnostic marks     │  panel content (see 11.2)               │
-│ ▸ Datasets   │  · hover: data dictionary card              │                                         │
-│ 🔍 symbols    │  Diff mode for proposals (multi-file tabs) │                                         │
-├──────────────┴────────────────────────────────────────────┴─────────────────────────────────────────┤
-│ MAP (React Flow): programs · copybooks · datasets — impact highlighted; click node → open file      │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ ▤ CobaltAssist  demo-payroll 4 PGM · 3 CPY · 22 PARA · 161 DATA · 610 EDGES   [CHART PREPARED 10:24]  cobc · AI  ☼☾▭ Aa ▥ ┐
+├──────────────┬─────────────────────────────────────────────────┬───────────────────────────────────────┤
+│ EXPLORER     │ tabs: TAXSLAB.cpy ×                             │ EXPLAIN | IMPACT | DATA DICTIONARY    │
+│ search label │ column ruler: SEQ · 7 · A · AREA B 12–72 · ID   │ Impact chart header: Affected /       │
+│ Programs     │ EDITOR (Monaco, read-only): hazard hatch,       │   Programs / Hazards                  │
+│ Copybooks    │   impact bars, hover dictionary card            │ Hazards first, then affected groups   │
+│ Datasets     ├─────────────────────────────────────────────────┤   with status cells and why-paths     │
+│              │ DEPENDENCY MAP + legend: seed reversed, hazard  │                                       │
+│              │   hatched, affected outlined, rest muted        │                                       │
+├──────────────┴─────────────────────────────────────────────────┴───────────────────────────────────────┤
+│ status bar: file · Ln, Col · column zone · read-only · provenance legend (analyser fact / model text)   │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+Explorer, side panel and map are resizable (pointer or arrow keys, sizes saved) and collapsible. Below 1200px the
+explorer and side panel become overlays that start closed; nothing overflows the page at 375px.
 
 ### 11.2 Panels
-- **Explain:** question box with suggestions; streamed answer; citation chips (✓ verified / ⚠ unverified);
-  "context used" disclosure listing the pack items and token count.
+- **Explain:** labelled question box with suggestions; streamed answer; citation chips with icon, text and colour
+  (confirmed / not confirmed / checking); a checks chart (citations confirmed, unknown identifiers, verdict), the
+  live/CACHED label with model and timestamp, and a "context sent to the model" disclosure with token counts.
 - **Impact:** seed picker (current symbol, copybook or selection); grouped affected list with "why" path
   breadcrumbs; hazards at the top in red with jump links; "highlight on map" toggle.
 - **Change:** request textarea → intent card (editable predicate and fields) → Propose → diff view, rationale,
@@ -851,6 +871,8 @@ pnpm check:env              # verifies cobc, node, env
 pnpm test                   # unit + integration (no live AI)
 pnpm demo:verify            # headless characterization check
 pnpm dev                    # server :8787 + web :5173
+pnpm ai:check               # key accepted? models available? real rate limits (tiny requests)
+pnpm ai:live                # live explain → intent → propose → validate (uses real tokens; --fresh skips cache)
 ```
 `.env.example` (planned):
 ```
@@ -859,7 +881,10 @@ LLM_BASE_URL=https://api.groq.com/openai/v1
 GROQ_API_KEY=
 LLM_MODELS=openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b
 LLM_TPM_BUDGET=8000
-LLM_CONTEXT_TOKENS=3500
+LLM_RPM_BUDGET=30
+LLM_CONTEXT_TOKENS=3000
+LLM_MAX_OUTPUT_EXPLAIN=1200
+LLM_MAX_OUTPUT_PROPOSE=3000
 LLM_CACHE=on
 PORT=8787
 COBC_PATH=cobc
@@ -909,9 +934,20 @@ deterministic step still runs, and the presenter makes the fix manually in the e
   as field differences rather than a layout diff. Scope predicates are evaluated on baseline values. Records are joined
   across datasets by key value. `missing-expected` means none of a dataset's declared fields changed for an in-scope record.
 - GnuCOBOL semantics may differ from IBM/Unisys compilers.
-- Free-tier Groq limits restrict context size and live calls per minute.
+- Free-tier Groq limits restrict context size and live calls per minute. A proposal prompt carries ~2.8K tokens of
+  context (35 excerpts in the live run); lower-priority excerpts are dropped and listed.
+- Citations are required and verified for explanations. Proposal rationales may cite, but edits are verified
+  by anchors, compilation and characterization, not by citations.
 - Tax rules are simplified and illustrative; the Budget 2027 scenario is fictional.
 - FORTRAN is not implemented.
+- UI (Gate 6): the editor is read-only until the change workbench (Gate 7) adds save/validate routes. The data
+  dictionary hover resolves a word to the current program's field first; in a copybook it picks the first including
+  program. The production bundle includes all Monaco languages and workers (~7 MB TS worker), acceptable for a local
+  demo. The live explain flow in the UI was exercised with a fake provider only until a Groq key is configured.
+- UI redesign: laptop-first. There is no phone layout; below 1200px the side panes become overlays. The dependency map
+  fits the whole graph, so at 1440×900 node names render at about 12px; smaller windows shrink them further (zoom
+  controls stay available). The map does not re-fit after a window resize. React Flow 13 has no colour-mode prop, so
+  the map reads palette values directly. Panel state survives tab switches but not a page reload.
 
 ---
 
@@ -949,6 +985,13 @@ deterministic step still runs, and the presenter makes the fix manually in the e
 | D15 | Baseline builds are cached by content hash in `.cobalt/cache/builds/` | A full validation of the demo takes ~1–2 s (cold) or ~60 ms (cached) |
 | D16 | Cross-program flow through files is field-level: writer and reader record fields are matched by byte offset and size | "Why" paths stay precise (PAY-TDS-MON → PAY-TDS-MON) instead of marking every field of a read record as changed |
 | D17 | The formatter leaves valid fixed-format source byte-identical and only rewrites what violates the column rules | It can run on every edit (AI or human) without producing noisy diffs |
+| D18 | Prompts are fitted to the per-minute budget (input + max output) by shrinking the context pack; models are tried in order with cool-down on 429 | Verified on Groq: requests are admitted against max_completion_tokens, and a too-large request fails before any call |
+| D19 | AI edits are re-aligned to the file's columns using the model's copy of the original line, then formatted | Live run: models copy lines without the sequence area; without re-alignment diffs were correct but mis-indented |
+| D20 | Explanations stream with typographic hyphens normalised to ASCII; `explain.v2` requires `[[file:start-end]]` after every factual sentence | Live run of explain.v1 produced 0 citations and U+2011 hyphens that hid identifiers from verification |
+| D21 | The COBOL highlighter is a hand-written line tokenizer (`setTokensProvider`), not Monarch | Monarch cannot see absolute columns, so the sequence area, column-7 indicators and columns 73+ could not be classified reliably; the tokenizer is unit-tested |
+| D22 | The web app imports API types from `@cobalt/core` and `@cobalt/server` as type-only imports and reaches `/api` through the Vite proxy; POST streams are read with `fetch` | Shared definitions without bundling server code; the server allows no cross-origin requests; `EventSource` is GET-only |
+| D23 | Icons from `lucide-react`; fonts self-hosted from `@fontsource` (Atkinson Hyperlegible Next for UI, Barlow Semi Condensed for labels, JetBrains Mono for code and figures) | Unicode glyphs rendered inconsistently and read as emoji; the old CSS named fonts that were never loaded; a CDN would need the network during the demo |
+| D24 | The UI is themed by palette tokens (`theme/palette.ts` → CSS variables → Tailwind colours) with light (default) and dark themes and a Large text mode replacing projector mode; the "Coach chart" direction is recorded in `apps/web/DESIGN.md` and `.impeccable/design.json`, which Gate 7 panels follow | One source of colour for CSS, Monaco and the map; contrast is unit-tested (WCAG AA) in both themes; light records better in compressed video. PRODUCT.md and DESIGN.md live in `apps/web` (not the repo root) because the design tool treats the web app as its project |
 
 ### Phase 0 spike results (Gate 1, 2026-12-11, macOS arm64)
 - **GnuCOBOL:** `cobc (GnuCOBOL) 3.2.0` from Homebrew (`gnucobol 3.2_1`).
@@ -963,4 +1006,4 @@ deterministic step still runs, and the presenter makes the fix manually in the e
   of our expander is feasible.
 - **Toolchain:** pnpm 11 blocks dependency build scripts by default, so `pnpm-workspace.yaml` sets
   `allowBuilds: { esbuild: true }`.
-- **Groq limits:** not yet observed (no key configured; due by Gate 5).
+- **Groq limits (Gate 5):** 8,000 tokens/min and 1,000 requests/day for each of `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`; admission counts input + `max_completion_tokens`.
