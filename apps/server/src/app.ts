@@ -1,3 +1,4 @@
+import { reviewRoutes } from "./routes/review.js";
 /**
  * Express application: read-only analysis routes and AI routes under /api.
  */
@@ -24,6 +25,7 @@ export function createApp(deps: AppDeps): Express {
     });
   });
   app.use("/api", readRoutes(deps));
+  app.use("/api", reviewRoutes(deps));
   app.use("/api", aiRoutes(deps));
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const status =

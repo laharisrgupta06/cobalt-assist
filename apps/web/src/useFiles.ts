@@ -51,6 +51,7 @@ export function useFiles(onOpened: () => void) {
   };
 
   return {
+    apply: (changes: Record<string, string>) => setContents((old) => ({ ...old, ...changes })),
     tabs,
     current,
     setCurrent,

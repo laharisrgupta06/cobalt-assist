@@ -51,7 +51,13 @@ export async function runJobChain(
       });
       continue;
     }
-    const env: Record<string, string> = { PATH: "/usr/bin:/bin" };
+    const env: Record<string, string> =
+      process.platform === "win32"
+        ? {
+            PATH: process.env.PATH ?? "",
+            ...(process.env.COB_CONFIG_DIR ? { COB_CONFIG_DIR: process.env.COB_CONFIG_DIR } : {}),
+          }
+        : { PATH: "/usr/bin:/bin" };
     for (const [dd, ds] of Object.entries(step.dd)) env[`DD_${dd}`] = join(ioDir, `${ds}.dat`);
     const r = await run(join(binDir, step.executable), [], { cwd: ioDir, env, timeoutMs });
     steps.push({

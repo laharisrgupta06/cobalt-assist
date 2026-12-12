@@ -13,7 +13,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { parseManifest, type Manifest } from "@cobalt/core";
 import { confine } from "./paths.js";
 
@@ -35,7 +35,7 @@ export function listFiles(dir: string): string[] {
       const full = join(d, name);
       if (statSync(full).isDirectory()) {
         if (!SKIP.has(name)) walk(full);
-      } else out.push(relative(dir, full));
+      } else out.push(relative(dir, full).split(sep).join("/"));
     }
   };
   walk(dir);
@@ -55,8 +55,7 @@ export class WorkspaceManager {
     const root = this.wsRoot(id);
     rmSync(root, { recursive: true, force: true });
     mkdirSync(root, { recursive: true });
-    const filter = (src: string): boolean =>
-      !SKIP.has(src.split("/").pop() ?? "") || src === sourceRepo;
+    const filter = (src: string): boolean => !SKIP.has(basename(src)) || src === sourceRepo;
     cpSync(sourceRepo, join(root, "baseline"), { recursive: true, filter });
     cpSync(sourceRepo, join(root, "working"), { recursive: true, filter });
     return this.get(id);
