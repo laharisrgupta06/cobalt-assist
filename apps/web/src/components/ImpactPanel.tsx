@@ -2,19 +2,20 @@
  * Impact panel: pick a seed (current file, selected lines, a symbol or a node), run the deterministic impact
  * analysis and issue the result as a prepared chart: hazards first, then affected items with why-paths.
  */
-import { ChevronRight, Waypoints } from "lucide-react";
+import { Waypoints } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
-import type { ImpactRequest, ImpactResponse, LabelledEntry, NodeKind, Origin } from "../api/types";
+import type { ImpactRequest, ImpactResponse, NodeKind, Origin } from "../api/types";
 import { Button } from "../ui/Button";
-import { ChartHeader, StatusCell } from "../ui/Chart";
+import { ChartHeader } from "../ui/Chart";
 import { EmptyState } from "../ui/EmptyState";
 import { ErrorNote } from "../ui/ErrorNote";
 import { Pending } from "../ui/Feedback";
 import { useDelayed } from "../ui/useDelayed";
 import type { LineRange } from "./Editor";
 import { HazardRow } from "./impact/HazardRow";
-import { WhyPath } from "./impact/WhyPath";
+import { Group } from "./impact/AffectedGroup";
+import { ChartTable } from "./impact/ChartTable";
 
 export interface ImpactSeed {
   label: string;
@@ -93,6 +94,7 @@ export function ImpactPanel(p: Props) {
   const total = result
     ? Object.values(result.affected).reduce((n, l) => n + (l?.length ?? 0), 0)
     : 0;
+  const hazardous = new Set(result?.hazards.map((h) => h.program));
   const high = result?.hazards.filter((h) => h.severity === "high").length ?? 0;
 
   return (
@@ -169,19 +171,41 @@ export function ImpactPanel(p: Props) {
                 { label: "Programs", value: result.affected.program?.length ?? 0 },
                 {
                   label: "Hazards",
-                  value: high ? `${high} high` : result.hazards.length,
+                  value: high
+                    ? `${result.hazards.length} \u00b7 ${high} high`
+                    : result.hazards.length,
                   tone: high ? "hazard" : "ok",
                 },
               ]}
             />
             {result.hazards.length ? (
               <section aria-label="Hazards">
-                <h3 className="label-caps mb-1 text-hazard">Hazards ({result.hazards.length})</h3>
-                <ul className="divide-y divide-rule border border-rule bg-surface">
-                  {result.hazards.map((h, i) => (
-                    <HazardRow key={i} h={h} onJump={p.onJump} />
-                  ))}
-                </ul>
+                {high > 0 && (
+                  <>
+                    <h3 className="label-caps mb-1 text-hazard">High ({high})</h3>
+                    <ChartTable>
+                      {result.hazards
+                        .filter((h) => h.severity === "high")
+                        .map((h, i) => (
+                          <HazardRow key={i} h={h} onJump={p.onJump} />
+                        ))}
+                    </ChartTable>
+                  </>
+                )}
+                {result.hazards.length > high && (
+                  <details>
+                    <summary className="label-caps cursor-pointer py-1">
+                      Risks ({result.hazards.length - high})
+                    </summary>
+                    <ChartTable>
+                      {result.hazards
+                        .filter((h) => h.severity !== "high")
+                        .map((h, i) => (
+                          <HazardRow key={i} h={h} onJump={p.onJump} />
+                        ))}
+                    </ChartTable>
+                  </details>
+                )}
               </section>
             ) : (
               <p className="text-sm text-ok">No hazards on the affected paths.</p>
@@ -192,6 +216,7 @@ export function ImpactPanel(p: Props) {
                 <Group
                   key={k}
                   title={TITLE[k]}
+                  hazardous={hazardous}
                   list={list}
                   onJump={p.onJump}
                   open={k !== "data" && k !== "paragraph"}
@@ -202,67 +227,5 @@ export function ImpactPanel(p: Props) {
         ) : null}
       </div>
     </div>
-  );
-}
-
-function Group({
-  title,
-  list,
-  onJump,
-  open,
-}: {
-  title: string;
-  list: LabelledEntry[];
-  onJump: (o: Origin) => void;
-  open: boolean;
-}) {
-  return (
-    <details open={open} className="group">
-      <summary className="label-caps mb-1 flex cursor-pointer list-none items-center gap-1 text-ink hover:text-accent">
-        <ChevronRight
-          size={16}
-          strokeWidth={1.75}
-          className="transition-transform duration-150 group-open:rotate-90"
-          aria-hidden
-        />
-        {title}
-        <span className="tabular font-mono text-xs font-normal text-ink-3">{list.length}</span>
-      </summary>
-      <ul className="divide-y divide-rule border border-rule bg-surface">
-        {list.map((e) => {
-          const last = e.why.at(-1);
-          const isSeed = e.why.every((w) => w.kind === "SEED");
-          return (
-            <li key={e.id} className="grid grid-cols-[6.5rem_1fr] gap-x-3 px-3 py-2">
-              <span>
-                <StatusCell kind={isSeed ? "seed" : "edge"}>
-                  {isSeed ? "Seed" : (last?.kind ?? "—")}
-                </StatusCell>
-              </span>
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate font-mono text-sm text-ink">
-                    {e.label}
-                    {e.program && e.kind !== "program" ? (
-                      <span className="text-ink-3"> · {e.program}</span>
-                    ) : null}
-                  </span>
-                  {e.origin ? (
-                    <button
-                      type="button"
-                      onClick={() => e.origin && onJump(e.origin)}
-                      className="inline-flex min-h-6 items-center shrink-0 font-mono text-xs text-accent hover:underline"
-                    >
-                      {e.origin.file.split("/").pop()}:{e.origin.line}
-                    </button>
-                  ) : null}
-                </div>
-                {isSeed ? null : <WhyPath steps={e.why} onJump={onJump} />}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </details>
   );
 }

@@ -35,6 +35,7 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
   const [proposal, setProposal] = useState<Proposal>();
   const [changes, setChanges] = useState<Files>({});
   const [version, setVersion] = useState(0);
+  const [diagnostic, setDiagnostic] = useState<{ file: string; line: number }>();
   const [file, setFile] = useState("");
   const [base, setBase] = useState<Files>({});
   const [source, setSource] = useState("");
@@ -90,6 +91,7 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
   }, [file, base]);
   function load(next: Files, p?: Proposal) {
     setVersion((v) => v + 1);
+    setDiagnostic(undefined);
     setChanges(next);
     setFile(Object.keys(next)[0] ?? "");
     setProposal(p);
@@ -214,7 +216,18 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
                       Attempt {i + 1} · {a.verdict}
                     </p>
                   ))}
-                  <Results result={run.result} />
+                  <Results
+                    result={run.result}
+                    onDiagnostic={(path, line) => {
+                      const f = files.find((x) => x.path === path || x.path.endsWith("/" + path));
+                      if (f) {
+                        setFile(f.path);
+                        setDiagnostic({ file: f.path, line });
+                        page(false);
+                        focusDiff();
+                      }
+                    }}
+                  />
                   {flagged && (
                     <label className="flex gap-2 text-hazard">
                       <input
@@ -386,6 +399,7 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
                       key={file + "-" + version}
                       theme={theme}
                       readOnly={!!busy}
+                      line={diagnostic?.file === file ? diagnostic.line : undefined}
                       original={base[file]!}
                       modified={changes[file] ?? base[file]!}
                       onEdit={(text) => {

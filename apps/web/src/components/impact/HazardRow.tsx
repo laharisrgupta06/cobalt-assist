@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { row } from "./ChartTable";
 /**
  * One hazard on the impact chart: hatched status cell, plain-language title, the analyser's code verbatim,
  * its message and a link to the exact line.
@@ -12,25 +14,31 @@ const title = (kind: string) => {
 
 export function HazardRow({ h, onJump }: { h: Hazard; onJump: (o: Origin) => void }) {
   const high = h.severity === "high";
+
+  const [expanded, setExpanded] = useState(false);
   return (
-    <li className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-3 py-3">
-      <StatusCell kind={high ? "hazard" : "warn"}>{high ? "Hazard" : "Risk"}</StatusCell>
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-          <span className="text-sm font-semibold text-ink">
-            {title(h.kind)} in {h.program}
-          </span>
-          <button
-            type="button"
-            onClick={() => onJump(h.origin)}
-            className="inline-flex min-h-6 items-center font-mono text-sm text-accent hover:underline"
-          >
-            {h.origin.file.split("/").pop()}:{h.origin.line}
-          </button>
-        </div>
-        <p className="font-mono text-xs text-ink-3">{h.kind}</p>
-        <p className="mt-1 text-sm text-ink-2">{h.message}</p>
-      </div>
+    <li className={row}>
+      <span>
+        <StatusCell kind={high ? "hazard" : "warn"}>{high ? "Hazard" : "Risk"}</StatusCell>
+      </span>
+      <button
+        className="min-h-6 text-left text-sm font-semibold hover:text-accent"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {title(h.kind)} in {h.program}
+      </button>
+      <button
+        type="button"
+        onClick={() => onJump(h.origin)}
+        className="self-start min-h-6 whitespace-nowrap font-mono text-xs text-accent hover:underline"
+      >
+        {h.origin.file.split("/").pop()}:{h.origin.line}
+      </button>
+      <p className="col-span-full font-mono text-xs text-ink-3">{h.kind}</p>
+      <p className={"col-span-full text-sm text-ink-2 " + (expanded ? "" : "line-clamp-1")}>
+        {h.message}
+      </p>
     </li>
   );
 }
