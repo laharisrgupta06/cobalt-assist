@@ -20,3 +20,6 @@ registerCobol(monaco);
 
 export { monaco };
 export type Monaco = typeof monaco;
+
+// Monaco measures glyph widths at mount; re-measure once the self-hosted fonts have loaded.
+void document.fonts.ready.then(() => monaco.editor.remeasureFonts());

@@ -3,6 +3,7 @@
  * identification area (73-80). Comment lines have `*` or `/` in column 7.
  */
 import type * as Monaco from "monaco-editor";
+import { registerEditorThemes } from "./themes";
 
 export const COBOL_ID = "cobol";
 
@@ -292,33 +293,5 @@ export function registerCobol(monaco: typeof Monaco): void {
     getInitialState: () => INITIAL,
     tokenize: (line) => ({ tokens: tokenizeLine(line), endState: INITIAL }),
   });
-  const rules = (dark: boolean): Monaco.editor.ITokenThemeRule[] => [
-    { token: "comment", foreground: dark ? "6b8a7a" : "5a7a6a", fontStyle: "italic" },
-    { token: "comment.ident", foreground: dark ? "4a5568" : "a0aec0" },
-    { token: "comment.debug", foreground: dark ? "8a7a6b" : "7a6a5a" },
-    { token: "sequence", foreground: dark ? "4a5568" : "a0aec0" },
-    { token: "keyword", foreground: dark ? "7cb7ff" : "0b5cad", fontStyle: "bold" },
-    { token: "constant", foreground: dark ? "d2a8ff" : "7a3fb5" },
-    { token: "type.pic", foreground: dark ? "ffcc66" : "8a5a00" },
-    { token: "number.level", foreground: dark ? "ff9e64" : "b54700" },
-    { token: "number", foreground: dark ? "b5e3a1" : "2f7a2f" },
-    { token: "string", foreground: dark ? "e6b673" : "a34b00" },
-    { token: "identifier", foreground: dark ? "e2e8f0" : "1a202c" },
-  ];
-  monaco.editor.defineTheme("cobalt-dark", {
-    base: "vs-dark",
-    inherit: true,
-    rules: rules(true),
-    colors: {
-      "editor.background": "#0f1520",
-      "editorRuler.foreground": "#2b3647",
-      "editor.lineHighlightBackground": "#172133",
-    },
-  });
-  monaco.editor.defineTheme("cobalt-contrast", {
-    base: "hc-black",
-    inherit: true,
-    rules: rules(true),
-    colors: { "editor.background": "#000000", "editorRuler.foreground": "#5f6b7a" },
-  });
+  registerEditorThemes(monaco);
 }

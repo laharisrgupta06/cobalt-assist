@@ -1,12 +1,20 @@
 /**
  * Explain panel: ask a question (or explain the selection); the answer streams in and every citation is
- * checked by the server against the context pack. Cached answers are labelled with model and timestamp.
+ * checked by the server against the context pack before it reads "confirmed".
  */
-import type { ReactNode } from "react";
+import { ArrowRight, MessageSquareText, Square, TextSelect } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { explainStream } from "../api/client";
 import type { ExplainRequest, ExplainResult, LlmEvent } from "../api/types";
+import { Button } from "../ui/Button";
+import { Provenance } from "../ui/Chart";
+import { EmptyState } from "../ui/EmptyState";
+import { ErrorNote } from "../ui/ErrorNote";
+import { Pending } from "../ui/Feedback";
+import { Field, inputClass } from "../ui/Field";
+import { isString, usePersistentState } from "../ui/usePersistentState";
 import type { LineRange } from "./Editor";
+import { Evidence } from "./explain/Evidence";
 import { Markdown, type Citation, type CiteStatus } from "./Markdown";
 
 export interface ExplainAsk {
@@ -20,22 +28,23 @@ interface Props {
   selection: LineRange | null;
   pending: ExplainAsk | null;
   onCite: (c: Citation) => void;
-  onDone: () => void;
 }
 
-const SUGGESTIONS = [
+export const SUGGESTIONS = [
   "How is monthly TDS computed?",
   "Which programs use the tax slab table?",
   "What does FORM16 produce and from which inputs?",
 ];
 
 export function ExplainPanel(p: Props) {
-  const [question, setQuestion] = useState("");
-  const [asked, setAsked] = useState<string | null>(null);
+  const [question, setQuestion] = usePersistentState("cobalt.explainDraft", "", isString);
+  const [note, setNote] = useState<string | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [asked, setAsked] = useState<{ text: string; req: ExplainRequest } | null>(null);
   const [text, setText] = useState("");
   const [result, setResult] = useState<ExplainResult | null>(null);
   const [events, setEvents] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; unavailable: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const abort = useRef<AbortController | null>(null);
 
@@ -43,12 +52,12 @@ export function ExplainPanel(p: Props) {
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
-    setAsked(
+    const label =
       req.question ??
-        (req.selection
-          ? `Explain ${req.selection.file} lines ${req.selection.startLine}-${req.selection.endLine}`
-          : "Explain"),
-    );
+      (req.selection
+        ? `Explain ${req.selection.file.split("/").pop()} lines ${req.selection.startLine}–${req.selection.endLine}`
+        : "Explain");
+    setAsked({ text: label, req });
     setText("");
     setResult(null);
     setEvents([]);
@@ -66,15 +75,15 @@ export function ExplainPanel(p: Props) {
             setText(r.answer);
           } else if (event === "error") {
             const d = data as { error: string; unavailable?: boolean };
-            setError(d.unavailable ? `AI unavailable: ${d.error}` : d.error);
+            setError({ message: d.error, unavailable: Boolean(d.unavailable) });
           }
         },
       });
     } catch (e) {
-      if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : String(e));
+      if (!ctrl.signal.aborted)
+        setError({ message: e instanceof Error ? e.message : String(e), unavailable: false });
     } finally {
       if (abort.current === ctrl) setBusy(false);
-      p.onDone();
     }
   };
 
@@ -85,8 +94,7 @@ export function ExplainPanel(p: Props) {
   useEffect(() => () => abort.current?.abort(), []);
 
   const citeStatus = (c: Citation): { status: CiteStatus; reason?: string } => {
-    if (!result) return { status: "pending" };
-    const hit = result.verification.citations.find(
+    const hit = result?.verification.citations.find(
       (v) => v.file === c.file && v.start === c.start && v.end === c.end,
     );
     if (!hit) return { status: "pending" };
@@ -97,198 +105,179 @@ export function ExplainPanel(p: Props) {
 
   const submit = (q: string) => {
     const trimmed = q.trim();
-    if (!trimmed || busy) return;
+    if (busy) return;
+    if (!trimmed) {
+      setNote("Type a question, or pick one of the suggestions.");
+      field.current?.focus();
+      return;
+    }
+    setNote(null);
     void ask({ question: trimmed });
   };
-
-  const v = result?.verification;
-  const bad = v ? v.citations.filter((c) => !c.valid).length : 0;
-  const meta = result?.meta;
+  const explainSelection = () => {
+    if (busy) return;
+    if (!selection) {
+      setNote("Select lines in the editor first, then explain them.");
+      return;
+    }
+    setNote(null);
+    void ask({ selection });
+  };
+  const selection =
+    p.currentFile && p.selection
+      ? { file: p.currentFile, startLine: p.selection.start, endLine: p.selection.end }
+      : null;
 
   return (
     <div className="flex h-full flex-col">
-      <div className="space-y-2 border-b border-slate-700/70 p-3">
+      <div className="space-y-3 border-b border-rule p-4">
         {p.aiConfigured === false ? (
-          <p className="rounded border border-amber-600/60 bg-amber-500/10 p-2 text-[12px] text-amber-200">
-            AI is not configured on the server (no API key). Deterministic features (impact, map,
-            data dictionary) still work.
+          <p className="border border-warn bg-warn-tint p-3 text-sm text-ink">
+            AI is not configured on the server, so questions cannot be answered. Add a Groq key to{" "}
+            <code className="font-mono">.env</code> and restart the server. Impact, map and
+            dictionary work without it.
           </p>
         ) : null}
-        <textarea
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              submit(question);
-            }
-          }}
-          rows={2}
-          placeholder="Ask about the code… (Enter to send)"
-          aria-label="Question"
-          className="w-full resize-none rounded border border-slate-600 bg-slate-900 px-2 py-1 text-[13px] text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-        />
-        <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            disabled={busy || !question.trim()}
+        <Field
+          id="explain-question"
+          label="Ask about the code"
+          hint="Enter to send · Shift+Enter for a new line"
+        >
+          <textarea
+            ref={field}
+            id="explain-question"
+            value={question}
+            onChange={(e) => {
+              setQuestion(e.target.value);
+              setNote(null);
+            }}
+            aria-describedby={note ? "explain-note" : undefined}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                submit(question);
+              }
+            }}
+            rows={2}
+            placeholder="How is monthly TDS computed?"
+            className={`${inputClass} resize-none`}
+          />
+        </Field>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="primary"
+            icon={MessageSquareText}
+            loading={busy}
             onClick={() => submit(question)}
-            className="rounded bg-sky-600 px-3 py-1 text-[12px] font-semibold text-white hover:bg-sky-500 disabled:opacity-40"
           >
             Ask
-          </button>
-          <button
-            type="button"
-            disabled={busy || !p.currentFile || !p.selection}
-            onClick={() =>
-              p.currentFile &&
-              p.selection &&
-              void ask({
-                selection: {
-                  file: p.currentFile,
-                  startLine: p.selection.start,
-                  endLine: p.selection.end,
-                },
-              })
-            }
-            className="rounded border border-slate-600 px-2 py-1 text-[12px] text-slate-200 hover:bg-slate-700 disabled:opacity-40"
-          >
-            Explain selection
-          </button>
+          </Button>
+          <Button icon={TextSelect} disabled={busy} onClick={explainSelection}>
+            {selection
+              ? `Explain lines ${selection.startLine}–${selection.endLine}`
+              : "Explain selection"}
+          </Button>
           {busy ? (
-            <button
-              type="button"
-              onClick={() => abort.current?.abort()}
-              className="rounded border border-slate-600 px-2 py-1 text-[12px] text-slate-300 hover:bg-slate-700"
-            >
+            <Button variant="ghost" icon={Square} onClick={() => abort.current?.abort()}>
               Stop
-            </button>
+            </Button>
           ) : null}
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {SUGGESTIONS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setQuestion(s);
-                submit(s);
-              }}
-              className="rounded-full border border-slate-600/70 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-slate-700 disabled:opacity-40"
-            >
-              {s}
-            </button>
-          ))}
-        </div>
+        <p id="explain-note" role="status" className="min-h-5 text-sm text-ink-2">
+          {note}
+        </p>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {asked ? <p className="mb-2 text-[12px] text-slate-400">Q: {asked}</p> : null}
-        {events.length ? (
-          <ul className="mb-2 space-y-0.5 text-[11px] text-slate-400">
-            {events.map((e, i) => (
-              <li key={i}>• {e}</li>
-            ))}
-          </ul>
-        ) : null}
-        {text ? <Markdown text={text} citeStatus={citeStatus} onCite={p.onCite} /> : null}
-        {busy && !text ? (
-          <p className="text-[13px] text-slate-400">Building context and waiting for the model…</p>
-        ) : null}
-        {error ? <p className="mt-2 text-[13px] text-red-400">{error}</p> : null}
-        {result && v && meta ? (
-          <div className="mt-3 space-y-2 border-t border-slate-700/70 pt-2 text-[12px]">
-            <div className="flex flex-wrap gap-1.5">
-              <Chip ok={v.verified}>{v.verified ? "✓ verified" : "⚠ not fully verified"}</Chip>
-              <Chip ok={bad === 0}>
-                citations {v.citations.length - bad}/{v.citations.length} valid
-              </Chip>
-              <Chip ok={v.unknownIdentifiers.length === 0}>
-                {v.unknownIdentifiers.length === 0
-                  ? "no unknown identifiers"
-                  : `unknown: ${v.unknownIdentifiers.join(", ")}`}
-              </Chip>
-              {v.citations.length === 0 ? <Chip ok={false}>no citations</Chip> : null}
-            </div>
-            <p className="text-slate-400">
-              {meta.cached ? (
-                <span className="mr-1 rounded bg-violet-500/20 px-1 text-violet-200">
-                  CACHED · {meta.model} ·{" "}
-                  {meta.cachedAt ? new Date(meta.cachedAt).toLocaleString() : "unknown time"}
-                </span>
-              ) : (
-                <span className="mr-1 rounded bg-sky-500/20 px-1 text-sky-200">
-                  LIVE · {meta.model}
-                </span>
-              )}
-              {meta.provider} · {(meta.durationMs / 1000).toFixed(1)} s
-              {meta.usage
-                ? ` · ${meta.usage.inputTokens} in / ${meta.usage.outputTokens} out tokens`
-                : ""}
-              {meta.attempts.length > 1
-                ? ` · attempts: ${meta.attempts.map((a) => `${a.model} ${a.outcome}`).join(" → ")}`
-                : ""}
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        {!asked ? (
+          <EmptyState icon={MessageSquareText} title="Ask the code">
+            <p>
+              Answers cite exact lines. Each citation is checked against the code sent to the model
+              before it reads confirmed.
             </p>
-            <details>
-              <summary className="cursor-pointer text-slate-300">
-                Context used ({result.pack.items.length} excerpts, {result.pack.totalTokens}/
-                {result.pack.budget} tokens)
-              </summary>
-              <ul className="mt-1 space-y-0.5">
-                {result.pack.items.map((it) => {
-                  const m = /^(.+):(\d+)-(\d+)$/.exec(it.ref);
-                  return (
-                    <li key={it.ref}>
-                      <button
-                        type="button"
-                        disabled={!m}
-                        onClick={() =>
-                          m &&
-                          p.onCite({ file: m[1] ?? "", start: Number(m[2]), end: Number(m[3]) })
-                        }
-                        className="font-mono text-[11px] text-sky-300 hover:underline disabled:text-slate-400"
-                      >
-                        {it.ref}
-                      </button>{" "}
-                      <span className="text-slate-400">
-                        {it.label} · {it.tokens} tok
-                      </span>
-                    </li>
-                  );
-                })}
-                {result.pack.dropped.length ? (
-                  <li className="text-slate-500">
-                    dropped for budget: {result.pack.dropped.map((d) => d.ref).join(", ")}
-                  </li>
-                ) : null}
-              </ul>
-            </details>
+            <ul className="mt-3 space-y-1">
+              {SUGGESTIONS.map((s) => (
+                <li key={s}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setQuestion(s);
+                      submit(s);
+                    }}
+                    className="flex w-full items-center gap-2 px-2 py-2 text-left text-sm text-accent hover:bg-accent-tint disabled:opacity-50"
+                  >
+                    <ArrowRight size={16} strokeWidth={1.75} aria-hidden />
+                    {s}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </EmptyState>
+        ) : (
+          <div className="space-y-1">
+            <p className="label-caps text-ink-3">Question</p>
+            <p className="text-base text-ink">{asked.text}</p>
+          </div>
+        )}
+        {events.length ? (
+          <ol
+            className="space-y-1 border-l border-rule pl-3 text-xs text-ink-3"
+            aria-label="Model activity"
+          >
+            {events.map((e, i) => (
+              <li key={i}>{e}</li>
+            ))}
+          </ol>
+        ) : null}
+        {asked && (text || busy) ? (
+          <div className="space-y-2" aria-live="polite" aria-busy={busy}>
+            <p className="label-caps flex items-center gap-2 text-ink-3">
+              Answer <Provenance source="model">model text</Provenance>
+            </p>
+            {text ? (
+              <Markdown text={text} citeStatus={citeStatus} onCite={p.onCite} />
+            ) : (
+              <Pending lines={4} label="Building context and waiting for the model" />
+            )}
           </div>
         ) : null}
+        {error ? (
+          <ErrorNote
+            title={
+              error.unavailable
+                ? "The model is unavailable right now."
+                : "The explanation did not finish."
+            }
+            recovery={
+              error.unavailable
+                ? "Try again in a minute; the governor waits for the rate limit. Impact and the dictionary keep working."
+                : "Ask again. If it repeats, check the server log."
+            }
+            detail={error.message}
+            action={
+              asked ? (
+                <Button size="sm" onClick={() => void ask(asked.req)}>
+                  Ask again
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : null}
+        {result ? <Evidence result={result} onCite={p.onCite} /> : null}
       </div>
     </div>
-  );
-}
-
-function Chip({ ok, children }: { ok: boolean; children: ReactNode }) {
-  return (
-    <span
-      className={`rounded border px-1.5 ${ok ? "border-emerald-600/60 text-emerald-300" : "border-amber-600/60 text-amber-300"}`}
-    >
-      {children}
-    </span>
   );
 }
 
 function describe(e: LlmEvent): string {
   switch (e.type) {
     case "model":
-      return `model: ${e.model}`;
+      return `Using ${e.model}`;
     case "waiting":
-      return `rate limit: waiting ${(e.waitMs / 1000).toFixed(1)} s for ${e.model}`;
+      return `Rate limit: waiting ${(e.waitMs / 1000).toFixed(1)} s for ${e.model}`;
     case "fallback":
-      return `fallback from ${e.from}${e.to ? ` to ${e.to}` : ""}: ${e.reason}`;
+      return `Fell back from ${e.from}${e.to ? ` to ${e.to}` : ""}: ${e.reason}`;
     case "cache-hit":
-      return `cache hit (${e.model}, cached ${new Date(e.cachedAt).toLocaleString()})`;
+      return `Cache hit (${e.model}, cached ${new Date(e.cachedAt).toLocaleString()})`;
   }
 }

@@ -2,7 +2,9 @@
  * Minimal, safe Markdown renderer (no HTML injection) for streamed explanations, with clickable
  * `[[FILE:START-END]]` citation chips coloured by their verification status.
  */
+import { CircleCheck, CircleDashed, TriangleAlert } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
+import { Tooltip } from "../ui/Tooltip";
 
 export type CiteStatus = "verified" | "unverified" | "pending";
 
@@ -17,6 +19,12 @@ interface Props {
   citeStatus: (c: Citation) => { status: CiteStatus; reason?: string };
   onCite: (c: Citation) => void;
 }
+
+const CHIP: Record<CiteStatus, string> = {
+  verified: "border-ok bg-ok-tint text-ok hover:bg-surface",
+  unverified: "border-hazard bg-hazard-tint text-hazard hover:bg-surface",
+  pending: "border-rule-strong bg-pending-tint text-ink-2 hover:bg-surface",
+};
 
 const INLINE = /(\[\[([^\]:]+):(\d+)(?:-(\d+))?\]\]|\*\*[^*]+\*\*|`[^`]+`)/g;
 
@@ -48,31 +56,39 @@ export function Markdown({ text, citeStatus, onCite }: Props) {
       if (tok.startsWith("[[")) {
         const c = { file: (m[2] ?? "").trim(), start: Number(m[3]), end: Number(m[4] ?? m[3]) };
         const { status, reason } = citeStatus(c);
-        const cls =
+        const ref = `${c.file.split("/").pop()}:${c.start}${c.end !== c.start ? `-${c.end}` : ""}`;
+        const word =
           status === "verified"
-            ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-300"
+            ? "confirmed"
             : status === "unverified"
-              ? "border-amber-500/70 bg-amber-500/15 text-amber-300"
-              : "border-slate-500/60 bg-slate-500/10 text-slate-300";
-        const icon = status === "verified" ? "✓" : status === "unverified" ? "⚠" : "…";
+              ? "not confirmed"
+              : "checking";
+        const why =
+          reason ?? (status === "verified" ? "Checked against the code sent to the model" : word);
         out.push(
-          <button
-            key={i}
-            type="button"
-            onClick={() => onCite(c)}
-            title={
-              reason ?? (status === "verified" ? "Citation verified against the context" : status)
-            }
-            className={`mx-0.5 inline-flex items-center gap-1 rounded border px-1.5 py-0 font-mono text-[11px] hover:brightness-125 ${cls}`}
-          >
-            {icon} {c.file.split("/").pop()}:{c.start}
-            {c.end !== c.start ? `-${c.end}` : ""}
-          </button>,
+          <Tooltip key={i} label={`${ref}: ${why}`} describes={false}>
+            <button
+              type="button"
+              data-status={status}
+              onClick={() => onCite(c)}
+              aria-label={`Citation ${ref}, ${word}${reason ? `: ${reason}` : ""}. Open in editor`}
+              className={`mx-1 inline-flex h-6 items-center gap-1 border px-2 align-middle font-mono text-xs ${CHIP[status]}`}
+            >
+              {status === "verified" ? (
+                <CircleCheck size={14} strokeWidth={1.75} aria-hidden />
+              ) : status === "unverified" ? (
+                <TriangleAlert size={14} strokeWidth={1.75} aria-hidden />
+              ) : (
+                <CircleDashed size={14} strokeWidth={1.75} aria-hidden />
+              )}
+              {ref}
+            </button>
+          </Tooltip>,
         );
       } else if (tok.startsWith("**")) out.push(<strong key={i}>{tok.slice(2, -2)}</strong>);
       else
         out.push(
-          <code key={i} className="rounded bg-slate-700/60 px-1 font-mono text-[12px]">
+          <code key={i} className="bg-sunken px-1 font-mono text-[0.9em]">
             {tok.slice(1, -1)}
           </code>,
         );
@@ -101,7 +117,7 @@ export function Markdown({ text, citeStatus, onCite }: Props) {
       flushPara();
       flush();
       blocks.push(
-        <h4 key={blocks.length} className="mt-2 font-semibold text-slate-100">
+        <h4 key={blocks.length} className="label-caps mt-3 text-ink">
           {inline(head[2] ?? "")}
         </h4>,
       );
@@ -115,5 +131,5 @@ export function Markdown({ text, citeStatus, onCite }: Props) {
   }
   flushPara();
   flush();
-  return <div className="space-y-2 text-[13px] leading-relaxed text-slate-200">{blocks}</div>;
+  return <div className="max-w-[68ch] space-y-3 text-base leading-[1.6] text-ink">{blocks}</div>;
 }
