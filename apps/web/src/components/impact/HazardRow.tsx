@@ -15,21 +15,14 @@ export function HazardRow({ h, onJump }: { h: Hazard; onJump: (o: Origin) => voi
   const high = h.severity === "high";
   const [open, setOpen] = useState(false);
   return (
-    <li className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-3 py-3">
-      <StatusCell kind={high ? "hazard" : "warn"}>{high ? "Hazard" : "Risk"}</StatusCell>
+    <li className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-start gap-x-3 px-3 py-3">
+      <span>
+        <StatusCell kind={high ? "hazard" : "warn"}>{high ? "Hazard" : "Risk"}</StatusCell>
+      </span>
       <div className="min-w-0">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-          <span className="text-sm font-semibold text-ink">
-            {title(h.kind)} in {h.program}
-          </span>
-          <button
-            type="button"
-            onClick={() => onJump(h.origin)}
-            className="inline-flex min-h-6 items-center font-mono text-sm text-accent hover:underline"
-          >
-            {h.origin.file.split("/").pop()}:{h.origin.line}
-          </button>
-        </div>
+        <span className="text-sm font-semibold text-ink">
+          {title(h.kind)} in {h.program}
+        </span>
         <p className="font-mono text-xs text-ink-3">{h.kind}</p>
         <button
           type="button"
@@ -40,6 +33,13 @@ export function HazardRow({ h, onJump }: { h: Hazard; onJump: (o: Origin) => voi
           {h.message}
         </button>
       </div>
+      <button
+        type="button"
+        onClick={() => onJump(h.origin)}
+        className="inline-flex min-h-6 items-center font-mono text-xs whitespace-nowrap text-accent hover:underline"
+      >
+        {h.origin.file.split("/").pop()}:{h.origin.line}
+      </button>
     </li>
   );
 }

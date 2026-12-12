@@ -221,6 +221,7 @@ export function ImpactPanel(p: Props) {
                   list={list}
                   onJump={p.onJump}
                   open={k !== "data" && k !== "paragraph"}
+                  hazardPrograms={new Set(result.hazards.map((h) => h.program))}
                 />
               ) : null;
             })}
@@ -236,7 +237,9 @@ function Group({
   list,
   onJump,
   open,
+  hazardPrograms,
 }: {
+  hazardPrograms: Set<string>;
   title: string;
   list: LabelledEntry[];
   onJump: (o: Origin) => void;
@@ -256,35 +259,40 @@ function Group({
       </summary>
       <ul className="divide-y divide-rule border border-rule bg-surface">
         {list.map((e) => {
-          const last = e.why.at(-1);
-          const isSeed = e.why.every((w) => w.kind === "SEED");
+          const hop = e.why.find((w) => w.kind !== "SEED");
+          const isSeed = !hop;
+          const hazard = e.kind === "program" && hazardPrograms.has(e.label);
           return (
-            <li key={e.id} className="grid grid-cols-[6.5rem_1fr] gap-x-3 px-3 py-2">
+            <li
+              key={e.id}
+              className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-start gap-x-3 px-3 py-2"
+            >
               <span>
-                <StatusCell kind={isSeed ? "seed" : "edge"}>
-                  {isSeed ? "Seed" : (last?.kind ?? "—")}
+                <StatusCell kind={isSeed ? "seed" : hazard ? "hazard" : "edge"}>
+                  {isSeed ? "Seed" : hazard ? "Hazard" : hop.kind}
                 </StatusCell>
               </span>
               <div className="min-w-0 space-y-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate font-mono text-sm text-ink">
+                <div>
+                  <span className="block truncate font-mono text-sm text-ink">
                     {e.label}
                     {e.program && e.kind !== "program" ? (
                       <span className="text-ink-3"> · {e.program}</span>
                     ) : null}
                   </span>
-                  {e.origin ? (
-                    <button
-                      type="button"
-                      onClick={() => e.origin && onJump(e.origin)}
-                      className="inline-flex min-h-6 items-center shrink-0 font-mono text-xs text-accent hover:underline"
-                    >
-                      {e.origin.file.split("/").pop()}:{e.origin.line}
-                    </button>
-                  ) : null}
                 </div>
                 {isSeed ? null : <WhyPath steps={e.why} onJump={onJump} />}
               </div>
+              {e.origin ? (
+                <button
+                  type="button"
+                  onClick={() => e.origin && onJump(e.origin)}
+                  className="inline-flex min-h-6 items-center font-mono whitespace-nowrap text-xs text-accent hover:underline"
+                >
+                  {e.origin.file.split("/").pop()}:{e.origin.line}
+                </button>
+              ) : null}
+              {e.origin ? null : <span />}
             </li>
           );
         })}

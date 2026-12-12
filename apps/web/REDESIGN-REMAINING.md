@@ -33,15 +33,9 @@ The `impeccable-finish-reviewer` returned "fix" with eight items. Applied so far
 Done since: the hazard count reads `11 · 2 high`, hazard messages clamp to one line (click to expand), and the
 risks fold into a closed "Risks (9)" list, so the Programs group shows without scrolling at 1440×900.
 
-1. **Fixed columns on the impact chart.** Hazard rows (`src/components/impact/HazardRow.tsx`) and affected
-   rows (`Group` in `src/components/ImpactPanel.tsx`) should share one grid,
-   `grid-cols-[6.5rem_minmax(0,1fr)_auto]`: status · item (title + code) · location (mono, right-aligned,
-   never wrapping under the title). Add a reversed ink header row "Status / Item / Location" (`label-caps`)
-   at the top of each table. A small `impact/ChartTable.tsx` holding the frame, header row and shared grid
-   class would serve both. Moving `Group` to `impact/AffectedGroup.tsx` keeps ImpactPanel under 300 lines.
-2. **Affected list agrees with the map.** When an affected program row's program has a hazard
-   (`result.hazards[].program`), its status cell uses the hatched `hazard` kind. Otherwise use `edge` with
-   the first non-SEED hop's kind (not the last hop, which reads as "TAXSLAB contains PAYRPT").
+Also done: hazard and affected rows share one grid (status · item · location), so items and file:line links
+line up; affected programs with a hazard (PAYRPT) get the hatched Hazard cell, others show the first hop.
+Not done (optional): a reversed "Status / Item / Location" header row above each table.
 
 Optional (reviewer, non-blocking): the contract says "heavy outline for seed" while the build fills seeds
 in navy. Either amend the contract text or switch to a 2px outline.
