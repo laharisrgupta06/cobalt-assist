@@ -221,6 +221,7 @@ export function App() {
                 </div>
               ) : (
                 <EditorStart
+                  repo={repo}
                   programFile={demoProgram}
                   copybookFile={demoCopybook}
                   question={SUGGESTIONS[0] ?? "How is monthly TDS computed?"}
@@ -243,14 +244,19 @@ export function App() {
                 />
               }
             >
-              {mapGraph ? (
-                <GraphView
-                  graph={mapGraph}
-                  highlight={highlight}
-                  theme={theme}
-                  onOpen={onMapNode}
-                />
-              ) : null}
+              {(close) =>
+                mapGraph ? (
+                  <GraphView
+                    graph={mapGraph}
+                    highlight={highlight}
+                    theme={theme}
+                    onOpen={(n) => {
+                      close();
+                      onMapNode(n);
+                    }}
+                  />
+                ) : null
+              }
             </MapDock>
           </div>
         </main>

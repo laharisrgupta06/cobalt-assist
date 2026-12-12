@@ -4,8 +4,15 @@
  * Edge labels appear on hover. Nothing animates.
  */
 import dagre from "@dagrejs/dagre";
-import { Background, Controls, MarkerType, ReactFlow, type Edge } from "@xyflow/react";
-import { useMemo, useState } from "react";
+import {
+  Background,
+  Controls,
+  MarkerType,
+  ReactFlow,
+  type ReactFlowInstance,
+  type Edge,
+} from "@xyflow/react";
+import { useEffect, useRef, useMemo, useState } from "react";
 import type { GraphData, GraphNode } from "../api/types";
 import { PALETTE, type Theme } from "../theme/palette";
 import { edgeColour, MapLegend } from "./map/MapLegend";
@@ -30,10 +37,26 @@ const nodeTypes = { item: MapNode };
 export function GraphView({ graph, highlight, theme, onOpen }: Props) {
   const [hover, setHover] = useState<string | null>(null);
   const p = PALETTE[theme];
+  const viewport = useRef<HTMLDivElement>(null);
+  const [flow, setFlow] = useState<ReactFlowInstance<MapFlowNode, Edge> | null>(null);
+  useEffect(() => {
+    if (!viewport.current || !flow) return;
+    let timer: number | undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      window.clearTimeout(timer);
+      if (entry?.contentRect.width && entry.contentRect.height)
+        timer = window.setTimeout(() => void flow.fitView({ padding: 0.13, maxZoom: 1.5 }), 90);
+    });
+    observer.observe(viewport.current);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
+  }, [flow]);
 
   const layout = useMemo(() => {
     const g = new dagre.graphlib.Graph();
-    g.setGraph({ rankdir: "LR", nodesep: 14, ranksep: 44 });
+    g.setGraph({ rankdir: "LR", nodesep: 15, ranksep: 38 });
     g.setDefaultEdgeLabel(() => ({}));
     for (const n of graph.nodes) g.setNode(n.id, { width: NODE_W, height: NODE_H });
     for (const e of graph.edges) g.setEdge(e.from, e.to);
@@ -95,7 +118,7 @@ export function GraphView({ graph, highlight, theme, onOpen }: Props) {
           labelBgPadding: [4, 2] as [number, number],
           style: {
             stroke: on ? colour : p.rule,
-            strokeWidth: highlight && on ? 2.5 : 1.5,
+            strokeWidth: showLabel || (highlight && on) ? 2.8 : 1.7,
           },
           markerEnd: { type: MarkerType.ArrowClosed, color: on ? colour : p.rule },
           focusable: false,
@@ -107,13 +130,14 @@ export function GraphView({ graph, highlight, theme, onOpen }: Props) {
   return (
     <div className="flex h-full flex-col">
       <MapLegend palette={p} impact={highlight !== null} />
-      <div className="min-h-0 flex-1">
+      <div ref={viewport} className="min-h-0 flex-1 px-2 pb-1">
         <ReactFlow
+          onInit={setFlow}
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
           fitView
-          fitViewOptions={{ padding: 0.05, maxZoom: 1.1 }}
+          fitViewOptions={{ padding: 0.13, maxZoom: 1.5 }}
           minZoom={0.3}
           proOptions={{ hideAttribution: true }}
           nodesConnectable={false}
@@ -125,7 +149,7 @@ export function GraphView({ graph, highlight, theme, onOpen }: Props) {
           onEdgeMouseLeave={() => setHover(null)}
           aria-label="Dependency map"
         >
-          <Background gap={24} size={1} color={p.rule} />
+          <Background gap={18} size={1} color={p.rule} />
           <Controls showInteractive={false} position="bottom-right" />
         </ReactFlow>
       </div>

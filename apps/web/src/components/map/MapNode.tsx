@@ -28,7 +28,7 @@ const FRAME: Record<MapState, string> = {
   hazard: "hatch-hazard border-2 border-hazard text-ink",
   affected: "border-2 border-ink bg-surface text-ink",
   muted: "border border-rule bg-paper text-ink-3",
-  normal: "border border-rule-strong bg-surface text-ink",
+  normal: "border border-rule bg-surface text-ink",
 };
 
 const WORD: Partial<Record<MapState, string>> = {
@@ -53,11 +53,11 @@ export function MapNode({ data }: NodeProps<MapFlowNode>) {
         onClick={() => onOpen(node)}
         aria-label={`${tag} ${node.label}${role ? `, ${role}` : ""}${word ? `, ${word}` : ""}. ${node.kind === "dataset" ? "Show impact" : "Open in editor"}`}
         style={{ width: NODE_W, height: NODE_H }}
-        className={`flex items-stretch overflow-hidden text-left ${FRAME[state]}`}
+        className={`pointer-events-auto nodrag flex rounded-lg shadow-sm hover:border-accent hover:shadow-md items-stretch overflow-hidden text-left ${FRAME[state]}`}
       >
         <span
           aria-hidden
-          className="w-2 shrink-0"
+          className="w-1.5 shrink-0"
           style={{ background: state === "seed" ? "transparent" : stripe }}
         />
         <span className="flex min-w-0 flex-1 flex-col justify-center px-2">

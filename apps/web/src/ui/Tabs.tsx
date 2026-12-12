@@ -65,8 +65,8 @@ export function Tabs<T extends string>({
     refs.current[next]?.focus();
   };
   return (
-    <div className="flex shrink-0 items-stretch border-b border-ink bg-surface">
-      <div role="tablist" aria-label={label} className="flex">
+    <div className="flex shrink-0 items-stretch border-b border-rule bg-surface">
+      <div role="tablist" aria-label={label} className="flex w-full">
         {items.map((t, i) => {
           const on = t.id === value;
           return (
@@ -83,7 +83,7 @@ export function Tabs<T extends string>({
               tabIndex={on ? 0 : -1}
               onClick={() => onChange(t.id)}
               onKeyDown={(e) => onKey(e, i)}
-              className={`label-caps flex h-10 items-center gap-2 px-4 ${on ? "bg-ink text-paper" : "text-ink-2 hover:bg-accent-tint hover:text-ink"}`}
+              className={`flex h-12 grow items-center justify-center gap-1 border-b-2 px-2 text-sm font-semibold ${on ? "border-accent text-accent" : "border-transparent text-ink-2 hover:bg-accent-tint hover:text-ink"}`}
             >
               {t.label}
               {t.badge}
