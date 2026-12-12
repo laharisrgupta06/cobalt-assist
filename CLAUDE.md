@@ -41,14 +41,16 @@ updating plan.md and getting team approval.
 
 ## AI layer conventions
 - All model calls go through `LlmProvider` + `governor` + `cache`. No direct SDK calls elsewhere.
-- Free-tier budgets: context pack ≤ `LLM_CONTEXT_TOKENS` (default 3500), one call per task, no agent loops.
+- Free-tier budgets: context pack ≤ `LLM_CONTEXT_TOKENS` (default 3000), one call per task, no agent loops. Groq counts
+  input + `max_completion_tokens` against tokens/min: always build prompts with `fitToBudget` (apps/server/src/ai/fit.ts).
 - Structured outputs: strict `json_schema` (all fields required, `additionalProperties: false`), validated
   with zod; no streaming or tools in the same call. Explanations stream Markdown with `[[FILE:START-END]]`
   citations.
 - gpt-oss: `include_reasoning: false`, `reasoning_effort` low (explain) / medium (propose, repair). Never send
   `logprobs`, `n>1` or `messages[].name`.
 - Prompts are versioned files in `apps/server/src/ai/prompts/`; bump the version when changing them.
-- The model never controls COBOL columns: run `format.ts` on every generated edit.
+- The model never controls COBOL columns: AI edits go through `applyEdits` (anchor check, column re-alignment, `format.ts`).
+- `pnpm ai:check` verifies the key, models and limits. `pnpm ai:live` runs the real end-to-end flow (spends tokens; use sparingly).
 
 ## COBOL conventions (demo-repo)
 Fixed format: cols 1–6 blank, col 7 indicator, Area A 8–11 (divisions, sections, paragraphs, FD, 01/77),

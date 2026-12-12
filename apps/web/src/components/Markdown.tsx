@@ -1,0 +1,135 @@
+/**
+ * Minimal, safe Markdown renderer (no HTML injection) for streamed explanations, with clickable
+ * `[[FILE:START-END]]` citation chips coloured by their verification status.
+ */
+import { CircleCheck, CircleDashed, TriangleAlert } from "lucide-react";
+import { Fragment, type ReactNode } from "react";
+import { Tooltip } from "../ui/Tooltip";
+
+export type CiteStatus = "verified" | "unverified" | "pending";
+
+export interface Citation {
+  file: string;
+  start: number;
+  end: number;
+}
+
+interface Props {
+  text: string;
+  citeStatus: (c: Citation) => { status: CiteStatus; reason?: string };
+  onCite: (c: Citation) => void;
+}
+
+const CHIP: Record<CiteStatus, string> = {
+  verified: "border-ok bg-ok-tint text-ok hover:bg-surface",
+  unverified: "border-hazard bg-hazard-tint text-hazard hover:bg-surface",
+  pending: "border-rule-strong bg-pending-tint text-ink-2 hover:bg-surface",
+};
+
+const INLINE = /(\[\[([^\]:]+):(\d+)(?:-(\d+))?\]\]|\*\*[^*]+\*\*|`[^`]+`)/g;
+
+export function Markdown({ text, citeStatus, onCite }: Props) {
+  const blocks: ReactNode[] = [];
+  let list: { ordered: boolean; items: ReactNode[] } | null = null;
+  const flush = () => {
+    if (!list) return;
+    const Tag = list.ordered ? "ol" : "ul";
+    blocks.push(
+      <Tag
+        key={blocks.length}
+        className={`${list.ordered ? "list-decimal" : "list-disc"} ml-5 space-y-1`}
+      >
+        {list.items.map((it, i) => (
+          <li key={i}>{it}</li>
+        ))}
+      </Tag>,
+    );
+    list = null;
+  };
+  const inline = (s: string): ReactNode[] => {
+    const out: ReactNode[] = [];
+    let last = 0;
+    for (const m of s.matchAll(INLINE)) {
+      const i = m.index ?? 0;
+      if (i > last) out.push(s.slice(last, i));
+      const tok = m[0];
+      if (tok.startsWith("[[")) {
+        const c = { file: (m[2] ?? "").trim(), start: Number(m[3]), end: Number(m[4] ?? m[3]) };
+        const { status, reason } = citeStatus(c);
+        const ref = `${c.file.split("/").pop()}:${c.start}${c.end !== c.start ? `-${c.end}` : ""}`;
+        const word =
+          status === "verified"
+            ? "confirmed"
+            : status === "unverified"
+              ? "not confirmed"
+              : "checking";
+        const why =
+          reason ?? (status === "verified" ? "Checked against the code sent to the model" : word);
+        out.push(
+          <Tooltip key={i} label={`${ref}: ${why}`} describes={false}>
+            <button
+              type="button"
+              data-status={status}
+              onClick={() => onCite(c)}
+              aria-label={`Citation ${ref}, ${word}${reason ? `: ${reason}` : ""}. Open in editor`}
+              className={`mx-1 inline-flex h-6 items-center gap-1 border px-2 align-middle font-mono text-xs ${CHIP[status]}`}
+            >
+              {status === "verified" ? (
+                <CircleCheck size={14} strokeWidth={1.75} aria-hidden />
+              ) : status === "unverified" ? (
+                <TriangleAlert size={14} strokeWidth={1.75} aria-hidden />
+              ) : (
+                <CircleDashed size={14} strokeWidth={1.75} aria-hidden />
+              )}
+              {ref}
+            </button>
+          </Tooltip>,
+        );
+      } else if (tok.startsWith("**")) out.push(<strong key={i}>{tok.slice(2, -2)}</strong>);
+      else
+        out.push(
+          <code key={i} className="bg-sunken px-1 font-mono text-[0.9em]">
+            {tok.slice(1, -1)}
+          </code>,
+        );
+      last = i + tok.length;
+    }
+    if (last < s.length) out.push(s.slice(last));
+    return out;
+  };
+  let para: string[] = [];
+  const flushPara = () => {
+    if (para.length) blocks.push(<p key={blocks.length}>{inline(para.join(" "))}</p>);
+    para = [];
+  };
+  for (const raw of text.split("\n")) {
+    const line = raw.trimEnd();
+    const bullet = /^\s*[-*•]\s+(.*)$/.exec(line);
+    const num = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+    const head = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (bullet || num) {
+      flushPara();
+      const ordered = Boolean(num);
+      if (list && list.ordered !== ordered) flush();
+      list ??= { ordered, items: [] };
+      list.items.push(<Fragment>{inline((bullet?.[1] ?? num?.[1]) || "")}</Fragment>);
+    } else if (head) {
+      flushPara();
+      flush();
+      blocks.push(
+        <h4 key={blocks.length} className="label-caps mt-3 text-ink">
+          {inline(head[2] ?? "")}
+        </h4>,
+      );
+    } else if (!line.trim()) {
+      flushPara();
+      flush();
+    } else {
+      flush();
+      para.push(line.trim());
+    }
+  }
+  flushPara();
+  flush();
+  return <div className="max-w-[68ch] space-y-3 text-base leading-[1.6] text-ink">{blocks}</div>;
+}

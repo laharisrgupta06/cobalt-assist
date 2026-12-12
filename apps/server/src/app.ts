@@ -1,16 +1,15 @@
 /**
- * Express application. Routes beyond /api/health arrive in Gate 5.
+ * Express application: read-only analysis routes and AI routes under /api.
  */
-import express, { type Express } from "express";
+import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { CORE_VERSION } from "@cobalt/core";
 import { cobcVersion } from "./cobc/runner.js";
-import type { Config } from "./config.js";
-import type { WorkspaceManager } from "./workspace/manager.js";
+import { aiRoutes } from "./routes/ai.js";
+import { readRoutes } from "./routes/read.js";
+import type { Services } from "./services.js";
+import { PathError } from "./workspace/paths.js";
 
-export interface AppDeps {
-  cfg: Config;
-  manager: WorkspaceManager;
-}
+export type AppDeps = Services;
 
 export function createApp(deps: AppDeps): Express {
   const app = express();
@@ -21,7 +20,15 @@ export function createApp(deps: AppDeps): Express {
       ok: true,
       core: CORE_VERSION,
       cobc: await cobcVersion({ cobc: deps.cfg.COBC_PATH, timeoutMs: 10_000 }),
+      ai: deps.llm.configured,
     });
+  });
+  app.use("/api", readRoutes(deps));
+  app.use("/api", aiRoutes(deps));
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const status =
+      err instanceof PathError ? 400 : (err as { code?: string }).code === "ENOENT" ? 404 : 500;
+    res.status(status).json({ error: err instanceof Error ? err.message : String(err) });
   });
   return app;
 }

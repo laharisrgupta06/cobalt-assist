@@ -153,3 +153,4 @@ export {
 } from "./retrieval/context-pack.js";
 export { renderLines, commentsIn, recordRange } from "./retrieval/source.js";
 export { estimateTokens } from "./retrieval/tokens.js";
+export { applyEdits, type ProposedEdit, type EditResult } from "./edits.js";

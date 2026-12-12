@@ -121,6 +121,38 @@ export function buildContextPack(
   if (req.query)
     for (const h of search.search(req.query, 5, ["paragraph", "data"])) seeds.push(h.id);
   seeds.forEach((id, rank) => {
+    if (id.startsWith("copybook:")) {
+      const cb = a.copybooks.find((c) => `copybook:${c.name}` === id);
+      const content = cb ? a.files[cb.file] : undefined;
+      if (cb && content !== undefined) {
+        const n = content
+          .split("\n")
+          .filter((_l, k, all) => k < all.length - 1 || _l.length > 0).length;
+        add({
+          ref: `${cb.file}:1-${n}`,
+          label: `copybook ${cb.name}`,
+          kind: "record",
+          text: renderLines(content, 1, n),
+          priority: 100 - rank,
+        });
+        for (const t of cb.constantTables) {
+          const rows = t.rows
+            .map(
+              (row, k) =>
+                `  ${t.name}(${k + 1}): ${t.columns.map((c) => `${c}=${row[c] ?? "?"}`).join(" ")}`,
+            )
+            .join("\n");
+          add({
+            ref: `${t.origin.file}:${t.origin.line}-${t.origin.line}`,
+            label: `decoded table ${t.name} (from VALUE clauses)`,
+            kind: "table",
+            text: rows,
+            priority: 99 - rank,
+          });
+        }
+      }
+      return;
+    }
     const f = locate(a, id);
     if (!f) return;
     const base = 100 - rank;
@@ -154,7 +186,7 @@ export function buildContextPack(
   for (const h of a.hazards) if (h.related.some((r) => relevant.has(r))) addHazard(h, 90);
   if (req.impact) {
     for (const h of req.impact.hazards) {
-      addHazard(h, h.severity === "high" ? 92 : 30);
+      addHazard(h, h.severity === "high" ? 101 : 30); // high hazards lead the prompt
       const f = locate(a, h.related.find((r) => r.startsWith("para:")) ?? "");
       if (f?.para && h.severity === "high") addParagraph(f.pa, f.para, 85);
     }

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import type { IntentSpec } from "@cobalt/core";
-import { createApp, renderEvidenceMarkdown, validate } from "../src/index.js";
+import { createApp, createServices, renderEvidenceMarkdown, validate } from "../src/index.js";
 import { hasCobc, testEnv } from "./helpers.js";
 
 const { cfg, manager } = testEnv();
@@ -23,7 +23,9 @@ const noChange: IntentSpec = {
 
 describe("health route", () => {
   it("reports ok", async () => {
-    const res = await request(createApp({ cfg, manager })).get("/api/health");
+    const res = await request(
+      createApp(createServices(cfg, { provider: null, workspaceId: "health" })),
+    ).get("/api/health");
     expect(res.status).toBe(200);
     expect(res.body.ok).toBe(true);
   });
