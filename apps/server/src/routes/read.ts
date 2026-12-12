@@ -170,6 +170,7 @@ export function readRoutes(s: Services): Router {
       cache: s.cfg.LLM_CACHE,
       contextTokens: s.cfg.LLM_CONTEXT_TOKENS,
       models: s.llm.governor.status(),
+      activity: s.llm.activity,
     });
   });
   return r;

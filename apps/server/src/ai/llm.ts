@@ -43,6 +43,7 @@ export class LlmUnavailableError extends Error {}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class LlmService {
+  activity?: { model: string; cached: boolean; waitingUntil?: number };
   constructor(
     private readonly provider: LlmProvider | undefined,
     readonly governor: Governor,
@@ -78,6 +79,7 @@ export class LlmService {
     const hit = opts.bypassCache ? undefined : this.cache.get(key);
     const attempts: LlmMeta["attempts"] = [];
     if (hit) {
+      this.activity = { model: hit.model, cached: true };
       opts.onEvent?.({ type: "cache-hit", model: hit.model, cachedAt: hit.createdAt });
       return {
         value: undefined as T,
@@ -108,9 +110,15 @@ export class LlmService {
             `rate limit: next capacity in ${Math.ceil(plan.waitMs / 1000)} s`,
           );
         opts.onEvent?.({ type: "waiting", model: plan.model, waitMs: plan.waitMs });
+        this.activity = {
+          model: plan.model,
+          cached: false,
+          waitingUntil: Date.now() + plan.waitMs,
+        };
         await sleep(plan.waitMs);
       }
       const model = plan.model;
+      this.activity = { model, cached: false };
       tried.add(model);
       opts.onEvent?.({ type: "model", model });
       this.governor.reserve(model, tokens);
