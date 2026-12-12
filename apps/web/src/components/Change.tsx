@@ -98,9 +98,16 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
     setSource(p ? "AI proposal" : "Prepared developer edit");
     if (p) onMeta(p.meta);
   }
+  // Wait for the baseline and the editor to mount before scrolling the review pane.
+  const [revealDiff, setRevealDiff] = useState(false);
   function focusDiff() {
-    requestAnimationFrame(() => editor.current?.scrollIntoView({ block: "start" }));
+    setRevealDiff(true);
   }
+  useEffect(() => {
+    if (!revealDiff || tests || (file && base[file] === undefined)) return;
+    editor.current?.scrollIntoView({ block: "start" });
+    setRevealDiff(false);
+  }, [revealDiff, tests, file, base]);
   async function generate() {
     const data = await post<{ intent: IntentSpec; issues: string[]; meta: LlmMeta }>(
       "/change/intent",
@@ -176,7 +183,7 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
     <div ref={root} className="min-h-0 flex-1 overflow-auto bg-paper text-sm">
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-ink bg-surface px-3 py-2">
         {!report &&
-          ["Change", "Tests"].map((label, i) => (
+          ["Draft", "Tests"].map((label, i) => (
             <Button
               key={label}
               variant={tests === !!i ? "primary" : "ghost"}
@@ -357,7 +364,7 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
                   <Button onClick={onImpact}>Inspect TAXSLAB impact</Button>
                 </>
               )}
-              <div ref={editor} className="scroll-mt-24 space-y-3">
+              <div ref={editor} className="scroll-mt-16 space-y-3">
                 {proposal && (
                   <section className="space-y-2 border-l-4 border-accent bg-surface p-3">
                     <p className="font-mono text-xs">

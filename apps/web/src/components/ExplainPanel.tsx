@@ -183,18 +183,15 @@ export function ExplainPanel(p: Props) {
             </Button>
           ) : null}
         </div>
-        <p id="explain-note" role="status" className="min-h-5 text-sm text-ink-2">
+        <p id="explain-note" role="status" className="empty:hidden text-sm text-ink-2">
           {note}
         </p>
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {!asked ? (
-          <EmptyState icon={MessageSquareText} title="Ask the code">
-            <p>
-              Answers cite exact lines. Each citation is checked against the code sent to the model
-              before it reads confirmed.
-            </p>
-            <ul className="mt-3 space-y-1">
+          <EmptyState icon={MessageSquareText} title="Suggested questions">
+            <p>Follow citations to the source. Each reference is checked against the code.</p>
+            <ul className="mt-4 space-y-2">
               {SUGGESTIONS.map((s) => (
                 <li key={s}>
                   <button
@@ -204,7 +201,7 @@ export function ExplainPanel(p: Props) {
                       setQuestion(s);
                       submit(s);
                     }}
-                    className="flex w-full items-center gap-2 px-2 py-2 text-left text-sm text-accent hover:bg-accent-tint disabled:opacity-50"
+                    className="flex w-full flex-row-reverse justify-between items-center gap-3 rounded-lg border border-rule bg-surface px-3 py-3 text-left text-sm text-accent hover:bg-accent-tint disabled:opacity-50"
                   >
                     <ArrowRight size={16} strokeWidth={1.75} aria-hidden />
                     {s}
