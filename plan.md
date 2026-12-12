@@ -271,6 +271,7 @@ Notation: **FR-x** requirement, then *Input → Output*, behaviour, and acceptan
 | Frontend | **React 18 + Vite + Tailwind CSS** | Fast DX, team familiarity | Next.js (SSR not needed) |
 | Editor | **Monaco** (`@monaco-editor/react`, bundled locally) + custom column-aware COBOL tokenizer (see D21) | Diff editor, decorations for diagnostics and citations | CodeMirror (weaker diff view) |
 | Graph UI | **React Flow (@xyflow/react) + dagre** layout | Interactive, quick to style, good highlighting | Cytoscape (heavier styling), D3 (time) |
+| Icons and fonts | **lucide-react**; **@fontsource** packages (Atkinson Hyperlegible Next, Barlow Semi Condensed, JetBrains Mono), self-hosted (see D23) | One consistent icon set; legible faces that load offline with no CDN | Unicode glyphs (inconsistent, read as emoji); Google Fonts CDN (network at demo time) |
 | Backend | **Node 22 + Express 5** | Familiar, minimal, enough for ~12 routes | Fastify/Hono (marginal gains); serverless (cobc needs a host) |
 | Streaming | **Server-Sent Events** | One-way token stream and pipeline stage events; trivial on both ends | WebSockets (bidirectional not needed) |
 | Validation of payloads | **zod** | Runtime checks of LLM JSON and API inputs | ajv (more verbose) |
@@ -433,12 +434,19 @@ cobalt-assist/
 │   │       ├── evidence/report.ts
 │   │       └── sse.ts
 │   └── web/
+│       ├── PRODUCT.md                     # product truth for the design work (D24)
+│       ├── DESIGN.md                      # visual system derived from the shipped UI (D24)
+│       ├── .impeccable/                   # design.json, direction contract (surfaces/); runtime dirs ignored
 │       └── src/
-│           ├── App.tsx
+│           ├── App.tsx                    # shell: panes, overlays below 1200px, wiring
 │           ├── api/                       # typed client + SSE helper
-│           ├── components/{Explorer,Editor,DiffView,GraphView,ExplainPanel,
-│           │               ImpactPanel,ChangePanel,TestsPanel,DataDictionary,AiStatus}.tsx
-│           └── monaco/cobol-language.ts  # column-aware line tokenizer (D21)
+│           ├── components/{Header,Explorer,Editor,ColumnRuler,GraphView,SidePanel,ExplainPanel,
+│           │               ImpactPanel,DataDictionary,StatusBar,Shell,Markdown}.tsx
+│           ├── components/{explain,impact,map}/   # Evidence, HazardRow, WhyPath, MapNode, MapLegend
+│           ├── ui/                        # primitives: Button, IconButton, Tooltip, Tabs, Field, Splitter,
+│           │                              #   EmptyState, ErrorNote, Feedback, Chart (chart header, status cell)
+│           ├── theme/{palette,prefs}.ts   # light/dark tokens, theme + large-text preference (D24)
+│           └── monaco/{cobol-language,themes,columns}.ts  # tokenizer (D21), editor themes, column zones
 ├── demo-repo/                   # the COBOL payroll system under analysis (see §10)
 │   ├── cobalt.json              # manifest: paths, build, job chain, keys, input builder
 │   ├── src/{PAYROLL,TAXCALC,FORM16,PAYRPT}.cbl
@@ -667,23 +675,31 @@ no surcharge.
 
 ## 11. User interface and experience
 
-### 11.1 Layout (single page, dark theme with high-contrast projector mode)
+### 11.1 Layout (single page; light and dark themes; Large text for recording)
+Visual direction "Coach chart" (DESIGN.md): every deterministic result is issued as a prepared chart, like the
+reservation chart on an Indian Railways coach: a header block (what, from what, analyser or model, time), then rows
+in fixed columns with a status cell. Light is the default theme because the demo is a compressed screen recording.
 ```
-┌ CobaltAssist ▸ demo-repo   [Index: 4 prog · 3 cpy · 38 para · 112 fields]   AI: Groq gpt-oss-120b ▮▮▮▯ 5.1K/8K TPM ┐
-├──────────────┬────────────────────────────────────────────┬─────────────────────────────────────────┤
-│ EXPLORER     │  EDITOR (Monaco)  tabs: TAXCALC.cbl ×      │  [Explain] [Impact] [Change] [Tests]    │
-│ ▸ Programs   │  · COBOL highlighting, area guides         │                                         │
-│ ▸ Copybooks  │  · citation / impact / diagnostic marks     │  panel content (see 11.2)               │
-│ ▸ Datasets   │  · hover: data dictionary card              │                                         │
-│ 🔍 symbols    │  Diff mode for proposals (multi-file tabs) │                                         │
-├──────────────┴────────────────────────────────────────────┴─────────────────────────────────────────┤
-│ MAP (React Flow): programs · copybooks · datasets — impact highlighted; click node → open file      │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ ▤ CobaltAssist  demo-payroll 4 PGM · 3 CPY · 22 PARA · 161 DATA · 610 EDGES   [CHART PREPARED 10:24]  cobc · AI  ☼☾▭ Aa ▥ ┐
+├──────────────┬─────────────────────────────────────────────────┬───────────────────────────────────────┤
+│ EXPLORER     │ tabs: TAXSLAB.cpy ×                             │ EXPLAIN | IMPACT | DATA DICTIONARY    │
+│ search label │ column ruler: SEQ · 7 · A · AREA B 12–72 · ID   │ Impact chart header: Affected /       │
+│ Programs     │ EDITOR (Monaco, read-only): hazard hatch,       │   Programs / Hazards                  │
+│ Copybooks    │   impact bars, hover dictionary card            │ Hazards first, then affected groups   │
+│ Datasets     ├─────────────────────────────────────────────────┤   with status cells and why-paths     │
+│              │ DEPENDENCY MAP + legend: seed reversed, hazard  │                                       │
+│              │   hatched, affected outlined, rest muted        │                                       │
+├──────────────┴─────────────────────────────────────────────────┴───────────────────────────────────────┤
+│ status bar: file · Ln, Col · column zone · read-only · provenance legend (analyser fact / model text)   │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+Explorer, side panel and map are resizable (pointer or arrow keys, sizes saved) and collapsible. Below 1200px the
+explorer and side panel become overlays that start closed; nothing overflows the page at 375px.
 
 ### 11.2 Panels
-- **Explain:** question box with suggestions; streamed answer; citation chips (✓ verified / ⚠ unverified);
-  "context used" disclosure listing the pack items and token count.
+- **Explain:** labelled question box with suggestions; streamed answer; citation chips with icon, text and colour
+  (confirmed / not confirmed / checking); a checks chart (citations confirmed, unknown identifiers, verdict), the
+  live/CACHED label with model and timestamp, and a "context sent to the model" disclosure with token counts.
 - **Impact:** seed picker (current symbol, copybook or selection); grouped affected list with "why" path
   breadcrumbs; hazards at the top in red with jump links; "highlight on map" toggle.
 - **Change:** request textarea → intent card (editable predicate and fields) → Propose → diff view, rationale,
@@ -928,6 +944,10 @@ deterministic step still runs, and the presenter makes the fix manually in the e
   dictionary hover resolves a word to the current program's field first; in a copybook it picks the first including
   program. The production bundle includes all Monaco languages and workers (~7 MB TS worker), acceptable for a local
   demo. The live explain flow in the UI was exercised with a fake provider only until a Groq key is configured.
+- UI redesign: laptop-first. There is no phone layout; below 1200px the side panes become overlays. The dependency map
+  fits the whole graph, so at 1440×900 node names render at about 12px; smaller windows shrink them further (zoom
+  controls stay available). The map does not re-fit after a window resize. React Flow 13 has no colour-mode prop, so
+  the map reads palette values directly. Panel state survives tab switches but not a page reload.
 
 ---
 
@@ -970,6 +990,8 @@ deterministic step still runs, and the presenter makes the fix manually in the e
 | D20 | Explanations stream with typographic hyphens normalised to ASCII; `explain.v2` requires `[[file:start-end]]` after every factual sentence | Live run of explain.v1 produced 0 citations and U+2011 hyphens that hid identifiers from verification |
 | D21 | The COBOL highlighter is a hand-written line tokenizer (`setTokensProvider`), not Monarch | Monarch cannot see absolute columns, so the sequence area, column-7 indicators and columns 73+ could not be classified reliably; the tokenizer is unit-tested |
 | D22 | The web app imports API types from `@cobalt/core` and `@cobalt/server` as type-only imports and reaches `/api` through the Vite proxy; POST streams are read with `fetch` | Shared definitions without bundling server code; the server allows no cross-origin requests; `EventSource` is GET-only |
+| D23 | Icons from `lucide-react`; fonts self-hosted from `@fontsource` (Atkinson Hyperlegible Next for UI, Barlow Semi Condensed for labels, JetBrains Mono for code and figures) | Unicode glyphs rendered inconsistently and read as emoji; the old CSS named fonts that were never loaded; a CDN would need the network during the demo |
+| D24 | The UI is themed by palette tokens (`theme/palette.ts` → CSS variables → Tailwind colours) with light (default) and dark themes and a Large text mode replacing projector mode; the "Coach chart" direction is recorded in `apps/web/DESIGN.md` and `.impeccable/design.json`, which Gate 7 panels follow | One source of colour for CSS, Monaco and the map; contrast is unit-tested (WCAG AA) in both themes; light records better in compressed video. PRODUCT.md and DESIGN.md live in `apps/web` (not the repo root) because the design tool treats the web app as its project |
 
 ### Phase 0 spike results (Gate 1, 2026-12-11, macOS arm64)
 - **GnuCOBOL:** `cobc (GnuCOBOL) 3.2.0` from Homebrew (`gnucobol 3.2_1`).
