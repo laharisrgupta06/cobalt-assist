@@ -1,7 +1,7 @@
 /**
  * Read-only Monaco view of one workspace file: COBOL highlighting, column guides (7, 8, 12, 72),
  * hazard and impact markers, citation reveal, data dictionary hovers and right-click actions.
- * Manual editing arrives with the change workbench (Gate 7).
+ * Manual edits live in the Change diff editor.
  */
 import MonacoEditor, { type OnMount } from "@monaco-editor/react";
 import { useEffect, useRef, useState } from "react";

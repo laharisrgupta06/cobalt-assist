@@ -88,6 +88,20 @@ export function renderEvidenceMarkdown(r: ValidationResult): string {
   r.runs.baseline.forEach((b, i) =>
     out.push(`| ${b.step} | ${b.exitCode ?? "-"} | ${r.runs.candidate[i]?.exitCode ?? "-"} |`),
   );
+  if (r.coverage) {
+    out.push("", "## Paragraph coverage", "");
+    for (const [side, cov] of Object.entries(r.coverage))
+      out.push(
+        "- " +
+          side +
+          ": " +
+          cov.hit +
+          "/" +
+          cov.total +
+          " visited. Missed: " +
+          (cov.missed.join(", ") || "none"),
+      );
+  }
   if (c && r.characterization) {
     out.push("", "## Characterization", "");
     out.push(

@@ -304,7 +304,7 @@ export function App() {
           />
         </section>
       </div>
-      <StatusBar file={current} cursor={cursor} cobol={isCobolFile(current)} />
+      <StatusBar changing={changing} file={current} cursor={cursor} cobol={isCobolFile(current)} />
     </div>
   );
 }
