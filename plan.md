@@ -269,7 +269,7 @@ Notation: **FR-x** requirement, then *Input → Output*, behaviour, and acceptan
 | Language | **TypeScript (strict)** everywhere | One language for UI, API and analyzer; shared types; the team knows it | Python (second toolchain; system Python is 3.9) |
 | Monorepo | **pnpm workspaces** | Already installed; clean package boundaries for 3 parallel coders | Nx/Turbo (overhead) |
 | Frontend | **React 18 + Vite + Tailwind CSS** | Fast DX, team familiarity | Next.js (SSR not needed) |
-| Editor | **Monaco** (`@monaco-editor/react`) + custom Monarch COBOL tokenizer | Diff editor, decorations for diagnostics and citations | CodeMirror (weaker diff view) |
+| Editor | **Monaco** (`@monaco-editor/react`, bundled locally) + custom column-aware COBOL tokenizer (see D21) | Diff editor, decorations for diagnostics and citations | CodeMirror (weaker diff view) |
 | Graph UI | **React Flow (@xyflow/react) + dagre** layout | Interactive, quick to style, good highlighting | Cytoscape (heavier styling), D3 (time) |
 | Backend | **Node 22 + Express 5** | Familiar, minimal, enough for ~12 routes | Fastify/Hono (marginal gains); serverless (cobc needs a host) |
 | Streaming | **Server-Sent Events** | One-way token stream and pipeline stage events; trivial on both ends | WebSockets (bidirectional not needed) |
@@ -438,7 +438,7 @@ cobalt-assist/
 │           ├── api/                       # typed client + SSE helper
 │           ├── components/{Explorer,Editor,DiffView,GraphView,ExplainPanel,
 │           │               ImpactPanel,ChangePanel,TestsPanel,DataDictionary,AiStatus}.tsx
-│           └── monaco/cobol-language.ts  # Monarch tokenizer
+│           └── monaco/cobol-language.ts  # column-aware line tokenizer (D21)
 ├── demo-repo/                   # the COBOL payroll system under analysis (see §10)
 │   ├── cobalt.json              # manifest: paths, build, job chain, keys, input builder
 │   ├── src/{PAYROLL,TAXCALC,FORM16,PAYRPT}.cbl
@@ -924,6 +924,10 @@ deterministic step still runs, and the presenter makes the fix manually in the e
   by anchors, compilation and characterization, not by citations.
 - Tax rules are simplified and illustrative; the Budget 2027 scenario is fictional.
 - FORTRAN is not implemented.
+- UI (Gate 6): the editor is read-only until the change workbench (Gate 7) adds save/validate routes. The data
+  dictionary hover resolves a word to the current program's field first; in a copybook it picks the first including
+  program. The production bundle includes all Monaco languages and workers (~7 MB TS worker), acceptable for a local
+  demo. The live explain flow in the UI was exercised with a fake provider only until a Groq key is configured.
 
 ---
 
@@ -964,6 +968,8 @@ deterministic step still runs, and the presenter makes the fix manually in the e
 | D18 | Prompts are fitted to the per-minute budget (input + max output) by shrinking the context pack; models are tried in order with cool-down on 429 | Verified on Groq: requests are admitted against max_completion_tokens, and a too-large request fails before any call |
 | D19 | AI edits are re-aligned to the file's columns using the model's copy of the original line, then formatted | Live run: models copy lines without the sequence area; without re-alignment diffs were correct but mis-indented |
 | D20 | Explanations stream with typographic hyphens normalised to ASCII; `explain.v2` requires `[[file:start-end]]` after every factual sentence | Live run of explain.v1 produced 0 citations and U+2011 hyphens that hid identifiers from verification |
+| D21 | The COBOL highlighter is a hand-written line tokenizer (`setTokensProvider`), not Monarch | Monarch cannot see absolute columns, so the sequence area, column-7 indicators and columns 73+ could not be classified reliably; the tokenizer is unit-tested |
+| D22 | The web app imports API types from `@cobalt/core` and `@cobalt/server` as type-only imports and reaches `/api` through the Vite proxy; POST streams are read with `fetch` | Shared definitions without bundling server code; the server allows no cross-origin requests; `EventSource` is GET-only |
 
 ### Phase 0 spike results (Gate 1, 2026-12-11, macOS arm64)
 - **GnuCOBOL:** `cobc (GnuCOBOL) 3.2.0` from Homebrew (`gnucobol 3.2_1`).
