@@ -169,19 +169,45 @@ export function ImpactPanel(p: Props) {
                 { label: "Programs", value: result.affected.program?.length ?? 0 },
                 {
                   label: "Hazards",
-                  value: high ? `${high} high` : result.hazards.length,
+                  value: high ? `${result.hazards.length} · ${high} high` : result.hazards.length,
                   tone: high ? "hazard" : "ok",
                 },
               ]}
             />
             {result.hazards.length ? (
-              <section aria-label="Hazards">
-                <h3 className="label-caps mb-1 text-hazard">Hazards ({result.hazards.length})</h3>
-                <ul className="divide-y divide-rule border border-rule bg-surface">
-                  {result.hazards.map((h, i) => (
-                    <HazardRow key={i} h={h} onJump={p.onJump} />
-                  ))}
-                </ul>
+              <section aria-label="Hazards" className="space-y-2">
+                {high ? (
+                  <>
+                    <h3 className="label-caps mb-1 text-hazard">High hazards ({high})</h3>
+                    <ul className="divide-y divide-rule border border-rule bg-surface">
+                      {result.hazards
+                        .filter((h) => h.severity === "high")
+                        .map((h, i) => (
+                          <HazardRow key={i} h={h} onJump={p.onJump} />
+                        ))}
+                    </ul>
+                  </>
+                ) : null}
+                {result.hazards.length > high ? (
+                  <details className="group" open={!high}>
+                    <summary className="label-caps mb-1 flex cursor-pointer list-none items-center gap-1 text-warn hover:text-accent">
+                      <ChevronRight
+                        size={16}
+                        strokeWidth={1.75}
+                        className="transition-transform duration-150 group-open:rotate-90"
+                        aria-hidden
+                      />
+                      Risks ({result.hazards.length - high})
+                    </summary>
+                    <ul className="divide-y divide-rule border border-rule bg-surface">
+                      {result.hazards
+                        .filter((h) => h.severity !== "high")
+                        .map((h, i) => (
+                          <HazardRow key={i} h={h} onJump={p.onJump} />
+                        ))}
+                    </ul>
+                  </details>
+                ) : null}
               </section>
             ) : (
               <p className="text-sm text-ok">No hazards on the affected paths.</p>
