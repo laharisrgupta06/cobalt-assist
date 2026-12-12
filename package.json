@@ -10,7 +10,7 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && pnpm --filter @cobalt/web typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check:env": "tsx scripts/check-env.ts",
@@ -18,7 +18,9 @@
     "demo:verify": "tsx scripts/demo-verify.ts",
     "dev:server": "pnpm --filter @cobalt/server dev",
     "ai:check": "tsx scripts/ai-check.ts",
-    "ai:live": "tsx scripts/ai-live.ts"
+    "ai:live": "tsx scripts/ai-live.ts",
+    "dev:web": "pnpm --filter @cobalt/web dev",
+    "build:web": "pnpm --filter @cobalt/web build"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

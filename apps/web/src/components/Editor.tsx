@@ -1,0 +1,204 @@
+/**
+ * Read-only Monaco view of one workspace file: COBOL highlighting, column guides (7, 8, 12, 72),
+ * hazard and impact markers, citation reveal, data dictionary hovers and right-click actions.
+ * Manual editing arrives with the change workbench (Gate 7).
+ */
+import MonacoEditor, { type OnMount } from "@monaco-editor/react";
+import { useEffect, useRef, useState } from "react";
+import type { Hazard } from "../api/types";
+import { COBOL_ID } from "../monaco/cobol-language";
+import { monaco } from "../monaco/setup";
+import { symbolMarkdown, type SymbolIndex } from "../symbols";
+
+export interface LineRange {
+  start: number;
+  end: number;
+}
+
+export type EditorAction =
+  | { kind: "explain"; file: string; range: LineRange }
+  | { kind: "impact"; file: string; range: LineRange }
+  | { kind: "symbol"; id: string };
+
+interface Props {
+  path: string;
+  content: string;
+  contrast: boolean;
+  hazards: Hazard[];
+  impactLines: number[];
+  reveal: (LineRange & { nonce: number }) | null;
+  symbols: SymbolIndex | null;
+  onSelection: (range: LineRange | null) => void;
+  onAction: (a: EditorAction) => void;
+}
+
+type Ed = Parameters<OnMount>[0];
+
+export function Editor(props: Props) {
+  const ed = useRef<Ed | null>(null);
+  const live = useRef(props);
+  live.current = props;
+  const hazardDeco = useRef<string[]>([]);
+  const impactDeco = useRef<string[]>([]);
+  const revealDeco = useRef<string[]>([]);
+  // Monaco mounts asynchronously; effects below re-run once it is ready.
+  const [ready, setReady] = useState(0);
+
+  const isCobol = /\.(cbl|cob|cpy)$/i.test(props.path);
+
+  const onMount: OnMount = (editor) => {
+    ed.current = editor;
+    setReady((n) => n + 1);
+    editor.onDidChangeCursorSelection((e) => {
+      const s = e.selection;
+      live.current.onSelection(
+        s.isEmpty()
+          ? null
+          : {
+              start: s.startLineNumber,
+              end:
+                s.endColumn === 1 && s.endLineNumber > s.startLineNumber
+                  ? s.endLineNumber - 1
+                  : s.endLineNumber,
+            },
+      );
+    });
+    const rangeOf = (): LineRange | null => {
+      const s = editor.getSelection();
+      const pos = editor.getPosition();
+      if (s && !s.isEmpty()) return { start: s.startLineNumber, end: s.endLineNumber };
+      return pos ? { start: pos.lineNumber, end: pos.lineNumber } : null;
+    };
+    editor.addAction({
+      id: "cobalt.explain",
+      label: "CobaltAssist: Explain selection",
+      contextMenuGroupId: "cobalt",
+      contextMenuOrder: 1,
+      run: () => {
+        const r = rangeOf();
+        if (r) live.current.onAction({ kind: "explain", file: live.current.path, range: r });
+      },
+    });
+    editor.addAction({
+      id: "cobalt.impact",
+      label: "CobaltAssist: Impact of these lines",
+      contextMenuGroupId: "cobalt",
+      contextMenuOrder: 2,
+      run: () => {
+        const r = rangeOf();
+        if (r) live.current.onAction({ kind: "impact", file: live.current.path, range: r });
+      },
+    });
+    editor.addAction({
+      id: "cobalt.symbol",
+      label: "CobaltAssist: Show in data dictionary",
+      contextMenuGroupId: "cobalt",
+      contextMenuOrder: 3,
+      run: () => {
+        const pos = editor.getPosition();
+        const word = pos ? editor.getModel()?.getWordAtPosition(pos) : null;
+        const node = word ? live.current.symbols?.resolve(word.word, live.current.path) : undefined;
+        if (node) live.current.onAction({ kind: "symbol", id: node.id });
+      },
+    });
+  };
+
+  // One hover provider for the COBOL language; it reads the current props through a ref.
+  useEffect(() => {
+    const d = monaco.languages.registerHoverProvider(COBOL_ID, {
+      provideHover: async (model, position) => {
+        if (model !== ed.current?.getModel()) return null;
+        const word = model.getWordAtPosition(position);
+        const node = word ? live.current.symbols?.resolve(word.word, live.current.path) : undefined;
+        if (!word || !node) return null;
+        const info = await live.current.symbols?.load(node.id);
+        if (!info) return null;
+        return {
+          range: new monaco.Range(
+            position.lineNumber,
+            word.startColumn,
+            position.lineNumber,
+            word.endColumn,
+          ),
+          contents: [{ value: symbolMarkdown(info) }],
+        };
+      },
+    });
+    return () => d.dispose();
+  }, []);
+
+  useEffect(() => {
+    const e = ed.current;
+    if (!e) return;
+    hazardDeco.current = e.deltaDecorations(
+      hazardDeco.current,
+      props.hazards.map((h) => ({
+        range: new monaco.Range(h.origin.line, 1, h.origin.line, 1),
+        options: {
+          isWholeLine: true,
+          className: h.severity === "high" ? "deco-hazard-high" : "deco-hazard",
+          glyphMarginClassName: h.severity === "high" ? "glyph-hazard-high" : "glyph-hazard",
+          glyphMarginHoverMessage: { value: `**${h.kind}** (${h.severity})\n\n${h.message}` },
+          overviewRuler: {
+            color: h.severity === "high" ? "#ef4444" : "#f59e0b",
+            position: monaco.editor.OverviewRulerLane.Right,
+          },
+        },
+      })),
+    );
+  }, [props.hazards, props.content, ready]);
+
+  useEffect(() => {
+    const e = ed.current;
+    if (!e) return;
+    impactDeco.current = e.deltaDecorations(
+      impactDeco.current,
+      props.impactLines.map((l) => ({
+        range: new monaco.Range(l, 1, l, 1),
+        options: { isWholeLine: false, linesDecorationsClassName: "deco-impact-line" },
+      })),
+    );
+  }, [props.impactLines, props.content, ready]);
+
+  useEffect(() => {
+    const e = ed.current;
+    const r = props.reveal;
+    if (!e || !r) return;
+    e.revealLinesInCenter(r.start, r.end);
+    e.setPosition({ lineNumber: r.start, column: 8 });
+    revealDeco.current = e.deltaDecorations(revealDeco.current, [
+      {
+        range: new monaco.Range(r.start, 1, r.end, 1),
+        options: { isWholeLine: true, className: "deco-reveal" },
+      },
+    ]);
+    const t = setTimeout(() => {
+      revealDeco.current = ed.current?.deltaDecorations(revealDeco.current, []) ?? [];
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [props.reveal, props.content, ready]);
+
+  return (
+    <MonacoEditor
+      path={props.path}
+      value={props.content}
+      language={isCobol ? COBOL_ID : props.path.endsWith(".json") ? "json" : "plaintext"}
+      theme={props.contrast ? "cobalt-contrast" : "cobalt-dark"}
+      onMount={onMount}
+      options={{
+        readOnly: true,
+        domReadOnly: true,
+        fontFamily: "'JetBrains Mono', 'SF Mono', Menlo, monospace",
+        fontSize: props.contrast ? 16 : 13,
+        minimap: { enabled: false },
+        rulers: isCobol ? [6, 7, 11, 72] : [],
+        glyphMargin: true,
+        wordWrap: "off",
+        scrollBeyondLastLine: false,
+        renderWhitespace: "none",
+        automaticLayout: true,
+        hover: { delay: 250, sticky: true },
+      }}
+    />
+  );
+}

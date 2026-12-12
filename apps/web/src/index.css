@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #0b111b;
+  color: #e2e8f0;
+  font-family:
+    Inter,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  color-scheme: dark;
+}
+
+/* Projector mode: pure black, larger text, stronger borders. */
+html.contrast body {
+  background: #000;
+  font-size: 115%;
+}
+html.contrast .text-slate-400 {
+  color: #cbd5e1;
+}
+html.contrast .text-slate-500 {
+  color: #94a3b8;
+}
+
+/* Editor decorations */
+.deco-hazard-high {
+  background: rgba(239, 68, 68, 0.18);
+}
+.deco-hazard {
+  background: rgba(245, 158, 11, 0.14);
+}
+.glyph-hazard-high,
+.glyph-hazard {
+  border-radius: 50%;
+  margin-left: 4px;
+  width: 10px !important;
+  height: 10px !important;
+  margin-top: 4px;
+}
+.glyph-hazard-high {
+  background: #ef4444;
+}
+.glyph-hazard {
+  background: #f59e0b;
+}
+.deco-impact-line {
+  background: #38bdf8;
+  width: 3px !important;
+  margin-left: 3px;
+}
+.deco-reveal {
+  background: rgba(250, 204, 21, 0.18);
+}
+
+/* Monaco hover tables */
+.monaco-hover table {
+  border-collapse: collapse;
+}
+.monaco-hover td,
+.monaco-hover th {
+  padding: 0 6px;
+  text-align: right;
+}
