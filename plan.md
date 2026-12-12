@@ -438,7 +438,7 @@ cobalt-assist/
 │       ├── DESIGN.md                      # visual system derived from the shipped UI (D24)
 │       ├── .impeccable/                   # design.json, direction contract (surfaces/); runtime dirs ignored
 │       └── src/
-│           ├── App.tsx                    # shell: panes, overlays below 1200px, wiring
+│           ├── App.tsx                    # shell: panes, overlays below 1280px, wiring
 │           ├── api/                       # typed client + SSE helper
 │           ├── components/{Header,Explorer,Editor,ColumnRuler,GraphView,SidePanel,ExplainPanel,
 │           │               ImpactPanel,DataDictionary,StatusBar,Shell,Markdown}.tsx
@@ -693,7 +693,7 @@ in fixed columns with a status cell. Light is the default theme because the demo
 │ status bar: file · Ln, Col · column zone · read-only · provenance legend (analyser fact / model text)   │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
-Explorer, side panel and map are resizable (pointer or arrow keys, sizes saved) and collapsible. Below 1200px the
+Explorer, side panel and map are resizable (pointer or arrow keys, sizes saved) and collapsible. Below 1280px the
 explorer and side panel become overlays that start closed; nothing overflows the page at 375px.
 
 ### 11.2 Panels
@@ -944,7 +944,7 @@ deterministic step still runs, and the presenter makes the fix manually in the e
   dictionary hover resolves a word to the current program's field first; in a copybook it picks the first including
   program. The production bundle includes all Monaco languages and workers (~7 MB TS worker), acceptable for a local
   demo. The live explain flow in the UI was exercised with a fake provider only until a Groq key is configured.
-- UI redesign: laptop-first. There is no phone layout; below 1200px the side panes become overlays. The dependency map
+- UI redesign: laptop-first. There is no phone layout; below 1280px the side panes become overlays. The dependency map
   fits the whole graph, so at 1440×900 node names render at about 12px; smaller windows shrink them further (zoom
   controls stay available). The map does not re-fit after a window resize. React Flow 13 has no colour-mode prop, so
   the map reads palette values directly. Panel state survives tab switches but not a page reload.

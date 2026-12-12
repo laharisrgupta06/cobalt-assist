@@ -143,8 +143,12 @@ textarea {
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
+/* Let the hover grow to its content so the decoded table is never cut off. */
+.monaco-editor .monaco-resizable-hover,
 .monaco-editor .monaco-hover,
+.monaco-editor .monaco-hover .monaco-scrollable-element,
 .monaco-editor .monaco-hover .monaco-hover-content {
+  height: auto !important;
   max-height: none !important;
 }
 .monaco-hover .hover-row .markdown-hover table {

@@ -1,0 +1,56 @@
+{
+  "name": "CobaltAssist Coach chart",
+  "source": "Recorded from the shipped Gate 6 build; see DESIGN.md",
+  "seed": "02d626212dc51a54",
+  "themes": {
+    "light": {
+      "paper": "#f7f6f1",
+      "surface": "#ffffff",
+      "sunken": "#efede5",
+      "ink": "#1b1d22",
+      "ink2": "#41444c",
+      "ink3": "#5c5e66",
+      "rule": "#c9c6bb",
+      "ruleStrong": "#6e7684",
+      "accent": "#1f3a6b",
+      "bar": "#1f3a6b",
+      "hazard": "#8c2a2a",
+      "warn": "#7a5000",
+      "ok": "#2b6a3c"
+    },
+    "dark": {
+      "paper": "#0e1524",
+      "surface": "#141d30",
+      "sunken": "#0a101c",
+      "ink": "#ece9df",
+      "ink2": "#c9c6bc",
+      "ink3": "#a3a198",
+      "rule": "#26314a",
+      "ruleStrong": "#64708c",
+      "accent": "#9db9ee",
+      "bar": "#16274a",
+      "hazard": "#f19489",
+      "warn": "#e9bd66",
+      "ok": "#86d39f"
+    }
+  },
+  "type": {
+    "label": "Barlow Semi Condensed 600, uppercase, 0.06em",
+    "ui": "Atkinson Hyperlegible Next",
+    "mono": "JetBrains Mono",
+    "sizes": [12, 14, 16, 20],
+    "weights": [400, 600]
+  },
+  "shape": { "radius": 0, "rule": "1px", "shadow": "none" },
+  "motion": { "durations": [150], "decorative": false },
+  "layout": {
+    "pattern": "split-pane",
+    "explorer": 248,
+    "panel": 452,
+    "map": 300,
+    "overlayBelow": 1280
+  },
+  "exceptions": [
+    "impeccable detect cream-palette warning accepted: #f7f6f1 is the contract's chart paper"
+  ]
+}
