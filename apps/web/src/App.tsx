@@ -1,3 +1,5 @@
+import { Change } from "./components/Change";
+import type { LlmMeta } from "@cobalt/server";
 /**
  * CobaltAssist workbench: app bar, explorer, editor with the dependency map docked below, the Explain /
  * Impact / Data dictionary panel and the status bar. Side panes resize and collapse; below 1280px they
@@ -32,8 +34,13 @@ const OVERLAY = "absolute inset-y-0 z-30 flex flex-col border-ink bg-surface";
 export function App() {
   const { prefs, theme, update } = useDisplayPrefs();
   const L = useLayout();
+  const [changing, setChanging] = useState(false);
+  const [lastAI, setLastAI] = useState<LlmMeta>();
   const { repo, files, health, mapGraph, symbols, hazards, loadError, reload } = useWorkspace();
-  const F = useFiles(L.dismissExplorer);
+  const F = useFiles(() => {
+    L.dismissExplorer();
+    setChanging(false);
+  });
   const { current, open } = F;
   const [cursor, setCursor] = useState<Cursor | null>(null);
 
@@ -112,6 +119,9 @@ export function App() {
   return (
     <div className="flex h-full flex-col bg-paper text-ink">
       <Header
+        changing={changing}
+        onChange={() => setChanging(!changing)}
+        lastAI={lastAI}
         repo={repo}
         health={health}
         preparedAt={preparedAt}
@@ -160,72 +170,89 @@ export function App() {
           />
         ) : null}
         <main className="flex min-w-0 flex-1 flex-col border-x border-rule">
-          <EditorTabs
-            tabs={F.tabs}
-            current={current}
-            onSelect={F.setCurrent}
-            onClose={F.closeTab}
-          />
-          <div className="relative min-h-0 flex-1 bg-surface">
-            {F.fileError ? (
-              <div className="p-4">
-                <ErrorNote
-                  title={`Could not open ${F.fileError.path}.`}
-                  recovery="Check that the server is running, then open the file again."
-                  detail={F.fileError.message}
-                  action={
-                    <Button size="sm" onClick={() => F.fileError && void open(F.fileError.path)}>
-                      Open again
-                    </Button>
-                  }
-                />
-              </div>
-            ) : current && F.content !== undefined ? (
-              <Editor
-                path={current}
-                content={F.content}
-                theme={theme}
-                largeText={prefs.largeText}
-                hazards={fileHazards}
-                impactLines={lines}
-                reveal={F.reveal}
-                symbols={symbols}
-                onSelection={F.setSelection}
-                onCursor={setCursor}
-                onAction={onEditorAction}
-              />
-            ) : current ? (
-              <div className="p-4">
-                <Pending lines={10} label={`Opening ${current}`} />
-              </div>
-            ) : (
-              <EditorStart
-                programFile={demoProgram}
-                copybookFile={demoCopybook}
-                question={SUGGESTIONS[0] ?? "How is monthly TDS computed?"}
-                onOpen={(p) => void open(p)}
-                onAsk={(question) => explain({ question })}
-              />
-            )}
+          <div hidden={!changing} className="flex min-h-0 flex-1 flex-col">
+            <Change
+              files={files}
+              theme={theme}
+              onCite={cite}
+              onImpact={() => starter && runImpact(starter.label, starter.request)}
+              onApplied={F.apply}
+              onMeta={setLastAI}
+            />
           </div>
-          <MapDock
-            open={L.mapOpen}
-            height={L.mapH}
-            onToggle={L.toggleMap}
-            splitter={
-              <Splitter
-                label="Resize dependency map"
-                edge="top"
-                size={L.mapH}
-                bounds={MAP_BOUNDS}
-                onSize={L.setMapH}
-              />
-            }
-          >
-            {mapGraph ? (
-              <GraphView graph={mapGraph} highlight={highlight} theme={theme} onOpen={onMapNode} />
-            ) : null}
-          </MapDock>
+          <div hidden={changing} className="flex min-h-0 flex-1 flex-col">
+            <EditorTabs
+              tabs={F.tabs}
+              current={current}
+              onSelect={F.setCurrent}
+              onClose={F.closeTab}
+            />
+            <div className="relative min-h-0 flex-1 bg-surface">
+              {F.fileError ? (
+                <div className="p-4">
+                  <ErrorNote
+                    title={`Could not open ${F.fileError.path}.`}
+                    recovery="Check that the server is running, then open the file again."
+                    detail={F.fileError.message}
+                    action={
+                      <Button size="sm" onClick={() => F.fileError && void open(F.fileError.path)}>
+                        Open again
+                      </Button>
+                    }
+                  />
+                </div>
+              ) : current && F.content !== undefined ? (
+                <Editor
+                  path={current}
+                  content={F.content}
+                  theme={theme}
+                  largeText={prefs.largeText}
+                  hazards={fileHazards}
+                  impactLines={lines}
+                  reveal={F.reveal}
+                  symbols={symbols}
+                  onSelection={F.setSelection}
+                  onCursor={setCursor}
+                  onAction={onEditorAction}
+                />
+              ) : current ? (
+                <div className="p-4">
+                  <Pending lines={10} label={`Opening ${current}`} />
+                </div>
+              ) : (
+                <EditorStart
+                  programFile={demoProgram}
+                  copybookFile={demoCopybook}
+                  question={SUGGESTIONS[0] ?? "How is monthly TDS computed?"}
+                  onOpen={(p) => void open(p)}
+                  onAsk={(question) => explain({ question })}
+                />
+              )}
+            </div>
+            <MapDock
+              open={L.mapOpen}
+              height={L.mapH}
+              onToggle={L.toggleMap}
+              splitter={
+                <Splitter
+                  label="Resize dependency map"
+                  edge="top"
+                  size={L.mapH}
+                  bounds={MAP_BOUNDS}
+                  onSize={L.setMapH}
+                />
+              }
+            >
+              {mapGraph ? (
+                <GraphView
+                  graph={mapGraph}
+                  highlight={highlight}
+                  theme={theme}
+                  onOpen={onMapNode}
+                />
+              ) : null}
+            </MapDock>
+          </div>
         </main>
         {L.panelOpen && !L.narrow ? (
           <Splitter

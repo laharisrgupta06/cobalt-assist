@@ -19,6 +19,27 @@ export function renderEvidenceMarkdown(r: ValidationResult): string {
     `| Compiler | ${r.cobcVersion} |`,
   );
   out.push(`| Started | ${r.startedAt} |`, `| Finished | ${r.finishedAt} |`, "");
+  if (r.approval)
+    out.push(
+      "Approved " + r.approval.at + (r.approval.acknowledged ? " (exceptions acknowledged)" : ""),
+      "",
+    );
+  if (r.model)
+    out.push(
+      "Model: " +
+        r.model.provider +
+        " / " +
+        r.model.model +
+        (r.model.cached ? " (cached)" : " (live)"),
+      "",
+    );
+  if (r.impact)
+    out.push(
+      "## Impact",
+      "",
+      ...Object.entries(r.impact).map(([key, items]) => "- " + key + ": " + items.join(", ")),
+      "",
+    );
   if (r.request) out.push("## Change request", "", r.request.trim(), "");
   out.push("## Declared intent", "", r.intent.description, "");
   out.push(
