@@ -15,14 +15,21 @@ interface Props {
   file: string | null;
   cursor: Cursor | null;
   cobol: boolean;
+  changing: boolean;
 }
 
-export function StatusBar({ file, cursor, cobol }: Props) {
+export function StatusBar({ file, cursor, cobol, changing }: Props) {
   const zone = cursor && cobol ? columnZone(cursor.column) : null;
   return (
     <footer className="flex h-8 shrink-0 items-center gap-4 overflow-hidden border-t border-rule bg-sunken px-3 text-xs whitespace-nowrap text-ink-2">
-      {file ? <span className="font-mono text-ink">{file}</span> : <span>No file open</span>}
-      {cursor ? (
+      {changing ? (
+        <span>Change review</span>
+      ) : file ? (
+        <span className="font-mono text-ink">{file}</span>
+      ) : (
+        <span>No file open</span>
+      )}
+      {!changing && cursor ? (
         <span className="tabular font-mono">
           Ln {cursor.line}, Col {cursor.column}
           {zone
@@ -30,10 +37,10 @@ export function StatusBar({ file, cursor, cobol }: Props) {
             : ""}
         </span>
       ) : null}
-      {file ? (
+      {!changing && file ? (
         <span className="hidden items-center gap-1 md:flex">
           <Lock size={12} strokeWidth={1.75} aria-hidden />
-          Read-only until the change workbench
+          Read-only view. Edit in Change.
         </span>
       ) : null}
       <span className="ml-auto hidden items-center gap-4 xl:flex" aria-label="Provenance legend">

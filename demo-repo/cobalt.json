@@ -10,7 +10,8 @@
     "copybooks"
   ],
   "cobcFlags": [
-    "-Wall"
+    "-Wall",
+    "-ftrace"
   ],
   "executables": [
     {

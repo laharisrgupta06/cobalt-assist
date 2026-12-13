@@ -33,7 +33,7 @@ import { checkCitations, packRanges, type CitationCheck } from "../verify.js";
 import { asciiHyphens, fitToBudget } from "../fit.js";
 import type { AiDeps } from "./context.js";
 
-const intentZ = z.object({
+export const intentZ = z.object({
   description: z.string(),
   scope: z.array(
     z.object({ dataset: z.string(), field: z.string(), op: z.enum(OPS), value: z.string() }),
@@ -151,7 +151,7 @@ export interface Proposal {
   createdAt: string;
 }
 
-function impactSummary(r: ImpactReport): Proposal["impact"] {
+export function impactSummary(r: ImpactReport): Proposal["impact"] {
   return {
     seeds: r.seeds,
     programs: r.affected.program.map((p) => p.label),
