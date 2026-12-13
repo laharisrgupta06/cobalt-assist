@@ -1,59 +1,194 @@
 ﻿# CobaltAssist
 
-CobaltAssist is a local change workbench for the included fixed-format COBOL payroll demo. A proposed tax change can compile, execute every indexed paragraph, and still leave four year-end statements wrong. The workbench compares real job outputs with a declared intent before approval.
+**Change legacy COBOL safely, with proof.**
 
-## Run locally
+CobaltAssist is a change workbench for COBOL. It explains code with citations that are checked against the
+source, shows what a change will affect before anyone edits it, compiles the edit with GnuCOBOL, runs the
+whole batch job before and after the edit, and compares every output field. A developer approves the change
+only after seeing that evidence.
 
-Use Node 22, pnpm 11.28.12 (pinned in `package.json`), GnuCOBOL 3.2 and a working C compiler. Ensure `cobc` and its runtime libraries are on the process path. If pnpm is missing, run `corepack enable pnpm` in a writable Node installation or enable it in a local directory on PATH.
+> Built by Team DoomBots for CODE RED '26 (Track 01, Unisys, PS02).
 
-1. Run `pnpm install --frozen-lockfile`.
-2. Copy `.env.example` to `.env` and set `GROQ_API_KEY` locally for AI features. Keep the file private. Manual changes and deterministic checks work without a key.
-3. Run `pnpm check:env`, then `pnpm demo:verify`.
-4. Run `pnpm dev:server` in one terminal and `pnpm dev:web` in another. Open [the workbench](http://127.0.0.1:5173). Vite proxies API requests to port 8787.
+![CobaltAssist workspace](docs/screenshots/01-workspace.png)
 
-On Windows, use a matched GnuCOBOL and GCC installation. For an unpacked MSYS2 UCRT64 toolchain, set the following in the PowerShell sessions that run the compiler. Replace the installation path as needed.
+---
 
-```powershell
-$u = "C:\msys64\ucrt64"
-$env:Path = "$u\bin;$env:Path"
-$env:COB_CONFIG_DIR = "$u\share\gnucobol\config"
-$env:COB_CFLAGS = '-I"' + $u + '\include"'
-$env:COB_LIBS = '-L"' + $u + '\lib" -lcob'
+## Why it exists
+
+Banks, insurers and governments still run their batch systems in COBOL. The business rules sit in code few
+people can read. Logic is spread across programs, shared through copybooks and connected by data files and
+`CALL`s. A small edit to a shared definition can break a program nobody thought to check.
+
+COBOL also **truncates values silently** and compiles logic errors without complaint. So "it compiles" tells
+you very little about whether it still does the right thing.
+
+General AI coding assistants make this worse: they answer confidently and say nothing about what they don't
+know. CobaltAssist follows one rule:
+
+> **LLM for language, deterministic engines for facts.**
+
+The code graph, impact analysis, compiler, test runner and diffs are deterministic. The model explains code,
+drafts edits and turns a plain-English request into a structured intent. Every model output is checked by a
+deterministic component before the UI presents it as trustworthy.
+
+## The workflow
+
+```
+Explain  →  Impact  →  Change  →  Validate  →  Prove  →  Approve
 ```
 
-## Five-minute demo
+| Step | What happens | Who does the work |
+|---|---|---|
+| **Explain** | Ask a question about the code. Every `[file:lines]` citation is checked against the index, and unknown identifiers are flagged. | LLM, verified by the analyser |
+| **Impact** | Pick a copybook, field or dataset and see every program, paragraph, field and output file it reaches, with hazards such as hard-coded table bounds. | Analyser (code graph) |
+| **Change** | Describe the change. The model writes a structured *intent* (scope and expected field changes), then proposes anchored edits. The tool, not the model, keeps COBOL columns in place. | LLM, formatted by the tool |
+| **Validate** | The edit is compiled with real `cobc`. Failures go through a bounded repair loop of at most 2 attempts. | GnuCOBOL |
+| **Prove** | The original and changed job run end to end on real and boundary inputs. Each output field is compared using the copybook layout, and each difference is classed as *expected*, *unexpected* or *missing-expected*. | Characterization harness |
+| **Approve** | Nothing is applied without approval. Approving produces a Change Evidence Report. | Developer |
 
-1. Open the dependency map and ask **How is monthly TDS computed?** Check the citations. In **Data dictionary**, select **TAX-SLAB** to inspect the seven rows.
-2. Open **Change** and generate intent for the prefilled fictional Budget 2027 request. Review the threshold of 3,000,000 and expected fields. **Inspect TAXSLAB impact** shows the two hard-coded bounds in FORM16 at lines 55 and 73.
-3. Choose **Load developer draft** and **Validate**. The copybook-only change compiles. Expand the compiler log, paragraph coverage and FORM16OUT results. Approval requires explicit acknowledgement of exceptions. Leave it unchecked.
-4. Choose **Propose change**. Review both files and validate again. Confirm the actual counts before approving. If AI is offline, load the developer draft without generating intent to use the scenario intent, then edit both FORM16 bounds in the candidate to use `TAX-SLAB-COUNT` in place of 7. Preserve fixed-format columns.
-5. **Approve** the clean candidate. Open the evidence and use **Reset demo workspace** in the header. The working copy is disposable. Reset preserves evidence and cached AI responses.
+## A tour of the app
 
-| Candidate       | Compared | Unchanged | Expected | Unexpected | Missing |
-| --------------- | -------: | --------: | -------: | ---------: | ------: |
-| Developer draft |       89 |        80 |        5 |          0 |       4 |
-| Reference fix   |       89 |        80 |        9 |          0 |       0 |
+### Workspace and dependency map
+The left rail lists programs, copybooks and datasets parsed from the repository. The dependency map shows
+how they connect: includes, calls, reads and writes.
 
-The demo manifest enables `-ftrace`. Coverage counts distinct program and paragraph pairs visited across the job chain, excluding the number of times each one ran. Both candidates visited 22 of 22 indexed paragraphs. The 89 comparisons include the department report. Only the declared scenario has these expected counts.
+![Dependency map](docs/screenshots/05-map.png)
 
-## Checks and rehearsal
+### Explain, with checked citations
+Answers cite exact line ranges. The **Checks** card shows how many citations were confirmed and whether the
+answer used any identifier that doesn't exist. Cached answers are labelled with the model and timestamp.
 
-Run `pnpm typecheck`, `pnpm test`, `pnpm demo:verify` and `pnpm build:web`. Check for skipped compiler suites if GnuCOBOL is missing. See [the G8 report](G8-REPORT.md) and [the plan](plan.md) for details.
+![Explain panel with verified citations](docs/screenshots/04-explain.png)
 
-The optional Chrome rehearsal uses live Groq quota on cache misses. **Use a disposable clone** because the script approves a clean candidate and resets the demo twice. It checks the diff, approval lock, evidence and working files. It leaves screenshots in `.cobalt/`. Install Chrome and run the following from the configured clone in separate terminals as indicated.
+### Impact analysis
+Select `TAXSLAB.cpy` and the impact chart lists every affected program, with high-severity hazards first.
+Here it finds that `FORM16` compares the slab index with the literal `7` on two lines: adding a slab to the
+copybook would silently break it.
 
-```sh
-npm install --prefix .cobalt/browser --no-save --ignore-scripts playwright-core@1.66.0
-# Terminal 1
-PORT=8788 pnpm --filter @cobalt/server start
-# Terminal 2
-COBALT_API=http://127.0.0.1:8788 pnpm --filter @cobalt/web exec vite --port 5174
-# Terminal 3
-node scripts/rehearse.mjs
+![Impact chart for TAXSLAB](docs/screenshots/02-impact.png)
+
+### Data dictionary
+Every field's level, PIC, size, path, `OCCURS` and readers/writers, decoded from source. Constant tables
+built with `REDEFINES` over `VALUE` fillers are decoded too, so the tax slabs can be read without running
+anything.
+
+![Data dictionary decoding the tax slab table](docs/screenshots/03-dictionary.png)
+
+### Change: from request to checkable intent
+"Budget 2027: add a 35% slab above ₹30 lakh" becomes a declared intent: which records are in scope, and
+which fields in which datasets are expected to change. Everything else must stay the same, and the
+characterization run checks exactly that.
+
+![Change mode with a generated intent](docs/screenshots/06-change-intent.png)
+
+## The demo scenario
+
+`demo-repo/` is a small Indian payroll system: `PAYROLL` reads employees and calls `TAXCALC`, `PAYRPT`
+builds a department report, and `FORM16` produces annual tax statements. All of them share the `TAXSLAB`
+copybook.
+
+The scenario in `demo-repo/scenarios/budget-2027` adds a seventh slab. It shows why proof matters:
+
+1. A copybook-only edit **compiles cleanly**.
+2. Characterization finds **missing-expected changes in FORM16**, because FORM16 hard-codes the slab count.
+3. A proposal that also fixes FORM16 compiles and shows **0 unexpected / 0 missing** differences.
+
+*It compiled. It was still wrong.* That second step is what CobaltAssist is built to catch.
+
+## Architecture
+
+```
+apps/web  (React + Vite + Monaco + React Flow)
+   │  /api  (REST + Server-Sent Events)
+apps/server  (Express 5, Node 22)
+   ├── workspace manager      baseline is read-only; candidates run in .cobalt/runs/<id>/
+   ├── cobc runner            execFile, timeout, cleared env, denylist
+   ├── characterization       runs the job, compares fields by copybook layout
+   ├── AI layer               provider → governor (rate budget) → cache → zod-validated output
+   └── evidence               Change Evidence Report
+packages/core  (pure TypeScript, no I/O)
+   preprocess · parse · layout · graph · impact · retrieval · formatter · diff/classify
+demo-repo  (COBOL under analysis + cobalt.json + scenarios)
 ```
 
-In PowerShell, set `$env:PORT="8788"` and `$env:COBALT_API="http://127.0.0.1:8788"` in the respective terminals before running the pnpm commands.
+- **No vector database.** Retrieval uses the code graph plus lexical search (MiniSearch), which works better
+  on COBOL identifiers than generic embeddings.
+- **Free-tier friendly.** A governor enforces token and request budgets, prompts are fitted to a 3,000-token
+  context, there is one model call per task and no agent loops.
+- **Structured outputs** use strict JSON schemas validated with zod.
 
-## Boundaries
+| Layer | Stack |
+|---|---|
+| Frontend | React 18, Vite, Tailwind, Monaco (custom COBOL language and column ruler), React Flow + dagre |
+| Backend | Node 22, Express 5, SSE, zod |
+| Analysis | TypeScript (strict), MiniSearch |
+| Compiler | GnuCOBOL 3.2 (`cobc`) |
+| LLM | OpenAI-compatible endpoint: Groq `openai/gpt-oss-120b`, with `qwen/qwen3.8-27b` and `openai/gpt-oss-20b` as fallbacks |
+| Tests | Vitest |
 
-Use trusted local demo sources only. Validation runs native code. The static checks and timeouts do not provide OS isolation. AI requests send selected code to the configured provider. The repository index describes the baseline. Candidate edits remain staged until approval. The server recreates the demo workspace on startup. Reports are saved as Markdown and JSON under `.cobalt/evidence/`. The illustrative tax model is fictional. FORTRAN support remains future work.
+## Getting started
+
+**Prerequisites:** Node 22, pnpm 11, GnuCOBOL 3.2 (`brew install gnucobol` or `apt-get install gnucobol`),
+and a free Groq API key from [console.groq.com](https://console.groq.com).
+
+```bash
+git clone https://github.com/laharisrgupta06/cobalt-assist.git
+cd cobalt-assist
+pnpm install
+cp .env.example .env     # then set GROQ_API_KEY
+pnpm check:env           # checks cobc, node and env
+```
+
+Run the app in two terminals:
+
+```bash
+pnpm dev:server          # API on http://127.0.0.1:8787
+pnpm dev:web             # UI on http://localhost:5173
+```
+
+Without `cobc`, the code-reading features (explain, impact, dictionary, map) still work; compiling and
+characterization need it.
+
+### Useful scripts
+
+| Command | What it does |
+|---|---|
+| `pnpm test` | Unit and integration tests (no network) |
+| `pnpm typecheck` | TypeScript checks for all packages |
+| `pnpm demo:verify` | Headless check of the Budget 2027 scenario |
+| `pnpm ai:check` | Checks the API key, models and rate limits with tiny requests |
+| `pnpm ai:live` | Runs explain → intent → propose → validate against the live model (uses tokens) |
+
+## Repository layout
+
+```
+apps/
+  server/        Express API, workspace manager, cobc runner, characterization, AI layer, evidence
+  web/           React UI
+packages/
+  core/          Pure analysis: preprocess, parse, layout, graph, impact, retrieval, formatter, diff
+demo-repo/       COBOL programs, copybooks, data, expected outputs, scenarios
+scripts/         check-env, golden, demo-verify, ai-check, ai-live
+docs/            Screenshots
+plan.md          Full design: requirements, architecture, decisions and known limitations
+```
+
+## Safety and honesty rules
+
+- Compiler output and test results are always real and shown as they came out.
+- Cached AI responses are labelled with model and timestamp.
+- API keys stay in `.env` on the server; the browser never sees them.
+- The server binds to `127.0.0.1`, file paths are confined to the workspace, and candidate code runs in an
+  isolated run directory with a timeout and a cleared environment.
+- Only the bundled demo repository is sent to the AI provider.
+
+## Known limitations
+
+CobaltAssist targets fixed-format COBOL with `LINE SEQUENTIAL` files and `DISPLAY` numerics, like the demo
+repository. `COMP-3` fields are not decoded in diffs, `EXEC SQL`/CICS are not supported, the job chain comes
+from `cobalt.json` rather than JCL, and FORTRAN is not implemented yet. See
+[plan.md §18](plan.md) for the full list and the roadmap (FORTRAN, Unisys dialects, air-gapped LLM).
+
+## Maintainer
+
+[@sushanthimself](https://github.com/sushanthimself)
