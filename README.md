@@ -188,7 +188,3 @@ CobaltAssist targets fixed-format COBOL with `LINE SEQUENTIAL` files and `DISPLA
 repository. `COMP-3` fields are not decoded in diffs, `EXEC SQL`/CICS are not supported, the job chain comes
 from `cobalt.json` rather than JCL, and FORTRAN is not implemented yet. See
 [plan.md §18](plan.md) for the full list and the roadmap (FORTRAN, Unisys dialects, air-gapped LLM).
-
-## Maintainer
-
-[@sushanthimself](https://github.com/sushanthimself)
