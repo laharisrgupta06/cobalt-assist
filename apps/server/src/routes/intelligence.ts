@@ -1,3 +1,4 @@
+import { cobcVersion } from "../cobc/runner.js";
 import { Router, type ErrorRequestHandler } from "express";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
@@ -32,6 +33,8 @@ function failure(e: unknown) {
       "invalid",
       e.issues.map((i) => i.path.join(".") + " " + i.message).join(", "),
     );
+  if (e instanceof LlmUnavailableError && e.message.startsWith("Invalid model response:"))
+    return new Fault(422, "invalid_output", e.message);
   if (e instanceof LlmUnavailableError || e instanceof ProviderError)
     return new Fault(
       503,
@@ -67,6 +70,22 @@ export function intelligence(s: Services, execute: typeof validate = validate) {
       throw new Fault(409, "inactive", "Proposal unavailable");
     busy.add(p.id);
   }
+  router.get("/readiness", async (_, res) => {
+    let workspace = true;
+    try {
+      check(revision);
+    } catch {
+      workspace = false;
+    }
+    const compiler = await cobcVersion({ cobc: s.cfg.COBC_PATH, timeoutMs: 5000 });
+    res.json({
+      workspace,
+      compiler,
+      compilerAvailable: !compiler.startsWith("unavailable"),
+      configured: s.llm.configured,
+      models: s.llm.governor.status(),
+    });
+  });
   router.get("/status", (_req, res) =>
     res.json({
       workspaceId: ws.id,

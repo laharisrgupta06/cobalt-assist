@@ -1,0 +1,144 @@
+[
+  {
+    "id": "monthly",
+    "category": "understanding",
+    "operation": "explain",
+    "instruction": "Explain how monthly TDS is computed. Cite the source.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "checks": "Valid citation in calculation source",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 11,
+    "providerMs": 8,
+    "model": "fake",
+    "cached": false,
+    "citations": 1,
+    "valid": 1,
+    "restored": true
+  },
+  {
+    "id": "follow",
+    "category": "conversation",
+    "operation": "question",
+    "instruction": "Which two annual fields feed that same calculation? Cite their use.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "checks": "Follow-up cites prior file",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 6,
+    "providerMs": 5,
+    "model": "fake",
+    "cached": false,
+    "citations": 1,
+    "valid": 1,
+    "restored": true
+  },
+  {
+    "id": "bound",
+    "category": "refactor",
+    "operation": "refactor",
+    "instruction": "Replace the literal bound with TAX-SLAB-COUNT. Split before UNTIL. Preserve behaviour.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "checks": "Exact loop operation and equivalent outputs",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 2344,
+    "providerMs": 13,
+    "model": "fake",
+    "cached": false,
+    "structured": true,
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "compute",
+    "category": "modification",
+    "operation": "edit",
+    "instruction": "Rewrite the selected ADD using COMPUTE with the accumulator as the first operand. Keep behaviour.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "checks": "Equivalent arithmetic and outputs",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 1301,
+    "providerMs": 11,
+    "model": "fake",
+    "cached": false,
+    "structured": true,
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "marginal",
+    "category": "business",
+    "operation": "assertions",
+    "instruction": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Derive one independent annual payslip tax difference before cess from baseline taxable income for all records. Include all affected output fields, year-end statement and summary report in intent.",
+    "source": "payroll",
+    "expectedFiles": [
+      "copybooks/TAXSLAB.cpy"
+    ],
+    "checks": "Correct and mutant compiled jobs and five independent probes",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 2783,
+    "providerMs": 13,
+    "model": "fake",
+    "cached": false,
+    "structured": true,
+    "probes": {
+      "unrelated": true,
+      "below": true,
+      "at": true,
+      "above": true,
+      "high": true
+    },
+    "compiled": true,
+    "correct": true,
+    "mutationRejected": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "repair",
+    "category": "repair",
+    "operation": "repair",
+    "instruction": "Repair this failed loop refactor. Use the existing shared count instead of a literal, splitting before UNTIL. Restore all outputs.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "checks": "Real regression evidence, unchanged criteria, passing execution",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 284,
+    "providerMs": 11,
+    "model": "fake",
+    "cached": false,
+    "structured": true,
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  }
+]

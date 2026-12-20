@@ -9,6 +9,10 @@
     "node": ">=22"
   },
   "scripts": {
+    "eval:offline":"tsx evaluations/run.ts offline",
+    "eval:live":"tsx evaluations/run.ts live",
+    "eval:report":"tsx evaluations/report.ts",
+    "demo:ai":"tsx evaluations/run.ts demo",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit && pnpm --filter @cobalt/web typecheck",
     "format": "prettier --write .",

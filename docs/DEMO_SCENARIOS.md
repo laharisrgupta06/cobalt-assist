@@ -54,3 +54,24 @@ $proof | Select-Object compiled,executed,regression,business,coverage,verdict
 ```
 
 For the business change use a new conversation. Follow the full /criteria JSON and message sequence in [API contracts](API_CONTRACTS.md). Test responses are deterministic. Live model proposals vary and must be reviewed. These v1 actions are available through the API while the web UI still runs the original flow.
+
+
+## Phase 2 headless rehearsal
+
+After the Windows setup in AI_HANDOVER, run these from the repository root
+```powershell
+pnpm.cmd eval:offline
+pnpm.cmd demo:ai
+pnpm.cmd eval:report
+```
+
+The first command runs the full offline suite. The second replays six payroll workflows. Explain that the model responses are scripted and the compiler and execution results are real. Point out the monthly calculation, follow-up, selected loop and arithmetic edits. Compare the incorrect and corrected annual tax in evaluations/results/demo-offline-evidence.json. Then show the distinct loop regression changing from failed to passed. The temporary workspace is reset and checked before cleanup. Inspect restored in demo-offline.json. The third command regenerates docs/AI_EVALUATION_REPORT.md using the latest offline and live files.
+
+Only for a separately authorized future live session choose ONE of the following. Each command starts a new run and can consume quota. Do not run both against a shared 12-request budget.
+```powershell
+$env:EVAL_BUDGET='12'
+pnpm.cmd eval:live
+# Alternative live rehearsal
+# pnpm.cmd demo:ai --live
+```
+The default maximum is 12. Requests are sequential, with up to two attempts per workflow. A smaller budget can skip later tasks. The command exits nonzero on unresolved or incomplete workflows, preserving partial evidence. Runs replace the corresponding latest JSON. Save a comparison copy first. If the provider fails during judging, announce the switch and use the offline command. The first measured live session has exhausted its allocation.

@@ -101,3 +101,22 @@ For revision use action revise with proposalId and a plain instruction. Do not r
 
 ## Abhiram's integration checklist
 WorkspacePort is a proposed TypeScript boundary. The current router binds the existing Services instance at mount time and allows injecting the harness function. Pass a fresh instance for each immutable revision. Maintain a stable path list, source strings, manifest, relative origins, graph, output layout catalogue, and clean working copy. Rebuild analysis and rotate revision on change. Use one local writer per workspace. Preserve execution isolation and return actual CompileResult diagnostics, job steps and decoded comparisons. Empty evidence and unknown build coverage should stay visible. Extend the manifest and execution adapter for new targets. Dynamic import, fixture authoring, isolated execution and final repository export remain external work.
+
+
+## Phase 2 additions for Sushant
+
+GET /api/ai/v1/readiness is local and makes zero inference requests. It returns workspace (baseline matches the indexed revision and working copy is clean), compiler (version or unavailability message), compilerAvailable, configured and models (current governor status including cooldown and disabled reason). A configured model may still reject a request. Keep browsing and impact enabled during provider failure.
+
+Turn and SSE completed may carry the following optional field
+```json
+{"verification":{"source":"verified","interpretation":true}}
+```
+Source is verified only for a successfully checked citation set without identifier warnings. Otherwise it is unverified. Interpretation flags model-authored material. Use valid citations individually for navigation. Hide badges for missing fields. Tokens are provisional. Display the final normalized answer on completed. Label returned meta.cached, meta.model and meta.cachedAt. Never infer a live call from missing metadata.
+
+Assessment adds the following object
+```json
+{"verification":{"compiler":"verified","regression":"verified","business":"failed"}}
+```
+Each status may be verified, failed or inconclusive. Business may additionally be not_requested. Use separate badges and show coverage and the outer verdict. Retain the original fields for legacy consumers. Successful compilation says nothing about untested inputs.
+
+An invalid structured result can now give HTTP 422 with code invalid_output or the same code in a terminal SSE error. Keep the original selection and offer a revision or a retry. Do not render raw provider output as an executable proposal. Existing 400, 403, 404, 409 and 503 responses remain possible.
