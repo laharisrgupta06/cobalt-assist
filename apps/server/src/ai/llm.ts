@@ -21,6 +21,7 @@ export type LlmEvent =
   | { type: "cache-hit"; model: string; cachedAt: string };
 
 export interface CallOptions {
+  maxAttempts?: number;
   purpose: string;
   promptVersion: string;
   bypassCache?: boolean;
@@ -41,6 +42,11 @@ export interface LlmMeta {
 
 export class LlmUnavailableError extends Error {}
 
+export function parseStructured(raw: string): unknown {
+  const text = raw.trim();
+  const fenced = /^\x60{3}(?:json)?\s*\n([\s\S]*?)\n\x60{3}$/i.exec(text);
+  return JSON.parse(fenced?.[1] ?? text);
+}
 export class LlmService {
   activity?: { model: string; cached: boolean; waitingUntil?: number };
   constructor(
@@ -174,6 +180,14 @@ export class LlmService {
         if (e.kind === "rate_limit") this.governor.coolDown(model, e.retryAfterMs ?? 10_000);
         if (e.kind === "unavailable") this.governor.disable(model, e.kind);
         if ((err as { partial?: boolean }).partial) throw err; // text already streamed: never switch models mid-answer
+        if (
+          attempts.length >= (opts.maxAttempts ?? Infinity) ||
+          !this.governor.plan(tokens, tried).model
+        ) {
+          if (e.kind === "invalid_output")
+            throw new LlmUnavailableError("Invalid model response: " + e.message);
+          if (opts.maxAttempts) throw new LlmUnavailableError("Provider failure: " + e.kind);
+        }
         const next = this.governor.plan(tokens, tried).model;
         opts.onEvent?.({
           type: "fallback",
@@ -235,7 +249,7 @@ export class LlmService {
         this.governor.observe(model, out.rate);
         let parsed: unknown;
         try {
-          parsed = JSON.parse(out.text);
+          parsed = parseStructured(out.text);
         } catch {
           throw new ProviderError("invalid_output", "model returned invalid JSON");
         }
@@ -248,13 +262,13 @@ export class LlmService {
         } catch (err) {
           throw new ProviderError(
             "invalid_output",
-            `schema validation failed: ${err instanceof Error ? err.message.slice(0, 160) : String(err)}`,
+            `schema validation failed: ${err instanceof Error && "status" in err ? err.message.slice(0, 120) : "invalid fields or unsupported expression"}`,
           );
         }
       },
       schema.name,
     );
-    const value = r.fromCache !== undefined ? validate(JSON.parse(r.fromCache)) : r.value;
+    const value = r.fromCache !== undefined ? validate(parseStructured(r.fromCache)) : r.value;
     return { value, meta: r.meta };
   }
 }

@@ -61,7 +61,7 @@ export function route(m: MessageRequest): Action {
     [/\b(revise|rework)\b/i, "revise"],
     [/\b(generate|create|write)\b/i, "generate"],
     [/^(please )?(replace|change|modify|add|insert|remove|edit|rename|update)\b/i, "edit"],
-    [/\b(impact|dependencies|depends|callers|affected)\b/i, "impact"],
+    [/\b(impact|trace|dependencies|depends|callers|affected)\b/i, "impact"],
     [/\b(debug|fails?|error|wrong)\b/i, "debug"],
     [/\b(defined|definition|references)\b/i, "lookup"],
     [/\bexplain\b/i, "explain"],

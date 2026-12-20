@@ -118,3 +118,14 @@ Use .env.example as a guide. Keep GROQ_API_KEY or LLM_API_KEY in .env. The latte
 Implement LanguageAdapter for a second parser with its own extensions, symbols, dependency edges, prompt and edit formatting. For FORTRAN handle source form, modules, INCLUDE and call semantics separately. Replace COBOL-specific grounding and layout handling and wire an execution adapter before advertising compiler support. FORTRAN is not implemented.
 
 This server assumes trusted local inputs. It has no multi-user authentication. The denylist catches specific constructs. Execution still lacks process isolation. Do not run arbitrary imported projects until the execution owner provides isolation. Unsupported cases include complex preprocessing, full COBOL dialect coverage, COMP-3 numerical comparison, arbitrary key transforms and general proof of equivalence. See [implementation status](IMPLEMENTATION_STATUS.md) for checks, [demo scenarios](DEMO_SCENARIOS.md) for exact commands and [the 20 judging questions](AI_QUICK_REVISION.md) for answers.
+
+
+## Phase 2 evaluation and recovery
+
+Read [the measurements](AI_EVALUATION_REPORT.md) before presenting live reliability. The initial explanation and edit smoke checks above describe Phase 1. In Phase 2 a fresh six-task run succeeded on three workflows after retries. A single earlier live success is insufficient grounds for assuming the same request will work on stage.
+
+Start with [Demo scenarios](DEMO_SCENARIOS.md). evaluations/run.ts runs the payroll tasks through respond, one governed attempt per call. The offline provider supplies fixtures. The live path disables response cache and uses only the bundled demo and configured Groq endpoint. Only tightly allowlisted transformations can reach the compiler in this evaluation. The assertion probe consumes a separately confirmed test-only rule and never posts to the production criteria store. The numerical fixtures and the separate failed loop repair are distinct demonstrations.
+
+evaluations/offline.ts creates isolated manifest-backed examples under a temporary home. fixtures/examples.ts builds each fixed-format program and shared limit copybook. Generated synthetic edits are deterministic inputs to the real draft validator and compiler. Their stdout checks use a single exercised input per case. Synthetic explanations and preservation intents use a scripted provider. The evaluation runner removes its temporary home after the run and persists compact results under evaluations/results. It never resets the user's current workspace.
+
+If readiness reports a missing compiler, check the MSYS2 variables above. If the provider rejects the schema, preserve the failure, review the proposed scope and use the explicitly labelled offline rehearsal. Repeated requests may wait for the 60-second governor window. Never retry an invalid model edit by loosening its anchors. The report counts invalid output, including errors before compilation.

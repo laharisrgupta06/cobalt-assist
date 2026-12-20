@@ -19,7 +19,12 @@ export type Answer = Turn & {
   impact?: ReturnType<typeof impactSummary>;
 };
 export type Emit = <K extends EventName>(event: K, data: StreamPayloads[K]) => void;
-function schema(name: string, zod: z.ZodType) {
+export function schema(
+  name: string,
+  zod: z.ZodType,
+  catalogue?: ReturnType<typeof outputCatalogue>,
+  limits?: ReturnType<typeof allowed>,
+) {
   const schema = z.toJSONSchema(zod, {
     target: "draft-7",
     override: ({ jsonSchema }) => {
@@ -47,6 +52,39 @@ function schema(name: string, zod: z.ZodType) {
     },
   });
   delete schema.$schema;
+  if (catalogue?.length) {
+    const datasets = catalogue.map((d) => d.name);
+    const fields = [...new Set(catalogue.flatMap((d) => d.fields.map((f) => f.name)))];
+    function constrain(node: unknown) {
+      if (!node || typeof node !== "object") return;
+      const obj = node as { properties?: Record<string, { enum?: string[] }> };
+      if (obj.properties?.dataset) obj.properties.dataset.enum = datasets;
+      if (obj.properties?.field && fields.length) obj.properties.field.enum = fields;
+      for (const child of Object.values(node)) constrain(child);
+    }
+    constrain(schema);
+  }
+  if (limits) {
+    const edit = (
+      schema.properties?.edits as {
+        items?: { properties?: Record<string, { enum?: Array<string | number> }> };
+      }
+    )?.items?.properties;
+    if (edit?.file) edit.file.enum = [...new Set([...limits.scope, ...limits.newFiles])];
+    const r = limits.selection;
+    if (
+      edit?.startLine &&
+      edit.endLine &&
+      r &&
+      limits.scope.length === 1 &&
+      limits.scope[0] === limits.filePath &&
+      !limits.newFiles.length &&
+      r.startLine === r.endLine
+    ) {
+      edit.startLine.enum = [r.startLine, r.startLine + 1];
+      edit.endLine.enum = [r.startLine - 1, r.startLine];
+    }
+  }
   return { name, schema };
 }
 export async function respond(
@@ -57,6 +95,7 @@ export async function respond(
   emit: Emit,
   parent?: ProposalV1,
   approved?: Criteria,
+  maxAttempts?: number,
 ): Promise<Answer> {
   const action = route(m),
     repair = action === "repair",
@@ -113,10 +152,26 @@ export async function respond(
         memory,
         limits,
         criteria: edit ? criteria : undefined,
-        catalogue: action === "assertions" ? outputCatalogue(s) : undefined,
+        tables:
+          action === "assertions"
+            ? s.repo.analysis.copybooks
+                .filter((cb) => context.info.refs.some((r) => r.startsWith(cb.file + ":")))
+                .flatMap((cb) =>
+                  cb.constantTables.map((t) => ({ name: t.name, rows: t.rows.slice(0, 16) })),
+                )
+                .slice(0, 3)
+            : undefined,
+        catalogue:
+          action === "assertions"
+            ? outputCatalogue(s).map((d) => ({
+                dataset: d.name,
+                report: d.report,
+                fields: d.fields.map((f) => f.name),
+              }))
+            : undefined,
         previous: parent?.edits,
         failure: parent?.validation ? failureEvidence(parent.validation) : undefined,
-        dependencies: context.paths,
+        dependencies: context.paths.slice(0, action === "assertions" ? 2 : 6),
         hazards: summary.hazards.slice(0, 5),
       };
       const messages: ChatMessage[] = [
@@ -135,11 +190,19 @@ export async function respond(
       ];
       return { ...context, summary, messages };
     },
-    { contextBudget: s.cfg.LLM_CONTEXT_TOKENS, tpm: s.cfg.LLM_TPM_BUDGET, maxOutput: maxTokens },
+    {
+      contextBudget: Math.min(
+        s.cfg.LLM_CONTEXT_TOKENS,
+        action === "assertions" ? 1200 : m.selection || limits?.selection ? 1500 : 3000,
+      ),
+      tpm: s.cfg.LLM_TPM_BUDGET,
+      maxOutput: maxTokens,
+    },
   );
   emit("context_ready", built.info);
   const base: Answer = {
     role: "assistant",
+    verification: { source: "unverified", interpretation: action !== "impact" },
     action,
     text: "",
     context: built.info,
@@ -165,13 +228,14 @@ export async function respond(
   const req = { messages: built.messages, maxTokens, signal };
   const opts = {
     purpose: action,
+    maxAttempts,
     bypassCache: m.bypassCache,
     promptVersion: version + "." + digest([c.workspaceId, revision, s.cfg.LLM_BASE_URL, action]),
   };
   if (action === "assertions") {
     const { value, meta } = await s.llm.json(
       req,
-      schema("criteria", criteriaZ),
+      schema("criteria", criteriaZ, outputCatalogue(s)),
       (x) => checked(s, x),
       opts,
     );
@@ -180,17 +244,22 @@ export async function respond(
   if (edit) {
     const { value, meta } = await s.llm.json(
       req,
-      schema("edits", editsZ),
+      schema("edits", editsZ, undefined, limits),
       (x) => draft(s, c.id, m, criteria, x, parent, repair),
       opts,
     );
+    const evidence = citations(s.repo, built.pack, value.summary, revision);
     return {
       ...base,
+      verification: {
+        source: evidence.citations.length && !evidence.warnings.length ? "verified" : "unverified",
+        interpretation: true,
+      },
       text: value.summary,
       proposal: value,
       proposalId: value.id,
       meta,
-      ...citations(s.repo, built.pack, value.summary, revision),
+      ...evidence,
     };
   }
   if (!built.info.refs.length && ["lookup", "explain", "question", "debug"].includes(action))
@@ -200,6 +269,25 @@ export async function respond(
       warnings: ["Insufficient context"],
     };
   const { text: raw, meta } = await s.llm.stream(req, opts, (text) => emit("token", { text }));
-  const text = raw.replace(/【([^【】\n]+:\d+(?:-\d+)?)】/g, "[[$1]]");
-  return { ...base, text, meta, ...citations(s.repo, built.pack, text, revision) };
+  const text = normalizeCitations(raw);
+  const refs = citations(s.repo, built.pack, text, revision);
+  return {
+    ...base,
+    text,
+    meta,
+    ...refs,
+    verification: {
+      source: refs.citations.length && !refs.warnings.length ? "verified" : "unverified",
+      interpretation: true,
+    },
+  };
+}
+
+export function normalizeCitations(raw: string) {
+  return raw
+    .replace(/【([^【】\n]+)】/g, "[[$1]]")
+    .replace(
+      /(?<!\[)\[?\[([A-Za-z0-9_./-]+\.(?:cbl|cpy|cob)):\s*L?(\d+)(?:\s*[-–]\s*L?(\d+))?\]\]?(?!\])/gi,
+      (_, file, start, end) => "[[" + file + ":" + start + "-" + (end ?? start) + "]]",
+    );
 }

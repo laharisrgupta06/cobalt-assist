@@ -85,6 +85,7 @@ export interface ContextInfo {
   dropped: number;
 }
 export interface Turn {
+  verification?: { source: "verified" | "unverified"; interpretation: boolean };
   role: "user" | "assistant";
   text: string;
   action: Action;

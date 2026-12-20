@@ -1,0 +1,267 @@
+[
+  {
+    "id": "monthly",
+    "category": "understanding",
+    "operation": "explain",
+    "instruction": "Explain how monthly TDS is computed. Cite the source.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "checks": "Valid citation in calculation source",
+    "attempt": 1,
+    "mode": "live",
+    "ok": false,
+    "ms": 1831,
+    "providerMs": 1831,
+    "model": "openai/gpt-oss-120b",
+    "cached": false,
+    "usage": {
+      "inputTokens": 4390,
+      "outputTokens": 738
+    },
+    "citations": 0,
+    "valid": 0,
+    "error": "Missing or invalid source citation",
+    "restored": true
+  },
+  {
+    "id": "monthly",
+    "category": "understanding",
+    "operation": "explain",
+    "instruction": "Explain how monthly TDS is computed. Cite the source.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "checks": "Valid citation in calculation source",
+    "attempt": 2,
+    "mode": "live",
+    "ok": true,
+    "ms": 2719,
+    "providerMs": 2716,
+    "model": "qwen/qwen3.8-27b",
+    "cached": false,
+    "usage": {
+      "inputTokens": 4939,
+      "outputTokens": 1070
+    },
+    "citations": 6,
+    "valid": 6,
+    "restored": true
+  },
+  {
+    "id": "follow",
+    "category": "conversation",
+    "operation": "question",
+    "instruction": "Which two annual fields feed that same calculation? Cite their use.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "checks": "Follow-up cites prior file",
+    "attempt": 1,
+    "mode": "live",
+    "ok": false,
+    "ms": 1398,
+    "providerMs": 1398,
+    "model": "openai/gpt-oss-20b",
+    "cached": false,
+    "usage": {
+      "inputTokens": 4636,
+      "outputTokens": 509
+    },
+    "citations": 0,
+    "valid": 0,
+    "error": "Missing or invalid source citation",
+    "restored": true
+  },
+  {
+    "id": "follow",
+    "category": "conversation",
+    "operation": "question",
+    "instruction": "Which two annual fields feed that same calculation? Cite their use.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "checks": "Follow-up cites prior file",
+    "attempt": 2,
+    "mode": "live",
+    "ok": true,
+    "ms": 55070,
+    "providerMs": 55068,
+    "model": "openai/gpt-oss-120b",
+    "cached": false,
+    "usage": {
+      "inputTokens": 4636,
+      "outputTokens": 366
+    },
+    "citations": 2,
+    "valid": 2,
+    "restored": true
+  },
+  {
+    "id": "bound",
+    "category": "refactor",
+    "operation": "refactor",
+    "instruction": "Replace the literal bound with TAX-SLAB-COUNT. Split before UNTIL. Preserve behaviour.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "checks": "Exact loop operation and equivalent outputs",
+    "attempt": 1,
+    "mode": "live",
+    "ok": false,
+    "ms": 1358,
+    "providerMs": 1358,
+    "model": "qwen/qwen3.8-27b",
+    "error": "Provider failure: bad_request",
+    "restored": true
+  },
+  {
+    "id": "bound",
+    "category": "refactor",
+    "operation": "refactor",
+    "instruction": "Replace the literal bound with TAX-SLAB-COUNT. Split before UNTIL. Preserve behaviour.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "checks": "Exact loop operation and equivalent outputs",
+    "attempt": 2,
+    "mode": "live",
+    "ok": false,
+    "ms": 3308,
+    "providerMs": 3308,
+    "model": "openai/gpt-oss-20b",
+    "error": "Provider failure: bad_request",
+    "restored": true
+  },
+  {
+    "id": "compute",
+    "category": "modification",
+    "operation": "edit",
+    "instruction": "Rewrite the selected ADD using COMPUTE with the accumulator as the first operand. Keep behaviour.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "checks": "Equivalent arithmetic and outputs",
+    "attempt": 1,
+    "mode": "live",
+    "ok": true,
+    "ms": 57821,
+    "providerMs": 55415,
+    "model": "openai/gpt-oss-120b",
+    "cached": false,
+    "usage": {
+      "inputTokens": 4889,
+      "outputTokens": 270
+    },
+    "structured": true,
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "marginal",
+    "category": "business",
+    "operation": "assertions",
+    "instruction": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Derive one independent annual payslip tax difference before cess from baseline taxable income for all records. Include all affected output fields, year-end statement and summary report in intent.",
+    "source": "payroll",
+    "expectedFiles": [
+      "copybooks/TAXSLAB.cpy"
+    ],
+    "checks": "Correct and mutant compiled jobs and five independent probes",
+    "attempt": 1,
+    "mode": "live",
+    "ok": false,
+    "ms": 863,
+    "providerMs": 863,
+    "model": "qwen/qwen3.8-27b",
+    "error": "Provider failure: bad_request",
+    "restored": true
+  },
+  {
+    "id": "marginal",
+    "category": "business",
+    "operation": "assertions",
+    "instruction": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Derive one independent annual payslip tax difference before cess from baseline taxable income for all records. Include all affected output fields, year-end statement and summary report in intent.",
+    "source": "payroll",
+    "expectedFiles": [
+      "copybooks/TAXSLAB.cpy"
+    ],
+    "checks": "Correct and mutant compiled jobs and five independent probes",
+    "attempt": 2,
+    "mode": "live",
+    "ok": false,
+    "ms": 4180,
+    "providerMs": 4180,
+    "model": "openai/gpt-oss-20b",
+    "error": "Provider failure: bad_request",
+    "restored": true
+  },
+  {
+    "id": "repair",
+    "category": "repair",
+    "operation": "repair",
+    "instruction": "Repair this failed loop refactor. Use the existing shared count instead of a literal, splitting before UNTIL. Restore all outputs.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "checks": "Real regression evidence, unchanged criteria, passing execution",
+    "attempt": 1,
+    "mode": "live",
+    "ok": false,
+    "ms": 51432,
+    "providerMs": 51432,
+    "model": "openai/gpt-oss-120b",
+    "error": "Invalid model response: schema validation failed: Edit outside selected lines",
+    "structured": false,
+    "restored": true
+  },
+  {
+    "id": "repair",
+    "category": "repair",
+    "operation": "repair",
+    "instruction": "Repair this failed loop refactor. Use the existing shared count instead of a literal, splitting before UNTIL. Restore all outputs.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "checks": "Real regression evidence, unchanged criteria, passing execution",
+    "attempt": 2,
+    "mode": "live",
+    "ok": false,
+    "ms": 2849,
+    "providerMs": 2849,
+    "model": "qwen/qwen3.8-27b",
+    "error": "Provider failure: bad_request",
+    "restored": true
+  },
+  {
+    "id": "marginal",
+    "category": "business",
+    "operation": "assertions",
+    "instruction": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Derive one independent annual payslip tax difference before cess from baseline taxable income for all records. Include all affected output fields, year-end statement and summary report in intent.",
+    "source": "payroll",
+    "expectedFiles": [
+      "copybooks/TAXSLAB.cpy"
+    ],
+    "checks": "Correct and mutant compiled jobs and five independent probes",
+    "attempt": 3,
+    "mode": "live",
+    "ok": false,
+    "ms": 2536,
+    "cached": false,
+    "providerMs": 2536,
+    "model": "openai/gpt-oss-120b",
+    "error": "Invalid model response: schema validation failed: Unknown field TAX-SLAB.SLAB-LOWER",
+    "structured": false,
+    "restored": true
+  }
+]
