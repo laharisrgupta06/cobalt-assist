@@ -12,8 +12,9 @@ export interface DisplayPrefs {
   largeText: boolean;
 }
 
-const KEY = "cobalt.display";
-export const DEFAULT_PREFS: DisplayPrefs = { theme: "light", largeText: false };
+// New key: the earlier UI saved "light" on every load, which would hide the dark default.
+const KEY = "ide.display";
+export const DEFAULT_PREFS: DisplayPrefs = { theme: "dark", largeText: false };
 
 /** The theme to render for a preference, given whether the system asks for dark. */
 export function resolveTheme(pref: ThemePref, systemDark: boolean): Theme {
@@ -27,7 +28,9 @@ export function parsePrefs(raw: string | null): DisplayPrefs {
   try {
     const v = JSON.parse(raw) as Partial<DisplayPrefs>;
     const theme: ThemePref =
-      v.theme === "light" || v.theme === "dark" || v.theme === "system" ? v.theme : "light";
+      v.theme === "light" || v.theme === "dark" || v.theme === "system"
+        ? v.theme
+        : DEFAULT_PREFS.theme;
     return { theme, largeText: v.largeText === true };
   } catch {
     return DEFAULT_PREFS;

@@ -1,7 +1,7 @@
 /**
- * Read-only Monaco view of one workspace file: COBOL highlighting, column guides (7, 8, 12, 72),
- * hazard and impact markers, citation reveal, data dictionary hovers and right-click actions.
- * Manual edits live in the Change diff editor.
+ * Monaco view of one workspace file: COBOL highlighting, column guides (7, 8, 12, 72), hazard and impact
+ * markers, citation reveal, data dictionary hovers and right-click actions. Read-only unless `onChange`
+ * is given (the IDE's editable working copy); each path keeps its own model and undo history.
  */
 import MonacoEditor, { type OnMount } from "@monaco-editor/react";
 import { useEffect, useRef, useState } from "react";
@@ -23,7 +23,8 @@ export interface LineRange {
 export type EditorAction =
   | { kind: "explain"; file: string; range: LineRange }
   | { kind: "impact"; file: string; range: LineRange }
-  | { kind: "symbol"; id: string };
+  | { kind: "symbol"; id: string }
+  | { kind: "definition"; file: string; line: number };
 
 interface Props {
   path: string;
@@ -37,6 +38,17 @@ interface Props {
   onSelection: (range: LineRange | null) => void;
   onCursor: (c: Cursor) => void;
   onAction: (a: EditorAction) => void;
+  /** Makes the editor editable; called with the full text after each edit. */
+  onChange?: (value: string) => void;
+  /** The exact selection (1-based, end column exclusive), or null when empty. */
+  onRange?: (r: EditorRange | null) => void;
+}
+
+export interface EditorRange {
+  startLine: number;
+  startColumn: number;
+  endLine: number;
+  endColumn: number;
 }
 
 type Ed = Parameters<OnMount>[0];
@@ -64,6 +76,16 @@ export function Editor(props: Props) {
     });
     editor.onDidChangeCursorSelection((e) => {
       const s = e.selection;
+      live.current.onRange?.(
+        s.isEmpty()
+          ? null
+          : {
+              startLine: s.startLineNumber,
+              startColumn: s.startColumn,
+              endLine: s.endLineNumber,
+              endColumn: s.endColumn,
+            },
+      );
       live.current.onSelection(
         s.isEmpty()
           ? null
@@ -87,6 +109,7 @@ export function Editor(props: Props) {
       label: "CobaltAssist: Explain selection",
       contextMenuGroupId: "cobalt",
       contextMenuOrder: 1,
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyE],
       run: () => {
         const r = rangeOf();
         if (r) live.current.onAction({ kind: "explain", file: live.current.path, range: r });
@@ -97,6 +120,7 @@ export function Editor(props: Props) {
       label: "CobaltAssist: Impact of these lines",
       contextMenuGroupId: "cobalt",
       contextMenuOrder: 2,
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyI],
       run: () => {
         const r = rangeOf();
         if (r) live.current.onAction({ kind: "impact", file: live.current.path, range: r });
@@ -112,6 +136,24 @@ export function Editor(props: Props) {
         const word = pos ? editor.getModel()?.getWordAtPosition(pos) : null;
         const node = word ? live.current.symbols?.resolve(word.word, live.current.path) : undefined;
         if (node) live.current.onAction({ kind: "symbol", id: node.id });
+      },
+    });
+    editor.addAction({
+      id: "cobalt.definition",
+      label: "Go to definition",
+      contextMenuGroupId: "navigation",
+      contextMenuOrder: 1,
+      keybindings: [monaco.KeyCode.F12],
+      run: () => {
+        const pos = editor.getPosition();
+        const word = pos ? editor.getModel()?.getWordAtPosition(pos) : null;
+        const node = word ? live.current.symbols?.resolve(word.word, live.current.path) : undefined;
+        if (node?.origin)
+          live.current.onAction({
+            kind: "definition",
+            file: node.origin.file,
+            line: node.origin.line,
+          });
       },
     });
   };
@@ -159,7 +201,7 @@ export function Editor(props: Props) {
         },
       })),
     );
-  }, [props.hazards, props.content, props.theme, ready]);
+  }, [props.hazards, props.path, props.theme, ready]);
 
   useEffect(() => {
     const e = ed.current;
@@ -171,7 +213,7 @@ export function Editor(props: Props) {
         options: { isWholeLine: false, linesDecorationsClassName: "deco-impact-line" },
       })),
     );
-  }, [props.impactLines, props.content, ready]);
+  }, [props.impactLines, props.path, ready]);
 
   useEffect(() => {
     const e = ed.current;
@@ -189,7 +231,7 @@ export function Editor(props: Props) {
       revealDeco.current = ed.current?.deltaDecorations(revealDeco.current, []) ?? [];
     }, 4000);
     return () => clearTimeout(t);
-  }, [props.reveal, props.content, ready]);
+  }, [props.reveal, props.path, ready]);
 
   return (
     <div className="flex h-full flex-col">
@@ -207,9 +249,12 @@ export function Editor(props: Props) {
           language={isCobol ? COBOL_ID : props.path.endsWith(".json") ? "json" : "plaintext"}
           theme={editorThemeId(props.theme)}
           onMount={onMount}
+          onChange={(v) => {
+            if (props.onChange && v !== undefined) props.onChange(v);
+          }}
           options={{
-            readOnly: true,
-            domReadOnly: true,
+            readOnly: !props.onChange,
+            domReadOnly: !props.onChange,
             fontFamily: "'JetBrains Mono Variable', ui-monospace, Menlo, monospace",
             fontSize: props.largeText ? 16 : 14,
             lineHeight: props.largeText ? 26 : 22,
