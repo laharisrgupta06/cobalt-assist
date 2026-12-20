@@ -12,3 +12,7 @@ coverage/
 *.dylib
 *.o
 /demo-repo/build/
+
+# local AI assistant config
+CLAUDE.md
+.claude/
