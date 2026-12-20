@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 /**
  * LlmService: the only path to a model. Adds caching, rate-limit governance and model fallback, and reports
  * what happened (model used, attempts, cache hits, waits) so the UI can show it honestly.
@@ -40,8 +41,6 @@ export interface LlmMeta {
 
 export class LlmUnavailableError extends Error {}
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 export class LlmService {
   activity?: { model: string; cached: boolean; waitingUntil?: number };
   constructor(
@@ -75,7 +74,19 @@ export class LlmService {
     if (!this.provider)
       throw new LlmUnavailableError("no AI provider configured (set GROQ_API_KEY in .env)");
     const started = Date.now();
-    const key = cacheKey(this.provider.id, opts.promptVersion, req, schemaName);
+    req.signal?.throwIfAborted();
+    const key = cacheKey(
+      this.provider.id,
+      JSON.stringify([
+        opts.promptVersion,
+        this.governor.models,
+        opts.purpose,
+        req.temperature,
+        req.reasoningEffort,
+      ]),
+      req,
+      schemaName,
+    );
     const hit = opts.bypassCache ? undefined : this.cache.get(key);
     const attempts: LlmMeta["attempts"] = [];
     if (hit) {
@@ -115,7 +126,10 @@ export class LlmService {
           cached: false,
           waitingUntil: Date.now() + plan.waitMs,
         };
-        await sleep(plan.waitMs);
+        await sleep(plan.waitMs, undefined, { signal: req.signal });
+        if (Date.now() - started > (opts.maxWaitMs ?? 65000) + 1000)
+          throw new LlmUnavailableError("Rate limit wait exceeded. Retry later.");
+        continue;
       }
       const model = plan.model;
       this.activity = { model, cached: false };
@@ -124,6 +138,7 @@ export class LlmService {
       this.governor.reserve(model, tokens);
       try {
         const r = await attempt(model);
+        req.signal?.throwIfAborted();
         attempts.push({ model, outcome: "ok" });
         this.cache.set({
           key,
@@ -148,15 +163,16 @@ export class LlmService {
           },
         };
       } catch (err) {
+        req.signal?.throwIfAborted();
         const e =
           err instanceof ProviderError
             ? err
             : new ProviderError("network", err instanceof Error ? err.message : String(err));
-        attempts.push({ model, outcome: e.kind, detail: e.message.slice(0, 200) });
+        attempts.push({ model, outcome: e.kind });
         if (e.kind === "auth")
           throw new LlmUnavailableError("the AI provider rejected the API key");
         if (e.kind === "rate_limit") this.governor.coolDown(model, e.retryAfterMs ?? 10_000);
-        if (e.kind === "unavailable") this.governor.disable(model, e.message.slice(0, 120));
+        if (e.kind === "unavailable") this.governor.disable(model, e.kind);
         if ((err as { partial?: boolean }).partial) throw err; // text already streamed: never switch models mid-answer
         const next = this.governor.plan(tokens, tried).model;
         opts.onEvent?.({
@@ -184,6 +200,7 @@ export class LlmService {
       let usage: Usage | undefined;
       try {
         for await (const c of chunks) {
+          req.signal?.throwIfAborted();
           if (c.delta) {
             text += c.delta;
             onDelta(c.delta);

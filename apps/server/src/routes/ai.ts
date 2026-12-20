@@ -1,3 +1,5 @@
+import { resolve, join } from "node:path";
+import { REPO_ROOT } from "../config.js";
 /**
  * AI routes: explanation (SSE), intent drafting, proposals and AI-proposal validation with repair (SSE).
  */
@@ -14,6 +16,15 @@ const message = (err: unknown): string => (err instanceof Error ? err.message : 
 
 export function aiRoutes(s: Services): Router {
   const r = Router();
+  // Imported projects need explicit provider consent through v1.
+  r.use(
+    ["/explain", "/change/intent", "/change/propose", "/change/validate-proposal"],
+    (req, res, next) => {
+      if (req.path === "/check" || resolve(s.cfg.DEMO_REPO) === join(REPO_ROOT, "demo-repo"))
+        return next();
+      res.status(403).json({ error: "Use AI v1 and confirm the provider for imported projects" });
+    },
+  );
 
   r.post("/explain", async (req, res) => {
     const sse = openSse(res);

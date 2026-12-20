@@ -67,27 +67,12 @@ const SYNONYMS: Record<string, string[]> = {
   annually: ["ann"],
   yearly: ["ann"],
   year: ["ann"],
-  salary: ["gross", "basic", "pay"],
-  wage: ["gross", "pay"],
-  income: ["taxable", "gross"],
-  tax: ["tax", "slab", "cess", "rebate", "tds"],
-  tds: ["tds", "tax"],
-  deduction: ["deduction", "std"],
-  employee: ["emp"],
-  employees: ["emp"],
-  department: ["dept"],
-  departments: ["dept"],
-  report: ["rpt", "report"],
   computed: ["compute", "calc"],
   calculated: ["compute", "calc"],
   calculation: ["compute", "calc"],
   calculate: ["compute", "calc"],
-  form: ["f16"],
-  form16: ["f16", "form16"],
-  payslip: ["pay", "payslip"],
   rate: ["rate"],
   rates: ["rate"],
-  slabs: ["slab"],
 };
 
 export const tokenizeCobol = (text: string): string[] =>
@@ -96,7 +81,10 @@ export const tokenizeCobol = (text: string): string[] =>
 export class RepoSearch {
   private readonly index: MiniSearch<Doc>;
 
-  constructor(a: RepoAnalysis) {
+  constructor(
+    a: RepoAnalysis,
+    private readonly aliases = a.manifest?.searchAliases,
+  ) {
     this.index = new MiniSearch<Doc>({
       fields: ["name", "text", "comments"],
       storeFields: ["kind", "label", "program", "file", "line"],
@@ -156,7 +144,15 @@ export class RepoSearch {
   search(query: string, limit = 10, kinds?: SearchHit["kind"][]): SearchHit[] {
     const terms = tokenizeCobol(query.toLowerCase()).filter((t) => !STOP.has(t));
     const original = new Set(terms);
-    const expanded = [...new Set(terms.flatMap((t) => [t, ...(SYNONYMS[t] ?? [])]))];
+    const expanded = [
+      ...new Set(
+        terms.flatMap((t) => [
+          t,
+          ...(Object.hasOwn(SYNONYMS, t) ? SYNONYMS[t]! : []),
+          ...(this.aliases && Object.hasOwn(this.aliases, t) ? this.aliases[t]! : []),
+        ]),
+      ),
+    ];
     if (expanded.length === 0) return [];
     const results = this.index.search(expanded.join(" "), {
       boost: { name: 3, comments: 1, text: 1 },

@@ -66,3 +66,10 @@ export {
   type Proposal,
   type ValidateEvent,
 } from "./ai/tasks/change.js";
+
+export type * from "./ai/contracts.js";
+
+export type { Answer } from "./ai/assistant.js";
+export type { ProposalV1 } from "./ai/drafts.js";
+export type { Criteria, Assessment } from "./ai/criteria.js";
+export type { LanguageAdapter } from "./ai/language.js";
