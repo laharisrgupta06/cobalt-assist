@@ -15,6 +15,7 @@ const tableRef = z.object({ copybook: z.string(), table: z.string(), column: z.s
 export const manifestSchema = z.object({
   name: z.string(),
   description: z.string().optional(),
+  searchAliases: z.record(z.string(), z.array(z.string())).optional(),
   sourceFormat: z.literal("fixed"),
   programDirs: z.array(z.string()),
   copybookDirs: z.array(z.string()),

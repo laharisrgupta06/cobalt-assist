@@ -9,6 +9,7 @@ export interface ChatMessage {
 }
 
 export interface ChatRequest {
+  signal?: AbortSignal;
   messages: ChatMessage[];
   maxTokens: number;
   temperature?: number;
