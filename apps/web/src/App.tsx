@@ -85,7 +85,8 @@ export function App() {
       const lines = Array.from({ length: n }, (_, i) => a.range.start + i);
       const name = a.file.split("/").pop();
       runImpact(`${name}:${a.range.start}-${a.range.end}`, { file: a.file, lines });
-    } else showSymbol(a.id);
+    } else if (a.kind === "symbol") showSymbol(a.id);
+    else void open(a.file, a.line);
   };
 
   const onMapNode = (n: GraphNode) => {

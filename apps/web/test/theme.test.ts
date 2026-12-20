@@ -15,10 +15,11 @@ describe("display preferences", () => {
   });
 
   it("parses stored prefs and falls back on bad input", () => {
-    expect(parsePrefs(null)).toEqual({ theme: "light", largeText: false });
-    expect(parsePrefs("not json")).toEqual({ theme: "light", largeText: false });
+    // Dark is the default theme (IDE brief, 20 Dec).
+    expect(parsePrefs(null)).toEqual({ theme: "dark", largeText: false });
+    expect(parsePrefs("not json")).toEqual({ theme: "dark", largeText: false });
     expect(parsePrefs('{"theme":"neon","largeText":"yes"}')).toEqual({
-      theme: "light",
+      theme: "dark",
       largeText: false,
     });
     expect(parsePrefs('{"theme":"system","largeText":true}')).toEqual({

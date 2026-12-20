@@ -1,0 +1,249 @@
+/**
+ * AI assistant state on the v1 API: provider status, consent, conversation list, the open conversation
+ * and its streaming turn (Stop, Retry). Context sent with a message is exactly what the user attached.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  failureCode,
+  streamMessage,
+  v1,
+  type AiStatus,
+  type Conversation,
+  type MessageRequest,
+} from "../api/v1";
+import { needsModel } from "./commands";
+import {
+  applyEvent,
+  interrupted,
+  itemsFrom,
+  pendingAssistant,
+  type AssistantItem,
+  type ChatItem,
+  type Selection,
+  type UserItem,
+} from "./reducer";
+
+export interface MessageContext {
+  filePath?: string;
+  selection?: Selection;
+  scope?: string[];
+}
+
+interface Consent {
+  provider: string;
+  destination: string;
+}
+
+const CONSENT_KEY = "cobalt.aiConsent";
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function readConsent(workspaceId: string): Consent | null {
+  try {
+    const all = JSON.parse(localStorage.getItem(CONSENT_KEY) ?? "{}") as Record<string, Consent>;
+    return all[workspaceId] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeConsent(workspaceId: string, c: Consent | null) {
+  let all: Record<string, Consent> = {};
+  try {
+    all = JSON.parse(localStorage.getItem(CONSENT_KEY) ?? "{}") as Record<string, Consent>;
+  } catch {
+    all = {};
+  }
+  if (c) all[workspaceId] = c;
+  else delete all[workspaceId];
+  localStorage.setItem(CONSENT_KEY, JSON.stringify(all));
+}
+
+let seq = 0;
+const nextId = () => `local-${Date.now()}-${++seq}`;
+
+export function useChat() {
+  const [status, setStatus] = useState<AiStatus | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [current, setCurrent] = useState<string | null>(null);
+  const [items, setItems] = useState<ChatItem[]>([]);
+  const [consent, setConsent] = useState<Consent | null>(null);
+  const [asking, setAsking] = useState<{ text: string; ctx: MessageContext } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const s = await v1.status();
+      setStatus(s);
+      setStatusError(null);
+      setConsent(readConsent(s.workspaceId));
+      const list = await v1.conversations(s.workspaceId);
+      setConversations(list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+    } catch (e) {
+      setStatusError(errText(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const consentValid =
+    !!status &&
+    !!consent &&
+    consent.provider === status.provider &&
+    consent.destination === status.destination;
+
+  const patchLast = (f: (a: AssistantItem) => AssistantItem) =>
+    setItems((xs) => {
+      const last = xs.at(-1);
+      return last?.kind === "assistant" ? [...xs.slice(0, -1), f(last)] : xs;
+    });
+
+  const run = async (text: string, ctx: MessageContext, bypassCache = false) => {
+    if (!status || busy) return;
+    const withModel = needsModel(text);
+    if (withModel && !consentValid) {
+      setAsking({ text, ctx });
+      return;
+    }
+    setBusy(true);
+    const user: UserItem = { kind: "user", id: nextId(), text, ...ctx };
+    setItems((xs) => [...xs, user, pendingAssistant(nextId())]);
+    const control = new AbortController();
+    abort.current = control;
+    let conversationId = current;
+    try {
+      if (!conversationId) {
+        const c = await v1.createConversation(
+          status.workspaceId,
+          status.revision,
+          text.slice(0, 80),
+        );
+        conversationId = c.id;
+        setCurrent(c.id);
+        setConversations((l) => [c, ...l]);
+      }
+      const body: MessageRequest = {
+        revision: status.revision,
+        instruction: text,
+        ...(withModel ? { provider: status.provider } : {}),
+        ...(ctx.filePath ? { filePath: ctx.filePath } : {}),
+        ...(ctx.filePath && ctx.selection ? { selection: ctx.selection } : {}),
+        ...(ctx.scope?.length ? { scope: ctx.scope } : {}),
+        ...(bypassCache ? { bypassCache: true } : {}),
+      };
+      await streamMessage(
+        status.workspaceId,
+        conversationId,
+        body,
+        (e) => patchLast((a) => applyEvent(a, e)),
+        control.signal,
+      );
+      patchLast((a) => interrupted(a, "The connection closed before the answer finished."));
+    } catch (e) {
+      const code = failureCode(e) ?? (control.signal.aborted ? "cancelled" : "network");
+      patchLast((a) => ({
+        ...a,
+        phase: code === "cancelled" ? "cancelled" : "error",
+        text: "",
+        error: { code, error: errText(e) },
+      }));
+      if (code === "consent") {
+        writeConsent(status.workspaceId, null);
+        setConsent(null);
+      }
+    } finally {
+      abort.current = null;
+      setBusy(false);
+      v1.conversations(status.workspaceId)
+        .then((l) => setConversations(l.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))))
+        .catch(() => undefined);
+    }
+  };
+
+  const send = (text: string, ctx: MessageContext = {}) => void run(text.trim(), ctx);
+
+  const stop = () => {
+    abort.current?.abort();
+    if (status && current) void v1.cancel(status.workspaceId, current).catch(() => undefined);
+  };
+
+  /** Resend the last user message for a fresh (uncached) answer. */
+  const retry = () => {
+    const last = [...items].reverse().find((i): i is UserItem => i.kind === "user");
+    if (!last) return;
+    const { text, filePath, selection, scope } = last;
+    void run(
+      text,
+      {
+        ...(filePath ? { filePath } : {}),
+        ...(selection ? { selection } : {}),
+        ...(scope ? { scope } : {}),
+      },
+      true,
+    );
+  };
+
+  const grant = () => {
+    if (!status) return;
+    const c = { provider: status.provider, destination: status.destination };
+    writeConsent(status.workspaceId, c);
+    setConsent(c);
+    const q = asking;
+    setAsking(null);
+    if (q) setTimeout(() => void run(q.text, q.ctx), 0);
+  };
+
+  const revoke = () => {
+    if (!status) return;
+    writeConsent(status.workspaceId, null);
+    setConsent(null);
+  };
+
+  const open = async (id: string) => {
+    if (!status || busy) return;
+    try {
+      const c = await v1.conversation(status.workspaceId, id);
+      setCurrent(c.id);
+      setItems(itemsFrom(c));
+    } catch (e) {
+      setStatusError(errText(e));
+    }
+  };
+
+  const newChat = () => {
+    if (busy) return;
+    setCurrent(null);
+    setItems([]);
+  };
+
+  const remove = async (id: string) => {
+    if (!status) return;
+    await v1.deleteConversation(status.workspaceId, id).catch(() => undefined);
+    setConversations((l) => l.filter((c) => c.id !== id));
+    if (current === id) newChat();
+  };
+
+  return {
+    status,
+    statusError,
+    refresh,
+    conversations,
+    current,
+    items,
+    busy,
+    send,
+    stop,
+    retry,
+    open,
+    newChat,
+    remove,
+    consent: consentValid ? consent : null,
+    asking,
+    grant,
+    decline: () => setAsking(null),
+    revoke,
+  };
+}
