@@ -16,6 +16,7 @@ const schema = z.object({
   RUN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
   COMPILE_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
   // AI provider (OpenAI-compatible). The key is never logged or sent to the browser.
+  AI_MAX_REPAIRS: z.coerce.number().int().min(0).max(5).default(2),
   LLM_PROVIDER: z.string().default("groq"),
   LLM_BASE_URL: z.string().url().default("https://api.groq.com/openai/v1"),
   GROQ_API_KEY: z.string().optional(),

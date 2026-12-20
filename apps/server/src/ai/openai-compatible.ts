@@ -113,7 +113,7 @@ export class OpenAICompatibleProvider implements LlmProvider {
         ...modelParams(model, req),
       };
       const { data, response } = await this.client.chat.completions
-        .create(body as never)
+        .create(body as never, { signal: req.signal })
         .withResponse();
       const stream = data as unknown as AsyncIterable<{
         choices?: { delta?: { content?: string | null } }[];
@@ -156,7 +156,7 @@ export class OpenAICompatibleProvider implements LlmProvider {
         ...modelParams(model, req),
       };
       const { data, response } = await this.client.chat.completions
-        .create(body as never)
+        .create(body as never, { signal: req.signal })
         .withResponse();
       const completion = data as unknown as {
         choices: { message: { content: string | null }; finish_reason?: string }[];

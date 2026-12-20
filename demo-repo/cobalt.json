@@ -2,6 +2,23 @@
   "$comment": "CobaltAssist manifest: how to build and run this COBOL repo as a batch job chain.",
   "name": "demo-payroll",
   "description": "Illustrative Indian payroll batch (new-regime slabs). Tax rules simplified.",
+  "searchAliases": {
+    "tax": ["tax", "slab", "cess", "rebate", "tds"],
+    "income": ["taxable", "gross"],
+    "salary": ["gross", "basic", "pay"],
+    "wage": ["gross", "pay"],
+    "tds": ["tds", "tax"],
+    "deduction": ["deduction", "std"],
+    "employee": ["emp"],
+    "employees": ["emp"],
+    "department": ["dept"],
+    "departments": ["dept"],
+    "report": ["rpt", "report"],
+    "form": ["f16"],
+    "form16": ["f16", "form16"],
+    "payslip": ["pay", "payslip"],
+    "slabs": ["slab"]
+  },
   "sourceFormat": "fixed",
   "programDirs": [
     "src"
