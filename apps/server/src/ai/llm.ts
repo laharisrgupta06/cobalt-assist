@@ -132,10 +132,7 @@ export class LlmService {
           cached: false,
           waitingUntil: Date.now() + plan.waitMs,
         };
-        await sleep(plan.waitMs, undefined, { signal: req.signal });
-        if (Date.now() - started > (opts.maxWaitMs ?? 65000) + 1000)
-          throw new LlmUnavailableError("Rate limit wait exceeded. Retry later.");
-        continue;
+        await sleep(plan.waitMs);
       }
       const model = plan.model;
       this.activity = { model, cached: false };
