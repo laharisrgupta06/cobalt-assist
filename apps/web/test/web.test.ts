@@ -160,6 +160,22 @@ describe("markdown", () => {
     expect(html).toContain("&lt;img");
     expect(html).toContain("<strong>bold</strong>");
   });
+
+  it("renders tables with citations in cells, and horizontal rules", () => {
+    const html = renderToStaticMarkup(
+      createElement(Markdown, {
+        text: "Intro\n\n| Step | Source |\n|------|:---:|\n| Open | [[src/A.cbl:3-4]] |\n\n---\nAfter",
+        citeStatus: () => ({ status: "verified" as const }),
+        onCite: () => {},
+      }),
+    );
+    expect(html).toContain("<th");
+    expect(html).toMatch(/<td[^>]*>Open<\/td>/);
+    expect(html).toContain("A.cbl:3-4");
+    expect(html).not.toContain("|---");
+    expect(html).toContain("<hr");
+    expect(html).toContain("<p>After</p>");
+  });
 });
 
 describe("symbol index", () => {

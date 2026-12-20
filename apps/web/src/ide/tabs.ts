@@ -16,8 +16,11 @@ export function parseTabId(id: string): Tab | null {
   return kind === "file" || kind === "diff" ? { kind, path } : null;
 }
 
-export const tabTitle = (t: Tab): string =>
-  t.kind === "graph" ? "Dependency graph" : (t.path.split("/").pop() ?? t.path);
+export function tabTitle(t: Tab): string {
+  if (t.kind === "graph") return "Dependency graph";
+  const name = t.path.split("/").pop() ?? t.path;
+  return t.kind === "diff" ? `${name} ↔ original` : name;
+}
 
 /** Open `t` after the active tab (or at the end); returns the new list and the id to activate. */
 export function openTab(tabs: readonly string[], active: string | null, t: Tab): string[] {

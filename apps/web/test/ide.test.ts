@@ -11,7 +11,7 @@ import {
   itemsFrom,
   pendingAssistant,
 } from "../src/chat/reducer";
-import { closeTab, openTab, parseTabId, tabId } from "../src/ide/tabs";
+import { closeTab, openTab, parseTabId, tabId, tabTitle } from "../src/ide/tabs";
 import { buildTree, foldersOf, languageOf } from "../src/ide/tree";
 
 describe("file tree", () => {
@@ -50,6 +50,11 @@ describe("tabs", () => {
     });
     expect(parseTabId("graph")).toEqual({ kind: "graph" });
     expect(parseTabId("nonsense")).toBeNull();
+  });
+
+  it("names compare tabs apart from file tabs", () => {
+    expect(tabTitle({ kind: "file", path: "src/A.cbl" })).toBe("A.cbl");
+    expect(tabTitle({ kind: "diff", path: "src/A.cbl" })).toBe("A.cbl ↔ original");
   });
 
   it("opens after the active tab and never duplicates", () => {
