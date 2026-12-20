@@ -105,6 +105,57 @@ export function Markdown({ text, citeStatus, onCite }: Props) {
     if (para.length) blocks.push(<p key={blocks.length}>{inline(para.join(" "))}</p>);
     para = [];
   };
+  // GitHub-style tables: consecutive `|` lines; the `|---|` row splits the header from the body.
+  let table: string[] = [];
+  const cells = (row: string) =>
+    row
+      .trim()
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((c) => c.trim());
+  const flushTable = () => {
+    if (!table.length) return;
+    const rows = table.map(cells);
+    table = [];
+    const sep = rows.findIndex((r) => r.every((c) => /^:?-{2,}:?$/.test(c)));
+    const head = sep > 0 ? rows.slice(0, sep) : [];
+    const body = sep >= 0 ? rows.slice(sep + 1) : rows;
+    blocks.push(
+      <div key={blocks.length} className="max-w-full overflow-x-auto">
+        <table className="w-full border-collapse text-sm">
+          {head.length ? (
+            <thead>
+              {head.map((r, i) => (
+                <tr key={i}>
+                  {r.map((c, j) => (
+                    <th
+                      key={j}
+                      scope="col"
+                      className="border border-rule bg-sunken px-2 py-1 text-left align-top font-semibold"
+                    >
+                      {inline(c)}
+                    </th>
+                  ))}
+                </tr>
+              ))}
+            </thead>
+          ) : null}
+          <tbody>
+            {body.map((r, i) => (
+              <tr key={i}>
+                {r.map((c, j) => (
+                  <td key={j} className="border border-rule px-2 py-1 align-top">
+                    {inline(c)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>,
+    );
+  };
   let fence: { lang: string; lines: string[] } | null = null;
   for (const raw of text.split("\n")) {
     const line = raw.trimEnd();
@@ -118,10 +169,23 @@ export function Markdown({ text, citeStatus, onCite }: Props) {
       } else fence.lines.push(raw);
       continue;
     }
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      flushPara();
+      flush();
+      table.push(line);
+      continue;
+    }
+    flushTable();
     if (mark) {
       flushPara();
       flush();
       fence = { lang: mark[1] ?? "", lines: [] };
+      continue;
+    }
+    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+      flushPara();
+      flush();
+      blocks.push(<hr key={blocks.length} className="border-rule" />);
       continue;
     }
     const bullet = /^\s*[-*•]\s+(.*)$/.exec(line);
@@ -151,6 +215,7 @@ export function Markdown({ text, citeStatus, onCite }: Props) {
   }
   if (fence)
     blocks.push(<CodeBlock key={blocks.length} lang={fence.lang} code={fence.lines.join("\n")} />);
+  flushTable();
   flushPara();
   flush();
   return <div className="max-w-[68ch] space-y-3 text-base leading-[1.6] text-ink">{blocks}</div>;

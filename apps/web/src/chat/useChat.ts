@@ -101,10 +101,11 @@ export function useChat() {
       return last?.kind === "assistant" ? [...xs.slice(0, -1), f(last)] : xs;
     });
 
-  const run = async (text: string, ctx: MessageContext, bypassCache = false) => {
+  /** `granted`: the user consented in this same event, before React re-rendered with the new state. */
+  const run = async (text: string, ctx: MessageContext, bypassCache = false, granted = false) => {
     if (!status || busy) return;
     const withModel = needsModel(text);
-    if (withModel && !consentValid) {
+    if (withModel && !consentValid && !granted) {
       setAsking({ text, ctx });
       return;
     }
@@ -193,7 +194,7 @@ export function useChat() {
     setConsent(c);
     const q = asking;
     setAsking(null);
-    if (q) setTimeout(() => void run(q.text, q.ctx), 0);
+    if (q) void run(q.text, q.ctx, false, true);
   };
 
   const revoke = () => {

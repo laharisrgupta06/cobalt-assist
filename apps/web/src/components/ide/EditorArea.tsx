@@ -115,12 +115,22 @@ function FileContent(p: Props & { path: string; diff: boolean }) {
         </div>
         <div className="min-h-0 flex-1">
           <DiffEditor
+            key={path}
             original={original}
             modified={value}
             language={lang}
             theme={editorThemeId(p.theme)}
             originalModelPath={`original://${path}`}
             modifiedModelPath={`compare://${path}`}
+            // @monaco-editor/react 4.7 disposes these models before the diff widget releases them on
+            // unmount, which throws. Keep them, and drop any stale copy before mounting so a reopened
+            // compare tab always shows current text.
+            keepCurrentOriginalModel
+            keepCurrentModifiedModel
+            beforeMount={(monaco) => {
+              for (const uri of [`original://${path}`, `compare://${path}`])
+                monaco.editor.getModel(monaco.Uri.parse(uri))?.dispose();
+            }}
             options={{
               readOnly: true,
               renderSideBySide: true,
@@ -192,7 +202,6 @@ function TabStrip(p: Props) {
               ) : null}
               <span className={`font-mono text-[13px] ${dirty ? "text-warn" : ""}`}>
                 {tabTitle(t)}
-                {t.kind === "diff" ? " ↔ original" : ""}
               </span>
               <span className="relative flex size-6 items-center justify-center">
                 {dirty ? (
