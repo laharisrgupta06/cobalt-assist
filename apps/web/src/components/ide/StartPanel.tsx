@@ -8,9 +8,12 @@ import { Kbd } from "../../ui/Feedback";
 import { BrandMark } from "./TitleBar";
 
 const KEYS: [string, string][] = [
+  ["Ctrl+K", "Edit the selection with AI"],
+  ["Alt+Enter / Esc", "Accept / reject an AI proposal"],
   ["Ctrl+L", "Focus the AI assistant"],
   ["Ctrl+Shift+E", "Explain the selection"],
   ["Ctrl+Shift+I", "Impact of the selected lines"],
+  ["Ctrl+Shift+T", "Generate tests for the selection"],
   ["F12", "Go to definition"],
   ["Ctrl+Shift+F", "Search the project"],
   ["Ctrl+B", "Toggle the sidebar"],

@@ -10,6 +10,7 @@ import {
   type AiStatus,
   type Conversation,
   type MessageRequest,
+  type ProposalV1,
 } from "../api/v1";
 import { needsModel } from "./commands";
 import {
@@ -27,6 +28,14 @@ export interface MessageContext {
   filePath?: string;
   selection?: Selection;
   scope?: string[];
+  /** Set by editor actions (Ctrl+K, revise); chat text uses slash commands instead. */
+  action?: NonNullable<MessageRequest["action"]>;
+  proposalId?: string;
+}
+
+export interface ChatOptions {
+  /** Called when an answer arrives with a change proposal. */
+  onProposal?: (p: ProposalV1) => void;
 }
 
 interface Consent {
@@ -61,7 +70,9 @@ function writeConsent(workspaceId: string, c: Consent | null) {
 let seq = 0;
 const nextId = () => `local-${Date.now()}-${++seq}`;
 
-export function useChat() {
+export function useChat(options: ChatOptions = {}) {
+  const opts = useRef(options);
+  opts.current = options;
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -104,7 +115,7 @@ export function useChat() {
   /** `granted`: the user consented in this same event, before React re-rendered with the new state. */
   const run = async (text: string, ctx: MessageContext, bypassCache = false, granted = false) => {
     if (!status || busy) return;
-    const withModel = needsModel(text);
+    const withModel = ctx.action ? ctx.action !== "impact" : needsModel(text);
     if (withModel && !consentValid && !granted) {
       setAsking({ text, ctx });
       return;
@@ -133,13 +144,19 @@ export function useChat() {
         ...(ctx.filePath ? { filePath: ctx.filePath } : {}),
         ...(ctx.filePath && ctx.selection ? { selection: ctx.selection } : {}),
         ...(ctx.scope?.length ? { scope: ctx.scope } : {}),
+        ...(ctx.action ? { action: ctx.action } : {}),
+        ...(ctx.proposalId ? { proposalId: ctx.proposalId } : {}),
         ...(bypassCache ? { bypassCache: true } : {}),
       };
       await streamMessage(
         status.workspaceId,
         conversationId,
         body,
-        (e) => patchLast((a) => applyEvent(a, e)),
+        (e) => {
+          patchLast((a) => applyEvent(a, e));
+          if (e.event === "completed" && e.data.proposal)
+            opts.current.onProposal?.(e.data.proposal);
+        },
         control.signal,
       );
       patchLast((a) => interrupted(a, "The connection closed before the answer finished."));
@@ -175,13 +192,15 @@ export function useChat() {
   const retry = () => {
     const last = [...items].reverse().find((i): i is UserItem => i.kind === "user");
     if (!last) return;
-    const { text, filePath, selection, scope } = last;
+    const { text, filePath, selection, scope, action, proposalId } = last;
     void run(
       text,
       {
         ...(filePath ? { filePath } : {}),
         ...(selection ? { selection } : {}),
         ...(scope ? { scope } : {}),
+        ...(action ? { action } : {}),
+        ...(proposalId ? { proposalId } : {}),
       },
       true,
     );

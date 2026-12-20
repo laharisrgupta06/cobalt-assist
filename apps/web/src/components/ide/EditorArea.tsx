@@ -2,22 +2,28 @@
  * Central workspace: the tab strip and the active tab. A file tab is the editable working copy; a compare
  * tab shows the original next to the working copy; the graph tab is the dependency graph.
  */
-import { DiffEditor } from "@monaco-editor/react";
 import { GitCompareArrows, Undo2, Waypoints, X } from "lucide-react";
-import { useEffect, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import type { GraphData, GraphNode, Hazard } from "../../api/types";
 import { parseTabId, tabTitle } from "../../ide/tabs";
 import { languageOf } from "../../ide/tree";
 import type { MapHighlight } from "../GraphView";
-import { editorThemeId } from "../../monaco/themes";
 import type { SymbolIndex } from "../../symbols";
 import type { Theme } from "../../theme/palette";
 import { ErrorNote } from "../../ui/ErrorNote";
 import { Pending } from "../../ui/Feedback";
 import { IconButton } from "../../ui/IconButton";
-import { Editor, type EditorAction, type EditorRange, type LineRange } from "../Editor";
+import {
+  Editor,
+  type EditorAction,
+  type EditorRange,
+  type LineRange,
+  type MonacoEditorInstance,
+} from "../Editor";
 import { GraphView } from "../GraphView";
 import type { Cursor } from "../StatusBar";
+import { CompareView } from "./CompareView";
+import { InlineLayer, type InlineAccess } from "./InlineLayer";
 
 export interface BufferAccess {
   value: (path: string) => string | undefined;
@@ -48,7 +54,10 @@ interface Props {
   graph: GraphData | null;
   highlight: MapHighlight | null;
   onGraphNode: (n: GraphNode) => void;
-  empty: React.ReactNode;
+  empty: ReactNode;
+  inline: InlineAccess;
+  /** Shown above the editor (the proposal under review). */
+  banner: ReactNode;
 }
 
 export function EditorArea(p: Props) {
@@ -56,6 +65,7 @@ export function EditorArea(p: Props) {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
       {p.tabs.length ? <TabStrip {...p} /> : null}
+      {p.banner}
       <div className="relative min-h-0 flex-1">
         {!tab ? (
           p.empty
@@ -73,14 +83,14 @@ export function EditorArea(p: Props) {
             </div>
           )
         ) : (
-          <FileContent {...p} path={tab.path} diff={tab.kind === "diff"} />
+          <FileContent {...p} path={tab.path} mode={tab.kind} />
         )}
       </div>
     </div>
   );
 }
 
-function FileContent(p: Props & { path: string; diff: boolean }) {
+function FileContent(p: Props & { path: string; mode: "file" | "diff" | "review" }) {
   const { buffers: b, path } = p;
   const value = b.value(path);
   const original = b.original(path);
@@ -106,62 +116,65 @@ function FileContent(p: Props & { path: string; diff: boolean }) {
       </div>
     );
   const lang = languageOf(path);
-  if (p.diff)
+  if (p.mode === "diff")
     return (
-      <div className="flex h-full flex-col">
-        <div className="flex h-8 shrink-0 items-center gap-4 border-b border-rule px-3 text-xs text-ink-3">
-          <span>Original (read-only)</span>
-          <span className="ml-auto">Working copy</span>
-        </div>
-        <div className="min-h-0 flex-1">
-          <DiffEditor
-            key={path}
-            original={original}
-            modified={value}
-            language={lang}
-            theme={editorThemeId(p.theme)}
-            originalModelPath={`original://${path}`}
-            modifiedModelPath={`compare://${path}`}
-            // @monaco-editor/react 4.7 disposes these models before the diff widget releases them on
-            // unmount, which throws. Keep them, and drop any stale copy before mounting so a reopened
-            // compare tab always shows current text.
-            keepCurrentOriginalModel
-            keepCurrentModifiedModel
-            beforeMount={(monaco) => {
-              for (const uri of [`original://${path}`, `compare://${path}`])
-                monaco.editor.getModel(monaco.Uri.parse(uri))?.dispose();
-            }}
-            options={{
-              readOnly: true,
-              renderSideBySide: true,
-              // Spacing matters in fixed-format COBOL, and "modified" must match what the diff shows.
-              ignoreTrimWhitespace: false,
-              fontFamily: "'JetBrains Mono Variable', ui-monospace, Menlo, monospace",
-              fontSize: p.largeText ? 16 : 13,
-              minimap: { enabled: false },
-              automaticLayout: true,
-              scrollBeyondLastLine: false,
-            }}
-          />
-        </div>
-      </div>
+      <CompareView
+        scheme="compare"
+        path={path}
+        language={lang}
+        left={{ label: "Original (read-only)", text: original }}
+        right={{ label: "Working copy", text: value }}
+        theme={p.theme}
+        largeText={p.largeText}
+      />
     );
+  if (p.mode === "review") {
+    const proposed = p.inline.pending?.changes[path];
+    if (proposed === undefined)
+      return (
+        <p className="p-4 text-sm text-ink-3">
+          No AI proposal for {path} is under review. Proposals appear here after Ctrl+K or /edit.
+        </p>
+      );
+    return (
+      <CompareView
+        scheme="proposal"
+        path={path}
+        language={lang}
+        left={{ label: "Working copy", text: value }}
+        right={{ label: "AI proposal (not applied)", text: proposed }}
+        theme={p.theme}
+        largeText={p.largeText}
+      />
+    );
+  }
+  return <EditableFile {...p} path={path} value={value} />;
+}
+
+/** The working-copy editor plus its inline AI layer; owns the Monaco instance it was given. */
+function EditableFile(p: Props & { path: string; value: string }) {
+  const [editor, setEditor] = useState<MonacoEditorInstance | null>(null);
+  const { buffers: b, path } = p;
   return (
-    <Editor
-      path={path}
-      content={value}
-      theme={p.theme}
-      largeText={p.largeText}
-      hazards={p.hazards.filter((h) => h.origin.file === path)}
-      impactLines={[]}
-      reveal={p.reveal && p.reveal.file === path ? p.reveal : null}
-      symbols={p.symbols}
-      onSelection={() => undefined}
-      onRange={p.onRange}
-      onCursor={p.onCursor}
-      onAction={p.onAction}
-      onChange={(v) => b.edit(path, v)}
-    />
+    <>
+      <Editor
+        path={path}
+        content={p.value}
+        theme={p.theme}
+        largeText={p.largeText}
+        hazards={p.hazards.filter((h) => h.origin.file === path)}
+        impactLines={[]}
+        reveal={p.reveal && p.reveal.file === path ? p.reveal : null}
+        symbols={p.symbols}
+        onSelection={() => undefined}
+        onRange={p.onRange}
+        onCursor={p.onCursor}
+        onAction={p.onAction}
+        onChange={(v) => b.edit(path, v)}
+        onEditor={setEditor}
+      />
+      <InlineLayer editor={editor} path={path} a={p.inline} />
+    </>
   );
 }
 
@@ -197,7 +210,7 @@ function TabStrip(p: Props) {
               }`}
             >
               {t.kind === "graph" ? <Waypoints size={14} strokeWidth={1.75} aria-hidden /> : null}
-              {t.kind === "diff" ? (
+              {t.kind === "diff" || t.kind === "review" ? (
                 <GitCompareArrows size={14} strokeWidth={1.75} aria-hidden />
               ) : null}
               <span className={`font-mono text-[13px] ${dirty ? "text-warn" : ""}`}>

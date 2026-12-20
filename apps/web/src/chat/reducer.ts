@@ -3,7 +3,7 @@
  * the turn's SSE events. Streamed tokens are provisional: `completed` replaces them with the server's text,
  * and `error` / `cancelled` discard them (docs/API_CONTRACTS.md).
  */
-import type { AiEvent, Answer, Conversation } from "../api/v1";
+import type { AiEvent, Answer, Conversation, MessageRequest } from "../api/v1";
 
 export interface Selection {
   startLine: number;
@@ -19,6 +19,8 @@ export interface UserItem {
   filePath?: string;
   selection?: Selection;
   scope?: string[];
+  action?: NonNullable<MessageRequest["action"]>;
+  proposalId?: string;
 }
 
 export type Phase = "starting" | "retrieving" | "generating" | "done" | "error" | "cancelled";

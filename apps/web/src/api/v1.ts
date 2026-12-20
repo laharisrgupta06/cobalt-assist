@@ -38,6 +38,8 @@ export const v1 = {
     }),
   proposal: (workspaceId: string, id: string) =>
     request<ProposalV1>(`${ws(workspaceId)}/proposals/${encodeURIComponent(id)}`),
+  rejectProposal: (workspaceId: string, id: string, revision: string) =>
+    post<ProposalV1>(`${ws(workspaceId)}/proposals/${encodeURIComponent(id)}/reject`, { revision }),
 };
 
 const EVENTS = new Set<AiEvent["event"]>([
