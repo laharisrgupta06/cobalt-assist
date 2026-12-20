@@ -6,21 +6,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { GraphNode, ImpactResponse, Origin } from "../../api/types";
+import type { ProposalV1 } from "../../api/v1";
+import { ProposalReviewContext } from "../../chat/proposalReview";
 import type { Selection } from "../../chat/reducer";
 import { useChat } from "../../chat/useChat";
+import { trimSelection } from "../../ide/selection";
 import { languageOf } from "../../ide/tree";
 import { useBuffers } from "../../ide/useBuffers";
 import { useEditorTabs } from "../../ide/useEditorTabs";
-import {
-  ASSISTANT_BOUNDS,
-  BOTTOM_BOUNDS,
-  SIDEBAR_BOUNDS,
-  useIdeLayout,
-} from "../../ide/useIdeLayout";
+import { useGlobalKeys } from "../../ide/useGlobalKeys";
+import { useIdeLayout } from "../../ide/useIdeLayout";
 import { mapHighlight, seedIdFor } from "../../impactView";
 import { useDisplayPrefs } from "../../theme/prefs";
-import { Splitter } from "../../ui/Splitter";
-import { useOverlayFocus } from "../../ui/useOverlayFocus";
 import { useDictionary } from "../../useDictionary";
 import { useWorkspace } from "../../useWorkspace";
 import { ChatPanel } from "../chat/ChatPanel";
@@ -33,20 +30,22 @@ import { BottomPanel, problemsOf } from "./BottomPanel";
 import { ChangesView } from "./ChangesView";
 import { EditorArea } from "./EditorArea";
 import { FileTree } from "./FileTree";
+import { IdeColumns } from "./IdeColumns";
 import { IdeStatusBar } from "./IdeStatusBar";
 import { SearchView } from "./SearchView";
 import { SettingsView } from "./SettingsView";
 import { Sidebar } from "./Sidebar";
 import { StartPanel } from "./StartPanel";
 import { TitleBar } from "./TitleBar";
-
-const OVERLAY = "absolute inset-y-0 z-30 flex flex-col border-rule shadow-xl";
+import { useInlineEditing } from "./useInlineEditing";
 
 export function IdeApp() {
   const { prefs, theme, update } = useDisplayPrefs();
   const L = useIdeLayout();
   const W = useWorkspace();
-  const chat = useChat();
+  // Proposals arrive on the chat stream; the handler is set once the proposal state exists below.
+  const receive = useRef<(p: ProposalV1) => void>(() => undefined);
+  const chat = useChat({ onProposal: (p) => receive.current(p) });
   const T = useEditorTabs();
   const scope = chat.status
     ? `${chat.status.workspaceId}@${chat.status.revision.slice(0, 16)}`
@@ -62,10 +61,6 @@ export function IdeApp() {
   const [impactSeed, setImpactSeed] = useState<ImpactSeed | null>(null);
   const [impact, setImpact] = useState<ImpactResponse | null>(null);
   const [highlightOn, setHighlightOn] = useState(true);
-  const sidebarRef = useRef<HTMLElement>(null);
-  const assistantRef = useRef<HTMLElement>(null);
-  useOverlayFocus(sidebarRef, L.narrow && L.sidebarOpen, () => L.setSidebar(false));
-  useOverlayFocus(assistantRef, L.narrow && L.assistantOpen, () => L.setAssistant(false));
 
   const file = T.currentFile;
   useEffect(() => {
@@ -86,6 +81,19 @@ export function IdeApp() {
     () => L.showActivity("dictionary"),
   );
   const local = useMemo(() => new Set(Object.keys(B.edits)), [B.edits]);
+  const { P, inline, review, banner, acceptKey } = useInlineEditing({
+    receive,
+    chat,
+    scope,
+    read: B.value,
+    load: B.load,
+    write: B.edit,
+    localEdits: local,
+    file,
+    openFile: (p) => open(p),
+    showReview: (p) => T.show({ kind: "review", path: p }),
+    showAssistant: () => L.setAssistant(true),
+  });
   const fileList = useMemo(() => W.files.map((f) => f.path), [W.files]);
 
   const focusChat = () => {
@@ -132,42 +140,20 @@ export function IdeApp() {
     else if (n.origin) open(n.origin.file, n.origin.line);
   };
 
-  // Global shortcuts. Capture phase so they work while Monaco has focus.
-  const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
-  keys.current = (e) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-    const k = e.key.toLowerCase();
-    const act = (f: () => void) => {
-      e.preventDefault();
-      e.stopPropagation();
-      f();
-    };
-    if (k === "l" && !e.shiftKey) act(focusChat);
-    else if (k === "b" && !e.shiftKey) act(() => L.setSidebar(!L.sidebarOpen));
-    else if (k === "j" && !e.shiftKey) act(() => L.setBottomOpen(!L.bottomOpen));
-    else if (k === "f" && e.shiftKey)
-      act(() => {
-        L.showActivity("search");
-        setSearchFocus(Date.now());
-      });
-  };
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => keys.current(e);
-    window.addEventListener("keydown", h, true);
-    return () => window.removeEventListener("keydown", h, true);
-  }, []);
+  useGlobalKeys({
+    focusChat,
+    toggleSidebar: () => L.setSidebar(!L.sidebarOpen),
+    togglePanel: () => L.setBottomOpen(!L.bottomOpen),
+    search: () => {
+      L.showActivity("search");
+      setSearchFocus(Date.now());
+    },
+    accept: acceptKey,
+  });
 
   if (W.loadError) return <LoadError message={W.loadError} onRetry={() => void W.reload()} />;
 
-  const selectionLines = range
-    ? {
-        start: range.startLine,
-        end:
-          range.endColumn === 1 && range.endLine > range.startLine
-            ? range.endLine - 1
-            : range.endLine,
-      }
-    : null;
+  const selectionLines = range ? { start: range.startLine, end: range.endLine } : null;
   const buffers = { ...B, local };
   const problems = problemsOf(W.repo, W.hazards);
   const firstTable = W.repo?.copybooks.flatMap((c) => c.tables)[0] ?? null;
@@ -192,6 +178,9 @@ export function IdeApp() {
           onOpen={(p) => open(p)}
           onCompare={(p) => T.show({ kind: "diff", path: p })}
           onRevert={B.revert}
+          applied={P.history}
+          onUndo={P.undo}
+          notice={P.pending ? null : P.notice}
         />
       }
       settings={
@@ -227,137 +216,95 @@ export function IdeApp() {
   );
 
   return (
-    <div className="flex h-full flex-col bg-paper text-ink">
-      <TitleBar
-        project={W.repo?.name ?? null}
-        ai={chat.status}
-        aiError={chat.statusError}
-        consented={!!chat.consent}
-        cobc={W.health?.cobc ?? null}
-        sidebarOpen={L.sidebarOpen}
-        bottomOpen={L.bottomOpen}
-        assistantOpen={L.assistantOpen}
-        onSidebar={() => L.setSidebar(!L.sidebarOpen)}
-        onBottom={() => L.setBottomOpen(!L.bottomOpen)}
-        onAssistant={() => L.setAssistant(!L.assistantOpen)}
-      />
-      <div className="relative flex min-h-0 flex-1">
-        <ActivityBar
-          active={L.activity}
+    <ProposalReviewContext.Provider value={review}>
+      <div className="flex h-full flex-col bg-paper text-ink">
+        <TitleBar
+          project={W.repo?.name ?? null}
+          ai={chat.status}
+          aiError={chat.statusError}
+          consented={!!chat.consent}
+          cobc={W.health?.cobc ?? null}
           sidebarOpen={L.sidebarOpen}
-          changes={B.modified.size}
-          onSelect={L.selectActivity}
+          bottomOpen={L.bottomOpen}
+          assistantOpen={L.assistantOpen}
+          onSidebar={() => L.setSidebar(!L.sidebarOpen)}
+          onBottom={() => L.setBottomOpen(!L.bottomOpen)}
+          onAssistant={() => L.setAssistant(!L.assistantOpen)}
         />
-        {L.sidebarOpen ? (
-          <aside
-            ref={sidebarRef}
-            aria-label="Sidebar"
-            className={
-              L.narrow
-                ? `${OVERLAY} left-12 w-[min(320px,80vw)] border-r`
-                : "flex shrink-0 flex-col"
-            }
-            style={L.narrow ? undefined : { width: L.sidebarW }}
-          >
-            {sidebar}
-          </aside>
-        ) : null}
-        {L.sidebarOpen && !L.narrow ? (
-          <Splitter
-            label="Resize sidebar"
-            edge="right"
-            size={L.sidebarW}
-            bounds={SIDEBAR_BOUNDS}
-            onSize={L.setSidebarW}
-          />
-        ) : null}
-        <main className="flex min-w-0 flex-1 flex-col border-l border-rule">
-          <EditorArea
-            tabs={T.tabs}
-            active={T.active}
-            onSelect={T.setActive}
-            onClose={T.close}
-            onCompare={(p) => T.show({ kind: "diff", path: p })}
-            buffers={buffers}
-            theme={theme}
-            largeText={prefs.largeText}
-            symbols={W.symbols}
-            hazards={W.hazards}
-            reveal={T.reveal}
-            onCursor={setCursor}
-            onRange={setRange}
-            onAction={onEditorAction}
-            graph={W.mapGraph}
-            highlight={mapHighlight(impact, highlightOn)}
-            onGraphNode={onGraphNode}
-            empty={
-              <StartPanel
-                repo={W.repo}
-                onOpen={(p) => open(p)}
-                onGraph={() => T.show({ kind: "graph" })}
-              />
-            }
-          />
-          {L.bottomOpen ? (
-            <>
-              <Splitter
-                label="Resize panel"
-                edge="top"
-                size={L.bottomH}
-                bounds={BOTTOM_BOUNDS}
-                onSize={L.setBottomH}
-              />
-              <div style={{ height: L.bottomH }} className="shrink-0 border-t border-rule">
-                <BottomPanel
-                  tab={L.bottomTab}
-                  onTab={L.setBottomTab}
-                  onClose={() => L.setBottomOpen(false)}
-                  problems={problems}
-                  onOpen={open}
-                />
-              </div>
-            </>
-          ) : null}
-        </main>
-        {L.assistantOpen && !L.narrow ? (
-          <Splitter
-            label="Resize AI assistant"
-            edge="left"
-            size={L.assistantW}
-            bounds={ASSISTANT_BOUNDS}
-            onSize={L.setAssistantW}
-          />
-        ) : null}
-        <aside
-          ref={assistantRef}
-          hidden={!L.assistantOpen}
-          aria-label="AI assistant panel"
-          className={
-            L.narrow
-              ? `${OVERLAY} right-0 w-[min(420px,100%)] border-l`
-              : "flex shrink-0 flex-col border-l border-rule"
+        <IdeColumns
+          layout={L}
+          activityBar={
+            <ActivityBar
+              active={L.activity}
+              sidebarOpen={L.sidebarOpen}
+              changes={B.modified.size}
+              onSelect={L.selectActivity}
+            />
           }
-          style={L.narrow ? undefined : { width: L.assistantW }}
-        >
-          <ChatPanel
-            chat={chat}
-            files={fileList}
-            currentFile={file}
-            selection={range}
-            focusNonce={chatFocus}
-            prefill={prefill}
-            onCite={(c) => open(c.file, c.start, c.end)}
-          />
-        </aside>
+          sidebar={sidebar}
+          editor={
+            <EditorArea
+              tabs={T.tabs}
+              active={T.active}
+              onSelect={T.setActive}
+              onClose={T.close}
+              onCompare={(p) => T.show({ kind: "diff", path: p })}
+              buffers={buffers}
+              theme={theme}
+              largeText={prefs.largeText}
+              symbols={W.symbols}
+              hazards={W.hazards}
+              reveal={T.reveal}
+              onCursor={setCursor}
+              onRange={(r) => {
+                const lines = (B.value(file ?? "") ?? "").split("\n");
+                setRange(r && trimSelection(r, (n) => lines[n - 1]?.length ?? 0));
+              }}
+              onAction={onEditorAction}
+              graph={W.mapGraph}
+              highlight={mapHighlight(impact, highlightOn)}
+              onGraphNode={onGraphNode}
+              inline={inline}
+              banner={banner}
+              empty={
+                <StartPanel
+                  repo={W.repo}
+                  onOpen={(p) => open(p)}
+                  onGraph={() => T.show({ kind: "graph" })}
+                />
+              }
+            />
+          }
+          panel={
+            <BottomPanel
+              tab={L.bottomTab}
+              onTab={L.setBottomTab}
+              onClose={() => L.setBottomOpen(false)}
+              problems={problems}
+              onOpen={open}
+            />
+          }
+          assistant={
+            <ChatPanel
+              chat={chat}
+              files={fileList}
+              currentFile={file}
+              selection={range}
+              focusNonce={chatFocus}
+              prefill={prefill}
+              onCite={(c) => open(c.file, c.start, c.end)}
+            />
+          }
+        />
+        <IdeStatusBar
+          revision={chat.status?.revision ?? null}
+          modified={B.modified.size}
+          file={file}
+          language={file ? languageOf(file) : null}
+          cursor={cursor}
+          onChanges={() => L.showActivity("history")}
+        />
       </div>
-      <IdeStatusBar
-        revision={chat.status?.revision ?? null}
-        modified={B.modified.size}
-        file={file}
-        language={file ? languageOf(file) : null}
-        cursor={cursor}
-        onChanges={() => L.showActivity("history")}
-      />
-    </div>
+    </ProposalReviewContext.Provider>
   );
 }

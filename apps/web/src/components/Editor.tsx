@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Hazard } from "../api/types";
 import { COBOL_ID } from "../monaco/cobol-language";
 import { columnZone } from "../monaco/columns";
+import { ctrlKeys } from "../monaco/keys";
 import { monaco } from "../monaco/setup";
 import { editorThemeId } from "../monaco/themes";
 import { symbolMarkdown, type SymbolIndex } from "../symbols";
@@ -42,6 +43,8 @@ interface Props {
   onChange?: (value: string) => void;
   /** The exact selection (1-based, end column exclusive), or null when empty. */
   onRange?: (r: EditorRange | null) => void;
+  /** Gives the IDE the Monaco instance for its own actions, widgets and decorations. */
+  onEditor?: (editor: MonacoEditorInstance) => void;
 }
 
 export interface EditorRange {
@@ -52,6 +55,7 @@ export interface EditorRange {
 }
 
 type Ed = Parameters<OnMount>[0];
+export type MonacoEditorInstance = Ed;
 
 export function Editor(props: Props) {
   const ed = useRef<Ed | null>(null);
@@ -69,6 +73,7 @@ export function Editor(props: Props) {
   const onMount: OnMount = (editor) => {
     ed.current = editor;
     setReady((n) => n + 1);
+    live.current.onEditor?.(editor);
     editor.onDidChangeCursorPosition((e) => {
       const c = { line: e.position.lineNumber, column: e.position.column };
       setCursor(c);
@@ -109,7 +114,7 @@ export function Editor(props: Props) {
       label: "CobaltAssist: Explain selection",
       contextMenuGroupId: "cobalt",
       contextMenuOrder: 1,
-      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyE],
+      keybindings: ctrlKeys(monaco.KeyCode.KeyE, true),
       run: () => {
         const r = rangeOf();
         if (r) live.current.onAction({ kind: "explain", file: live.current.path, range: r });
@@ -120,7 +125,7 @@ export function Editor(props: Props) {
       label: "CobaltAssist: Impact of these lines",
       contextMenuGroupId: "cobalt",
       contextMenuOrder: 2,
-      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyI],
+      keybindings: ctrlKeys(monaco.KeyCode.KeyI, true),
       run: () => {
         const r = rangeOf();
         if (r) live.current.onAction({ kind: "impact", file: live.current.path, range: r });
@@ -244,6 +249,8 @@ export function Editor(props: Props) {
       ) : null}
       <div className="min-h-0 flex-1">
         <MonacoEditor
+          // Monaco mounts its context menu beside .monaco-editor; this class gives it the theme colours.
+          className="monaco-component"
           path={props.path}
           value={props.content}
           language={isCobol ? COBOL_ID : props.path.endsWith(".json") ? "json" : "plaintext"}

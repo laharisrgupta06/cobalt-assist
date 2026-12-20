@@ -5,6 +5,7 @@
 import { ChevronRight, FilePen, ListChecks, Waypoints } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Answer } from "../../api/v1";
+import { useProposalReview } from "../../chat/proposalReview";
 import { CodeBlock } from "../CodeBlock";
 
 function Card({
@@ -55,13 +56,30 @@ export function ProposalCard({
 }) {
   const [diff, setDiff] = useState(false);
   const files = Object.keys(p.changes);
+  const review = useProposalReview();
+  const state = review?.stateOf(p.id) ?? null;
+  const badge =
+    state === "reviewing"
+      ? "under review in the editor"
+      : state === "applied"
+        ? "applied locally"
+        : p.status;
   return (
     <Card
       icon={FilePen}
       title="Change proposal"
-      badge={<span className="text-ink-3">{p.status}</span>}
+      badge={<span className="text-ink-3">{badge}</span>}
     >
       {p.summary ? <p className="text-ink">{p.summary}</p> : null}
+      {review && p.status === "pending" && state === null ? (
+        <button
+          type="button"
+          onClick={() => review.review(p)}
+          className="self-start rounded-sm border border-accent px-2 py-0.5 text-xs text-accent hover:bg-accent-tint"
+        >
+          Review in the editor
+        </button>
+      ) : null}
       <List title={`Files (${files.length})`} items={files} mono />
       <p className="text-xs text-ink-3">
         {p.edits.length} edit{p.edits.length === 1 ? "" : "s"}, anchored to the original lines.
