@@ -1,0 +1,293 @@
+import { Router, type ErrorRequestHandler } from "express";
+import { z } from "zod";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { Sessions, snapshot, guard, Fault, requireValid } from "../ai/sessions.js";
+import { respond } from "../ai/assistant.js";
+import {
+  messageZ,
+  createZ,
+  revisionZ,
+  type AiStatus,
+  type StreamPayloads,
+  type EventName,
+} from "../ai/contracts.js";
+import { criteriaZ, checked, assess, fieldsFor, type Criteria } from "../ai/criteria.js";
+import { draft, type ProposalV1 } from "../ai/drafts.js";
+import { outputCatalogue } from "../ai/tasks/change.js";
+import { LlmUnavailableError } from "../ai/llm.js";
+import { ProviderError } from "../ai/provider.js";
+import { cobol } from "../ai/language.js";
+import type { Services } from "../services.js";
+import { datasetLayout } from "../characterize/repo-models.js";
+import { validate } from "../characterize/harness.js";
+import { openSse } from "../sse.js";
+
+function failure(e: unknown) {
+  if (e instanceof Fault) return e;
+  if (e instanceof z.ZodError)
+    return new Fault(
+      400,
+      "invalid",
+      e.issues.map((i) => i.path.join(".") + " " + i.message).join(", "),
+    );
+  if (e instanceof LlmUnavailableError || e instanceof ProviderError)
+    return new Fault(
+      503,
+      "unavailable",
+      e instanceof LlmUnavailableError ? e.message : "Provider unavailable. Retry or use /impact.",
+    );
+  return new Fault(500, "internal", "Could not complete request");
+}
+export function intelligence(s: Services, execute: typeof validate = validate) {
+  const router = Router(),
+    r = Router();
+  const ws = s.repo.workspace,
+    revision = snapshot(s);
+  const sessions = new Sessions(s.cfg.COBALT_HOME, ws.id, revision);
+  const criteriaDir = join(s.cfg.COBALT_HOME, "criteria", ws.id, revision);
+  function loadCriteria(id: string) {
+    if (!z.uuid().safeParse(id).success) return;
+    const path = join(criteriaDir, id + ".json");
+    if (existsSync(path)) return checked(s, JSON.parse(readFileSync(path, "utf8")));
+  }
+  const drafts = sessions.drafts;
+  // A previous process's execution environment may differ. Require a fresh run to accept.
+  const reviewed = new Set<string>();
+  const busy = new Set<string>();
+  const check = (id: string) => guard(s, id, revision);
+  function get(id: string) {
+    const p = drafts.get(id);
+    if (!p) throw new Fault(404, "missing", "Unknown proposal");
+    return p;
+  }
+  function lock(p: ProposalV1) {
+    if (busy.has(p.id) || p.status !== "pending")
+      throw new Fault(409, "inactive", "Proposal unavailable");
+    busy.add(p.id);
+  }
+  router.get("/status", (_req, res) =>
+    res.json({
+      workspaceId: ws.id,
+      revision,
+      provider: s.llm.providerId,
+      destination: new URL(s.cfg.LLM_BASE_URL).origin,
+      configured: s.llm.configured,
+      models: s.cfg.LLM_MODELS,
+      language: cobol.id,
+      capabilities: cobol.capabilities,
+      catalogue: outputCatalogue(s),
+    } satisfies AiStatus),
+  );
+  router.use(
+    "/workspaces/:workspaceId",
+    (req, _res, next) => {
+      if (req.params.workspaceId !== ws.id) throw new Fault(404, "missing", "Unknown workspace");
+      next();
+    },
+    r,
+  );
+  r.get("/conversations", (_, res) => res.json([...sessions.conversations.values()]));
+  r.post("/conversations", (req, res) => {
+    const m = createZ.parse(req.body);
+    check(m.revision);
+    res.status(201).json(sessions.create(m.title));
+  });
+  r.get("/conversations/:id", (req, res) => res.json(sessions.get(req.params.id)));
+  r.delete("/conversations/:id", (req, res) => {
+    const c = sessions.get(req.params.id);
+    sessions.active.get(c.id)?.abort();
+    sessions.conversations.delete(c.id);
+    for (const [id, p] of drafts) if (p.conversationId === c.id) drafts.delete(id);
+    sessions.save();
+    res.sendStatus(204);
+  });
+  r.post("/conversations/:id/cancel", (req, res) => {
+    sessions.active.get(sessions.get(req.params.id).id)?.abort();
+    res.sendStatus(204);
+  });
+  r.post("/conversations/:id/messages{/stream}", async (req, res) => {
+    const c = sessions.get(String(req.params.id));
+    const m = messageZ.parse(req.body);
+    check(m.revision);
+    if (sessions.active.has(c.id)) throw new Fault(409, "busy", "Generation in progress");
+    const parent = m.proposalId ? get(m.proposalId) : undefined;
+    const approved = m.criteriaId ? loadCriteria(m.criteriaId) : undefined;
+    requireValid(!m.criteriaId || (approved && !parent), "Unknown or immutable criteria");
+    if (parent) {
+      requireValid(parent.conversationId === c.id, "Different conversation");
+      lock(parent);
+    }
+    const control = new AbortController();
+    sessions.active.set(c.id, control);
+    res.once("close", () => control.abort());
+    const stream = req.path.endsWith("/stream") ? openSse(res) : undefined;
+    const emit = <K extends EventName>(name: K, data: StreamPayloads[K]) => {
+      if (!res.destroyed) stream?.send(name, data);
+    };
+    try {
+      emit("request_started", { conversationId: c.id });
+      const answer = await respond(s, c, m, control.signal, emit, parent, approved);
+      control.signal.throwIfAborted();
+      check(m.revision);
+      const { proposal, criteria: proposed, impact, ...turn } = answer;
+      if (proposal) {
+        if (parent) parent.status = "superseded";
+        drafts.set(proposal.id, proposal);
+      }
+      sessions.commit(c, m, turn);
+      for (const x of turn.citations) emit("citation", x);
+      if (proposal) {
+        emit("proposal_ready", { proposalId: proposal.id });
+        emit("validation_required", { checks: proposal.requiredValidation });
+      }
+      if (stream) emit("completed", answer);
+      else res.json(answer);
+    } catch (e) {
+      const err = control.signal.aborted ? new Fault(409, "cancelled", "Cancelled") : failure(e);
+      if (!stream) throw err;
+      emit(err.code === "cancelled" ? "cancelled" : "error", {
+        code: err.code,
+        error: err.message,
+      });
+    } finally {
+      if (parent) busy.delete(parent.id);
+      sessions.active.delete(c.id);
+      stream?.end();
+    }
+  });
+  r.post("/criteria", (req, res) => {
+    const b = revisionZ.extend({ confirmed: z.literal(true), criteria: criteriaZ }).parse(req.body);
+    check(b.revision);
+    let rules: Criteria;
+    try {
+      rules = checked(s, b.criteria);
+    } catch (e) {
+      throw new Fault(400, "invalid", e instanceof Error ? e.message : "Invalid criteria");
+    }
+    const id = randomUUID(),
+      dir = criteriaDir;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, id + ".json"), JSON.stringify(rules), { flag: "wx" });
+
+    res.json({ criteriaId: id });
+  });
+  r.get("/proposals/:id", (req, res) => res.json(get(req.params.id)));
+  r.post("/proposals/:id/accept", (req, res) => {
+    const b = revisionZ
+      .extend({ runId: z.string().min(1), confirmed: z.literal(true) })
+      .parse(req.body);
+    check(b.revision);
+    const p = get(req.params.id);
+    if (
+      !reviewed.has(b.runId) ||
+      p.validation?.result.runId !== b.runId ||
+      p.validation.verdict !== "pass"
+    )
+      throw new Fault(409, "unvalidated", "Review a passing run first");
+    lock(p);
+    try {
+      for (const [file, text] of Object.entries(p.changes))
+        s.manager.writeWorkingFile(ws, file, text);
+      p.status = "accepted";
+      sessions.save();
+      res.json(p);
+    } catch (error) {
+      p.status = "pending";
+      s.manager.reset(ws.id);
+      throw error;
+    } finally {
+      busy.delete(p.id);
+    }
+  });
+  r.post("/proposals/:id/reject", (req, res) => {
+    check(revisionZ.parse(req.body).revision);
+    const p = get(req.params.id);
+    lock(p);
+    p.status = "rejected";
+    sessions.save();
+    busy.delete(p.id);
+    res.json(p);
+  });
+  r.post("/proposals/:id/validate", async (req, res) => {
+    check(revisionZ.parse(req.body).revision);
+    const p = get(req.params.id);
+    lock(p);
+    try {
+      // Recheck persisted anchors and scope before handing changes to the runner.
+      const rebuilt = draft(
+        s,
+        p.conversationId,
+        {
+          revision,
+          instruction: p.instruction,
+          scope: p.scope,
+          newFiles: p.newFiles,
+          filePath: p.filePath,
+          selection: p.selection,
+        },
+        checked(s, p.criteria),
+        { summary: p.summary, edits: p.edits, warnings: [], assumptions: p.assumptions },
+      );
+      requireValid(
+        JSON.stringify(rebuilt.changes) === JSON.stringify(p.changes),
+        "Draft changed. Regenerate.",
+      );
+      p.validation = undefined;
+      const result = await execute(
+        {
+          workspace: ws,
+          changes: p.changes,
+          source: "ai",
+          label: p.id,
+          intent: rebuilt.intent,
+          request: p.instruction,
+        },
+        s,
+      );
+      check(p.revision);
+      const sources = new Set(ws.manifest.executables.flatMap((x) => [x.main, ...x.link]));
+      const uncovered = Object.keys(p.changes).filter(
+        (f) =>
+          !sources.has(f) &&
+          !s.repo.analysis.programs.some(
+            (x) => sources.has(x.model.file) && x.model.data.items.some((i) => i.origin.file === f),
+          ),
+      );
+      p.validation = assess(
+        result,
+        p.criteria,
+        fieldsFor(s),
+        uncovered.map((f) => "Build coverage unknown for " + f),
+      );
+      for (const rule of p.criteria.rules) {
+        const ds = ws.manifest.datasets[rule.dataset]!;
+        const layout = datasetLayout(ws.baseline, ws.manifest, ds.layout, ds.key);
+        const record = layout?.data.items.find((i) => i.id === layout.recordId);
+        const matches = layout?.data.items.filter(
+          (i) => i.name === rule.field && i.path[0] === record?.name,
+        );
+        if (matches?.length === 1)
+          for (const row of p.validation.assertions)
+            if (row.id === rule.id) row.source = { ...matches[0]!.origin, revision };
+      }
+      const c = sessions.get(p.conversationId);
+      c.lastValidation = { runId: result.runId, verdict: p.validation.verdict };
+      sessions.save();
+      const dir = join(s.cfg.COBALT_HOME, "ai-validation", ws.id);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, result.runId + ".json"), JSON.stringify(p));
+      reviewed.add(result.runId);
+      res.json(p.validation);
+    } finally {
+      busy.delete(p.id);
+    }
+  });
+  const errors: ErrorRequestHandler = (e, _req, res, _next) => {
+    const err = failure(e);
+    res.status(err.status).json({ code: err.code, error: err.message });
+  };
+  router.use(errors);
+  return router;
+}

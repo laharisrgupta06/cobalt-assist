@@ -1,0 +1,2 @@
+# Integration ownership
+Advaith owns AI v1, retrieval, assertions, proposals, repair and their tests. Sushant owns Monaco, provider consent, POST SSE rendering, review and approval UI. Abhiram owns workspace identity, fresh snapshots, manifests, compiler isolation, fixtures, job results and final integration. Integrate shared types first, workspace resolution next, then UI and end-to-end rehearsal. Keep app.ts and core exports additive. Never conflate a v1 draft with legacy pending approval.

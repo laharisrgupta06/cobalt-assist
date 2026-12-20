@@ -1,0 +1,129 @@
+import { z } from "zod";
+import type { IntentSpec, RepoAnalysis, ProposedEdit } from "@cobalt/core";
+import type { ValidationResult, ValidationRequest } from "../characterize/harness.js";
+import type { Answer } from "./assistant.js";
+import type { Criteria } from "./criteria.js";
+import type { outputCatalogue } from "./tasks/change.js";
+import type { LanguageAdapter } from "./language.js";
+import type { Services } from "../services.js";
+import type { CitationCheck } from "./verify.js";
+import type { LlmMeta } from "./llm.js";
+export const actions = [
+  "question",
+  "explain",
+  "lookup",
+  "impact",
+  "debug",
+  "plan",
+  "generate",
+  "edit",
+  "refactor",
+  "test",
+  "repair",
+  "revise",
+  "assertions",
+] as const;
+export const revisionZ = z.strictObject({ revision: z.string().min(1) });
+const line = z.number().int().positive();
+export const createZ = revisionZ.extend({ title: z.string().trim().min(1).max(120).optional() });
+export const messageZ = revisionZ.extend({
+  instruction: z.string().trim().min(1).max(4000),
+  provider: z.string().optional(),
+  action: z.enum(actions).optional(),
+  filePath: z.string().optional(),
+  selection: z
+    .strictObject({ startLine: line, endLine: line, startColumn: line, endColumn: line })
+    .optional(),
+  scope: z.array(z.string()).max(12).optional(),
+  newFiles: z.array(z.string()).max(6).optional(),
+  proposalId: z.string().optional(),
+  criteriaId: z.string().optional(),
+  bypassCache: z.boolean().optional(),
+});
+export type MessageRequest = z.infer<typeof messageZ>;
+export type CreateConversation = z.infer<typeof createZ>;
+export type Action = (typeof actions)[number];
+export type Citation = CitationCheck & { revision: string };
+export interface AiStatus {
+  workspaceId: string;
+  revision: string;
+  provider: string;
+  destination: string;
+  configured: boolean;
+  models: string[];
+  language: string;
+  capabilities: LanguageAdapter<RepoAnalysis>["capabilities"];
+  catalogue: ReturnType<typeof outputCatalogue>;
+}
+export type ConfirmCriteria = { revision: string; confirmed: true; criteria: Criteria };
+export type CriteriaReceipt = { criteriaId: string };
+export type ProposalRequest = { revision: string };
+export interface StreamPayloads {
+  request_started: { conversationId: string };
+  retrieving_context: { action: Action };
+  context_ready: ContextInfo;
+  generating: { action: Action };
+  token: { text: string };
+  citation: Citation;
+  proposal_ready: { proposalId: string };
+  validation_required: { checks: string[] };
+  completed: Answer;
+  cancelled: ApiFailure;
+  error: ApiFailure;
+}
+export type EventName = keyof StreamPayloads;
+export type AiEvent = { [K in EventName]: { event: K; data: StreamPayloads[K] } }[EventName];
+export type AcceptRequest = ProposalRequest & { runId: string; confirmed: true };
+export interface ApiFailure {
+  code: string;
+  error: string;
+}
+export interface ContextInfo {
+  refs: string[];
+  symbols: string[];
+  tokens: number;
+  dropped: number;
+}
+export interface Turn {
+  role: "user" | "assistant";
+  text: string;
+  action: Action;
+  citations: Citation[];
+  context?: ContextInfo;
+  meta?: LlmMeta;
+  proposalId?: string;
+  warnings: string[];
+}
+export interface Conversation {
+  id: string;
+  workspaceId: string;
+  revision: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: Turn[];
+  summary: string;
+  proposals: string[];
+  lastValidation?: Pick<ValidationResult, "runId" | "verdict">;
+}
+export interface Draft {
+  id: string;
+  workspaceId: string;
+  revision: string;
+  instruction: string;
+  summary: string;
+  assumptions: string[];
+  warnings: string[];
+  edits: (ProposedEdit & { explanation: string })[];
+  changes: Record<string, string>;
+  originals: Record<string, string>;
+  diff: string;
+  status: "accepted" | "pending" | "superseded" | "rejected";
+  intent: IntentSpec;
+  requiredValidation: string[];
+}
+export interface WorkspacePort {
+  resolve(id: string): Services;
+  snapshot(id: string): { revision: string; analysis: RepoAnalysis };
+  execute(request: ValidationRequest): Promise<ValidationResult>;
+}
