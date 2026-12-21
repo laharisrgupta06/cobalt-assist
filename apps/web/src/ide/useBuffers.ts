@@ -1,11 +1,10 @@
 /**
  * Editable working copies. Each opened file has the imported original (`baseline`, never edited), the
  * server's working copy (`base`) and the developer's local edits. Local edits live in the browser and
- * persist per workspace revision in localStorage; they are not written to the server (the AI v1 routes
- * refuse requests while the server's working copy differs from the original; see docs/FRONTEND_PLAN.md).
+ * persist per workspace revision in localStorage; Save all commits the batch against the indexed revision.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../api/client";
+import { api, setDirty } from "../api/client";
 
 interface Loaded {
   original: string;
@@ -37,6 +36,10 @@ export function useBuffers(scope: string | null) {
   const [store, setStore] = useState(() => ({ scope, edits: readEdits(scope) }));
   if (store.scope !== scope) setStore({ scope, edits: readEdits(scope) });
   const edits = store.edits;
+  useEffect(() => {
+    setDirty(Object.keys(edits).length > 0);
+    return () => setDirty(false);
+  }, [edits]);
   const setEdits = useCallback(
     (f: (e: Edits) => Edits) => setStore((s) => ({ ...s, edits: f(s.edits) })),
     [],

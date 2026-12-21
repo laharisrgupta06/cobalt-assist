@@ -1,0 +1,206 @@
+{
+  "runId": "2026-12-20T07-36-09-411Z-d426bb2a",
+  "verdict": "pass",
+  "cases": [
+    {
+      "id": "0001",
+      "name": "Statement for 0001",
+      "category": "business-rule",
+      "source": "src/PROCESS.cbl#200-TRANSACTION",
+      "input": {
+        "ACCOUNTS": "0001S000200000",
+        "TRANSACTIONS": "0001W000099900"
+      },
+      "expected": {
+        "baseline": "0001SACCEPT000100100",
+        "candidate": "0001SACCEPT000100100"
+      },
+      "actual": {
+        "baseline": "0001SACCEPT000100100",
+        "candidate": "0001SACCEPT000100100"
+      },
+      "status": "pass",
+      "failure": null
+    },
+    {
+      "id": "0002",
+      "name": "Statement for 0002",
+      "category": "business-rule",
+      "source": "src/PROCESS.cbl#200-TRANSACTION",
+      "input": {
+        "ACCOUNTS": "0002S000200000",
+        "TRANSACTIONS": "0002W000100000"
+      },
+      "expected": {
+        "baseline": "0002SACCEPT000100000",
+        "candidate": "0002SACCEPT000100000"
+      },
+      "actual": {
+        "baseline": "0002SACCEPT000100000",
+        "candidate": "0002SACCEPT000100000"
+      },
+      "status": "pass",
+      "failure": null
+    },
+    {
+      "id": "0003",
+      "name": "Statement for 0003",
+      "category": "business-rule",
+      "source": "src/PROCESS.cbl#200-TRANSACTION",
+      "input": {
+        "ACCOUNTS": "0003S000200000",
+        "TRANSACTIONS": "0003W000100100"
+      },
+      "expected": {
+        "baseline": "0003SACCEPT000099900",
+        "candidate": "0003SREJECT000200000"
+      },
+      "actual": {
+        "baseline": "0003SACCEPT000099900",
+        "candidate": "0003SREJECT000200000"
+      },
+      "status": "pass",
+      "failure": null
+    },
+    {
+      "id": "0004",
+      "name": "Statement for 0004",
+      "category": "business-rule",
+      "source": "src/PROCESS.cbl#200-TRANSACTION",
+      "input": {
+        "ACCOUNTS": "0004C000200000",
+        "TRANSACTIONS": "0004W000100100"
+      },
+      "expected": {
+        "baseline": "0004CACCEPT000099900",
+        "candidate": "0004CACCEPT000099900"
+      },
+      "actual": {
+        "baseline": "0004CACCEPT000099900",
+        "candidate": "0004CACCEPT000099900"
+      },
+      "status": "pass",
+      "failure": null
+    },
+    {
+      "id": "0005",
+      "name": "Statement for 0005",
+      "category": "business-rule",
+      "source": "src/PROCESS.cbl#200-TRANSACTION",
+      "input": {
+        "ACCOUNTS": "0005S000200000",
+        "TRANSACTIONS": "0005W000200001"
+      },
+      "expected": {
+        "baseline": "0005SREJECT000200000",
+        "candidate": "0005SREJECT000200000"
+      },
+      "actual": {
+        "baseline": "0005SREJECT000200000",
+        "candidate": "0005SREJECT000200000"
+      },
+      "status": "pass",
+      "failure": null
+    },
+    {
+      "id": "0006",
+      "name": "Statement for 0006",
+      "category": "business-rule",
+      "source": "src/PROCESS.cbl#200-TRANSACTION",
+      "input": {
+        "ACCOUNTS": "0006S000200000",
+        "TRANSACTIONS": "0006N000000000"
+      },
+      "expected": {
+        "baseline": "0006SNOOP  000200000",
+        "candidate": "0006SNOOP  000200000"
+      },
+      "actual": {
+        "baseline": "0006SNOOP  000200000",
+        "candidate": "0006SNOOP  000200000"
+      },
+      "status": "pass",
+      "failure": null
+    },
+    {
+      "id": "0007",
+      "name": "Statement for 0007",
+      "category": "business-rule",
+      "source": "src/PROCESS.cbl#200-TRANSACTION",
+      "input": {
+        "ACCOUNTS": "0007S000200000",
+        "TRANSACTIONS": "0007D000012345"
+      },
+      "expected": {
+        "baseline": "0007SACCEPT000212345",
+        "candidate": "0007SACCEPT000212345"
+      },
+      "actual": {
+        "baseline": "0007SACCEPT000212345",
+        "candidate": "0007SACCEPT000212345"
+      },
+      "status": "pass",
+      "failure": null
+    },
+    {
+      "id": "0008",
+      "name": "Statement for 0008",
+      "category": "business-rule",
+      "source": "src/PROCESS.cbl#200-TRANSACTION",
+      "input": {
+        "ACCOUNTS": "0008S000200000",
+        "TRANSACTIONS": "0008I000000000"
+      },
+      "expected": {
+        "baseline": "0008SACCEPT000204000",
+        "candidate": "0008SACCEPT000204000"
+      },
+      "actual": {
+        "baseline": "0008SACCEPT000204000",
+        "candidate": "0008SACCEPT000204000"
+      },
+      "status": "pass",
+      "failure": null
+    },
+    {
+      "id": "0009",
+      "name": "Statement for 0009",
+      "category": "business-rule",
+      "source": "src/PROCESS.cbl#200-TRANSACTION",
+      "input": {
+        "ACCOUNTS": "0009S000200000",
+        "TRANSACTIONS": "0009W000100001"
+      },
+      "expected": {
+        "baseline": "0009SACCEPT000099999",
+        "candidate": "0009SREJECT000200000"
+      },
+      "actual": {
+        "baseline": "0009SACCEPT000099999",
+        "candidate": "0009SREJECT000200000"
+      },
+      "status": "pass",
+      "failure": null
+    },
+    {
+      "id": "0010",
+      "name": "Statement for 0010",
+      "category": "business-rule",
+      "source": "src/PROCESS.cbl#200-TRANSACTION",
+      "input": {
+        "ACCOUNTS": "0010S000200000",
+        "TRANSACTIONS": "0010W000099999"
+      },
+      "expected": {
+        "baseline": "0010SACCEPT000100001",
+        "candidate": "0010SACCEPT000100001"
+      },
+      "actual": {
+        "baseline": "0010SACCEPT000100001",
+        "candidate": "0010SACCEPT000100001"
+      },
+      "status": "pass",
+      "failure": null
+    }
+  ]
+}

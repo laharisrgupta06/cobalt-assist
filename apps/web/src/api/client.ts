@@ -17,6 +17,33 @@ import type {
   SymbolInfo,
 } from "./types";
 
+// Keep each tab on its own project. Without a project, preserve the original API.
+const selected =
+  typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("project");
+const base =
+  selected && /^(payroll|banking|[a-f0-9-]{36})$/.test(selected)
+    ? "/api/projects/" + selected
+    : "/api";
+
+export const projectMode =
+  base === "/api" || selected === "payroll"
+    ? "payroll"
+    : selected === "banking"
+      ? "banking"
+      : "analysis";
+
+let dirty = false;
+export function setDirty(value: boolean) {
+  dirty = value;
+}
+function checkSynced(path: string) {
+  if (
+    dirty &&
+    /\/(messages(?:\/stream)?|validate|accept|lineage(?:\/review)?|criteria)$/.test(path)
+  )
+    throw new Error("Save all local edits before using AI or validating changes.");
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -29,7 +56,8 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, init);
+  checkSynced(path);
+  const res = await fetch(`${base}${path}`, init);
   const text = await res.text();
   let body: unknown;
   try {
@@ -81,7 +109,8 @@ export interface SseHandlers {
 
 /** POST a JSON body and dispatch each Server-Sent Event as it arrives. */
 export async function postSse(path: string, body: unknown, h: SseHandlers): Promise<void> {
-  const res = await fetch(`/api${path}`, {
+  checkSynced(path);
+  const res = await fetch(`${base}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify(body),
