@@ -65,6 +65,19 @@ This was one real session (3 live model calls):
    - After that, `/readiness` reported `workspace: false`, and even creating a conversation returned `409 stale`. That is the blocker below.
    - I then reset the server copy from the UI.
 
+### Added later on 21 Dec (no backend changes)
+
+All tested in the browser against the real backend; one extra live model call (gpt-oss-120b, 6.6 s).
+
+- **Dependency graph** (frontend plan §4.7):
+  - Direct dependencies of the selection have a solid outline and edges; indirect ones (reached through another program, copybook or dataset, including another program's fields) are dashed. From TAXSLAB: FORM16 and TAXCALC are direct; PAYROLL, PAYRPT, PAYSLIPS, DEPTRPT and FORM16OUT are indirect.
+  - Hazard badges per program (H/M/L counts from the analyser), filters by kind, "Only affected", and a large-text projector mode that keeps the zoom at 100% or more.
+  - Click a node for a details card: the analyser's "why affected" path, the program's hazards with source links, Open source and "Show impact from here". Double-click opens the source.
+  - Field tracer: search a data item, e.g. PAY-NET-MON. The map highlights its impact, and a lineage panel shows where its value comes from (48 fields) and goes (5), from `POST /lineage`.
+- **Ctrl+P quick open** and the **Ctrl+/ shortcut sheet**. Ctrl+/ is free because COBOL has no comment toggle in the editor.
+- **Compiler errors as squiggles.** After a validation, cobc's diagnostics are underlined in the editor, but only while the editor holds exactly the text that was compiled. Otherwise nothing is shown, so a squiggle never points at the wrong line. Tested with a proposal that renamed `WS-PORTION` in its declaration only: cobc reported `src/TAXCALC.cbl:51 error: 'WS-PORTION' is not defined`, and line 51 was underlined after Apply locally. One more keystroke removed it, as intended.
+- **Export from the Validation log:** evidence as Markdown (built only from returned fields; missing data says "not provided"), the raw assessment as JSON, and the server's diff as a `.patch`. Downloads only; nothing is uploaded.
+
 ## Checks
 
 - `tsc --noEmit` passes at the root and in `apps/web`. Prettier passes.
@@ -72,6 +85,7 @@ This was one real session (3 live model calls):
   - 392 of 395 tests passed.
   - The 3 failures are the known cobc-heavy server tests that hit the 5 s timeout under parallel load (`harness.test.ts`, `propose.test.ts`). Those two files pass alone, 9 of 9.
   - Web: 129 of 129 pass, 9 of them new in `test/lifecycle.test.ts`.
+- After the later additions: `vitest run` 402 of 404 (the 2 failures are the same `propose.test.ts` timeouts; that file passes alone, 2 of 2). Web: 138 of 138, 9 more in `test/graph.test.ts`.
 - `pnpm --filter @cobalt/web build` succeeds.
 
 ## Outstanding requirements
@@ -93,9 +107,9 @@ This was one real session (3 live model calls):
 1. **Policy without roots.** A `/policy` request with no named fields and no `scope` returns `policyReview.roots: []`, so the lineage review is empty.
    - Should `assertions` infer scope, or must the client always send `scope`?
    - The UI works around it with "Trace from file".
-2. **Policy reviews are lost on refresh.** `policyReview` and `criteria` are not part of the stored `Turn`. A reopened conversation therefore can't reopen its policy review.
+2. **Policy reviews and proposals are lost on refresh.** `policyReview`, `criteria` and `proposal` are not part of the stored `Turn`. A conversation reopened from history shows the text but can't reopen its policy review or validate its proposal.
 3. **Revise reliability**, from 22 Dec. A revised proposal was often rejected as `invalid_output`, because its anchors were written against the already-revised text. Please confirm whether Phase 3 fixed this.
-4. **Formatter output.** One AI edit came back wrapped past column 72 (the server warned). Earlier proposals put a comment marker outside column 7.
+4. **Formatter output.** One AI edit came back wrapped past column 72 (the server warned). Earlier proposals put a comment marker outside column 7. A rename (`WS-PORTION` → `WS-SLAB-PORTION`) kept the old padding, so `PIC` moved right instead of staying aligned with the lines around it.
 
 ### Frontend still to do
 
@@ -108,8 +122,7 @@ This was one real session (3 live model calls):
 
 - **Missing features:**
   - an "Other files (n)" preview for multi-file proposals beyond opening them
-  - Ctrl+S, Ctrl+P and the shortcut cheat sheet
-  - graph improvements (Dec 24)
+  - Ctrl+S (needs Abhiram's save route)
   - a welcome or open-project screen, which waits on Abhiram's routes
-- **Code size:** `IdeApp.tsx`, `PolicyReviewView.tsx` and `RunOutputs.tsx` are over the ~300-line guideline. Split them during the integration days.
+- **Code size:** `IdeApp.tsx` (389 lines) and `PolicyReviewView.tsx` (329) are over the ~300-line guideline. `RunOutputs.tsx` was split (the validation log is now its own file). Split the rest during the integration days.
 - **Mocks:** none exist. Every screen uses the real backend, or says that a backend route is missing.
