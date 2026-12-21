@@ -1,0 +1,1 @@
+{"intent":"intent.json","cases":[{"label":"Minimum savings balance","patch":"reference.patch","expect":{"verdict":"pass","unexpected":0,"missingExpected":0,"expectedMin":2}}]}

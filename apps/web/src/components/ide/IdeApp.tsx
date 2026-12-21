@@ -4,7 +4,7 @@
  * v1 assistant and is labelled as such.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../../api/client";
+import { api, request, post } from "../../api/client";
 import type { GraphNode, ImpactResponse, Origin } from "../../api/types";
 import type { ProposalV1 } from "../../api/v1";
 import { PolicyReviewContext, ProposalReviewContext } from "../../chat/proposalReview";
@@ -85,6 +85,54 @@ export function IdeApp() {
     () => L.showActivity("dictionary"),
   );
   const local = useMemo(() => new Set(Object.keys(B.edits)), [B.edits]);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState("");
+  const version = chat.status?.revision;
+  const [modified, setModified] = useState(false);
+  useEffect(() => {
+    if (version)
+      void request<{ modified: boolean; revision: string }>("/workspace")
+        .then((info) => {
+          if (info.revision !== version)
+            setProblem("A newer revision is available. Reload before editing.");
+          setModified(info.modified);
+        })
+        .catch((err) => setProblem(String(err)));
+  }, [version]);
+  const save = useCallback(
+    async (reset: boolean) => {
+      if (!version || saving || chat.busy) return;
+      if (reset && !window.confirm("Restore the original project and discard saved changes?"))
+        return;
+      setSaving(true);
+      setProblem("");
+      try {
+        if (reset) await post("/workspace/reset", { confirm: true, revision: version });
+        else
+          await request("/workspace/files", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ revision: version, changes: B.edits }),
+          });
+        window.location.reload();
+      } catch (e) {
+        setProblem(e instanceof Error ? e.message : String(e));
+        setSaving(false);
+      }
+    },
+    [version, saving, chat.busy, B.edits],
+  );
+  useEffect(() => {
+    const shortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (local.size) void save(false);
+      }
+    };
+    window.addEventListener("keydown", shortcut, true);
+    return () => window.removeEventListener("keydown", shortcut, true);
+  }, [local, save]);
   const V = useValidation(chat.status);
   const R = useReadiness();
   const PR = usePolicyReview(chat.status);
@@ -110,7 +158,7 @@ export function IdeApp() {
       L.setBottomOpen(true);
       L.setBottomTab("validation");
     },
-    onServerChange: () => void R.refresh(),
+    onServerChange: () => window.location.reload(),
     localEdits: local,
     file,
     openFile: (p) => open(p),
@@ -248,6 +296,36 @@ export function IdeApp() {
     <ProposalReviewContext.Provider value={review}>
       <PolicyReviewContext.Provider value={policyOpener}>
         <div className="flex h-full flex-col bg-paper text-ink">
+          <div className="flex items-center gap-3 px-3 py-1 text-sm border-b border-rule bg-surface">
+            <a href="/projects" className="text-accent">
+              Projects
+            </a>
+            <button
+              className="font-semibold text-accent disabled:opacity-50"
+              disabled={!version || !local.size || saving || chat.busy}
+              onClick={() => void save(false)}
+            >
+              Save all
+            </button>
+            {modified && (
+              <button
+                disabled={!!local.size || saving || chat.busy}
+                onClick={() => void save(true)}
+              >
+                Reset to original
+              </button>
+            )}
+            <span role="status">
+              {problem ||
+                (saving
+                  ? "Saving…"
+                  : local.size
+                    ? "Local edits • Save before using AI"
+                    : modified
+                      ? "Saved and reindexed"
+                      : "")}
+            </span>
+          </div>
           <TitleBar
             project={W.repo?.name ?? null}
             ai={chat.status}
@@ -261,6 +339,7 @@ export function IdeApp() {
             onBottom={() => L.setBottomOpen(!L.bottomOpen)}
             onAssistant={() => L.setAssistant(!L.assistantOpen)}
           />
+          {saving && <div className="fixed inset-0 z-50 bg-paper/60" aria-busy="true" />}
           <IdeColumns
             layout={L}
             activityBar={

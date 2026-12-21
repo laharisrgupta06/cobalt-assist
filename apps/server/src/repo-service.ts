@@ -18,7 +18,7 @@ export class RepoService {
   private load(): RepoAnalysis {
     const files: Record<string, string> = {};
     for (const rel of listFiles(this.workspace.baseline)) {
-      if (/\.(cbl|cob|cpy)$/i.test(rel))
+      if (/\.(cbl|cob|cobol|cpy|copy)$/i.test(rel))
         files[rel] = readFileSync(join(this.workspace.baseline, rel), "utf8");
     }
     return analyzeRepo(files, this.workspace.manifest);

@@ -2,7 +2,7 @@
 import { CandidateDiff } from "./CandidateDiff";
 import type { IntentSpec } from "@cobalt/core";
 import type { Proposal, ValidationResult, StageEvent, LlmMeta } from "@cobalt/server";
-import { api, post, postSse, request } from "../api/client";
+import { api, projectMode, post, postSse, request } from "../api/client";
 import type { FileEntry } from "../api/types";
 import { Button } from "../ui/Button";
 import type { Theme } from "../theme/palette";
@@ -26,7 +26,10 @@ type Props = {
   onApplied: (changes: Files) => void;
   onMeta: (meta: LlmMeta) => void;
 };
-const scenario = "Budget 2027: add a 35% slab above ₹30 lakh.";
+const scenario =
+  projectMode === "banking"
+    ? "Reject savings withdrawals leaving less than ₹1,000. Keep current accounts unchanged."
+    : "Budget 2027: add a 35% slab above ₹30 lakh.";
 
 export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Props) {
   const [prompt, setPrompt] = useState(scenario);
@@ -124,7 +127,7 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
     if (checked.issues.length) throw Error(checked.issues.join(" · "));
     const p = await post<Proposal>("/change/propose", {
       ...body,
-      ...(prompt === scenario ? { seeds: ["copybook:TAXSLAB"] } : {}),
+      ...(projectMode === "payroll" && prompt === scenario ? { seeds: ["copybook:TAXSLAB"] } : {}),
     });
     clear();
     load(p.changes, p);
@@ -179,6 +182,13 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
       </Button>
     </div>
   );
+  if (projectMode === "analysis")
+    return (
+      <p className="p-6">
+        Analysis only. Imported code cannot be sent to AI or executed. Return to Code to browse
+        files.
+      </p>
+    );
   return (
     <div ref={root} className="min-h-0 flex-1 overflow-auto bg-paper text-sm">
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-ink bg-surface px-3 py-2">
@@ -361,7 +371,9 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
                       setMeta(undefined);
                     }}
                   />
-                  <Button onClick={onImpact}>Inspect TAXSLAB impact</Button>
+                  {projectMode === "payroll" && (
+                    <Button onClick={onImpact}>Inspect TAXSLAB impact</Button>
+                  )}
                 </>
               )}
               <div ref={editor} className="scroll-mt-16 space-y-3">
