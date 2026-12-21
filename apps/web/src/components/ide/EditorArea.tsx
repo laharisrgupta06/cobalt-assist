@@ -2,7 +2,7 @@
  * Central workspace: the tab strip and the active tab. A file tab is the editable working copy; a compare
  * tab shows the original next to the working copy; the graph tab is the dependency graph.
  */
-import { GitCompareArrows, Undo2, Waypoints, X } from "lucide-react";
+import { GitCompareArrows, Scale, Undo2, Waypoints, X } from "lucide-react";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import type { GraphData, GraphNode, Hazard } from "../../api/types";
 import { parseTabId, tabTitle } from "../../ide/tabs";
@@ -58,6 +58,8 @@ interface Props {
   inline: InlineAccess;
   /** Shown above the editor (the proposal under review). */
   banner: ReactNode;
+  /** Body of the business impact review tab. */
+  policy: ReactNode;
 }
 
 export function EditorArea(p: Props) {
@@ -69,6 +71,8 @@ export function EditorArea(p: Props) {
       <div className="relative min-h-0 flex-1">
         {!tab ? (
           p.empty
+        ) : tab.kind === "policy" ? (
+          p.policy
         ) : tab.kind === "graph" ? (
           p.graph ? (
             <GraphView
@@ -184,7 +188,7 @@ function TabStrip(p: Props) {
     p.onClose(id);
   };
   const activeTab = p.active ? parseTabId(p.active) : null;
-  const activePath = activeTab && activeTab.kind !== "graph" ? activeTab.path : null;
+  const activePath = activeTab && "path" in activeTab ? activeTab.path : null;
   return (
     <div className="flex h-9 shrink-0 items-stretch border-b border-rule bg-sunken">
       <div role="tablist" aria-label="Open editors" className="flex min-w-0 flex-1 overflow-x-auto">
@@ -199,7 +203,7 @@ function TabStrip(p: Props) {
               role="tab"
               aria-selected={on}
               tabIndex={on ? 0 : -1}
-              title={t.kind === "graph" ? "Dependency graph" : t.path}
+              title={t.kind === "graph" || t.kind === "policy" ? tabTitle(t) : t.path}
               onClick={() => p.onSelect(id)}
               onAuxClick={(e) => e.button === 1 && close(e, id)}
               onKeyDown={(e) => e.key === "Enter" && p.onSelect(id)}
@@ -210,6 +214,7 @@ function TabStrip(p: Props) {
               }`}
             >
               {t.kind === "graph" ? <Waypoints size={14} strokeWidth={1.75} aria-hidden /> : null}
+              {t.kind === "policy" ? <Scale size={14} strokeWidth={1.75} aria-hidden /> : null}
               {t.kind === "diff" || t.kind === "review" ? (
                 <GitCompareArrows size={14} strokeWidth={1.75} aria-hidden />
               ) : null}

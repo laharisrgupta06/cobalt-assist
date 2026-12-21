@@ -1,9 +1,10 @@
 /**
- * Review bar for the AI proposal under review, above the editor: what it changes, Accept (Alt+Enter),
- * Reject (Esc in the editor), Revise with a follow-up instruction, the full diff and other files.
+ * Review bar for the AI proposal under review, above the editor: what it changes, Apply locally
+ * (Alt+Enter), Reject (Esc in the editor), Revise with a follow-up instruction, the full diff, other files,
+ * and the validation row (validate, results, repair, server accept).
  */
 import { Check, CircleAlert, GitCompareArrows, RotateCcw, Sparkles, X } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ProposalV1 } from "../../api/v1";
 import { hunksFor, lineStats, proposalFiles } from "../../ide/proposals";
 import { Button } from "../../ui/Button";
@@ -22,6 +23,7 @@ interface Props {
   onRevise: (instruction: string) => void;
   onOpen: (path: string) => void;
   onDiff: (path: string) => void;
+  validation: ReactNode;
 }
 
 const name = (p: string) => p.split("/").pop() ?? p;
@@ -75,8 +77,15 @@ export function ProposalBar(p: Props) {
           <Button size="sm" variant="ghost" icon={X} disabled={!!p.revising} onClick={p.onReject}>
             Reject
           </Button>
-          <Button size="sm" variant="primary" icon={Check} disabled={!ready} onClick={p.onAccept}>
-            Accept <Kbd>Alt+Enter</Kbd>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={Check}
+            disabled={!ready}
+            onClick={p.onAccept}
+            title="Write the proposal into your local working copy only (not validated, not sent to the server)"
+          >
+            Apply locally <Kbd>Alt+Enter</Kbd>
           </Button>
         </div>
       </div>
@@ -107,9 +116,10 @@ export function ProposalBar(p: Props) {
       ) : null}
       {p.proposal.requiredValidation.length ? (
         <p className="mt-1 text-xs text-ink-3">
-          Not validated yet. Required before approval: {p.proposal.requiredValidation.join(", ")}.
+          Required before approval: {p.proposal.requiredValidation.join(", ")}.
         </p>
       ) : null}
+      {p.validation}
       {p.conflicts.length ? (
         <p role="alert" className="mt-1 flex items-start gap-1.5 text-xs text-hazard">
           <CircleAlert size={13} strokeWidth={1.75} aria-hidden className="mt-px shrink-0" />

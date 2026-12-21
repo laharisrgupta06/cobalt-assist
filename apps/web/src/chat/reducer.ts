@@ -21,9 +21,14 @@ export interface UserItem {
   scope?: string[];
   action?: NonNullable<MessageRequest["action"]>;
   proposalId?: string;
+  targets?: NonNullable<MessageRequest["targets"]>;
+  criteriaId?: string;
+  newFiles?: string[];
+  repairMode?: "numeric_literal";
 }
 
-export type Phase = "starting" | "retrieving" | "generating" | "done" | "error" | "cancelled";
+export type Phase =
+  "starting" | "retrieving" | "waiting" | "generating" | "done" | "error" | "cancelled";
 
 export interface AssistantItem {
   kind: "assistant";
@@ -34,6 +39,8 @@ export interface AssistantItem {
   answer?: Answer;
   context?: { refs: string[]; tokens: number; dropped: number };
   checks?: string[];
+  /** Set while the server waits for the provider's rate-limit window (`waiting_for_rate_limit`). */
+  wait?: { model: string; waitMs: number; since: number };
   error?: { code: string; error: string };
 }
 
@@ -42,6 +49,7 @@ export type ChatItem = UserItem | AssistantItem;
 export const PHASE_LABEL: Record<Phase, string> = {
   starting: "Starting",
   retrieving: "Finding relevant code",
+  waiting: "Waiting for the provider's rate limit",
   generating: "Writing",
   done: "",
   error: "Failed",
@@ -49,7 +57,10 @@ export const PHASE_LABEL: Record<Phase, string> = {
 };
 
 export const isBusy = (a: AssistantItem): boolean =>
-  a.phase === "starting" || a.phase === "retrieving" || a.phase === "generating";
+  a.phase === "starting" ||
+  a.phase === "retrieving" ||
+  a.phase === "waiting" ||
+  a.phase === "generating";
 
 export function pendingAssistant(id: string): AssistantItem {
   return { kind: "assistant", id, phase: "starting", text: "" };
@@ -66,14 +77,21 @@ export function applyEvent(a: AssistantItem, e: AiEvent): AssistantItem {
         ...a,
         context: { refs: e.data.refs, tokens: e.data.tokens, dropped: e.data.dropped },
       };
+    case "waiting_for_rate_limit":
+      return {
+        ...a,
+        phase: "waiting",
+        wait: { model: e.data.model, waitMs: e.data.waitMs, since: Date.now() },
+      };
     case "generating":
-      return { ...a, phase: "generating" };
+      return { ...a, phase: "generating", wait: undefined };
     case "token":
-      return { ...a, phase: "generating", text: a.text + e.data.text };
+      return { ...a, phase: "generating", wait: undefined, text: a.text + e.data.text };
     case "validation_required":
       return { ...a, checks: e.data.checks };
     case "completed":
-      return { ...a, phase: "done", text: e.data.text, answer: e.data };
+      // Provisional tokens are replaced: the server may have normalised citations in the final text.
+      return { ...a, phase: "done", wait: undefined, text: e.data.text, answer: e.data };
     case "cancelled":
       return { ...a, phase: "cancelled", text: "", error: e.data };
     case "error":

@@ -6,13 +6,41 @@ import type {
   AiEvent,
   AiStatus,
   Answer,
+  Assessment,
   Conversation,
+  Criteria,
   MessageRequest,
   ProposalV1,
 } from "@cobalt/server";
+import type { FieldImpact, FieldQuery } from "@cobalt/core";
 import { ApiError, post, postSse, request } from "./client";
 
-export type { AiEvent, AiStatus, Answer, Conversation, MessageRequest, ProposalV1 };
+export type {
+  AiEvent,
+  AiStatus,
+  Answer,
+  Assessment,
+  Conversation,
+  Criteria,
+  FieldImpact,
+  FieldQuery,
+  MessageRequest,
+  ProposalV1,
+};
+
+/** The deterministic business-impact review attached to a policy answer (`policyReview`). */
+export type PolicyReview = NonNullable<Answer["policyReview"]>;
+export type FieldDecision = { key: string; accept: boolean; reason: string };
+export type Target = NonNullable<MessageRequest["targets"]>[number];
+
+/** GET /readiness: local checks only, no inference. */
+export interface Readiness {
+  workspace: boolean;
+  compiler: string;
+  compilerAvailable: boolean;
+  configured: boolean;
+  models: unknown;
+}
 
 const BASE = "/ai/v1";
 const ws = (workspaceId: string) => `${BASE}/workspaces/${encodeURIComponent(workspaceId)}`;
@@ -40,12 +68,47 @@ export const v1 = {
     request<ProposalV1>(`${ws(workspaceId)}/proposals/${encodeURIComponent(id)}`),
   rejectProposal: (workspaceId: string, id: string, revision: string) =>
     post<ProposalV1>(`${ws(workspaceId)}/proposals/${encodeURIComponent(id)}/reject`, { revision }),
+  /** Runs the real compile, regression and business checks on a copy; never applies the change. */
+  validateProposal: (workspaceId: string, id: string, revision: string) =>
+    post<Assessment>(`${ws(workspaceId)}/proposals/${encodeURIComponent(id)}/validate`, {
+      revision,
+    }),
+  /** Writes a proposal with a passing, reviewed run into the server's working copy. */
+  acceptProposal: (workspaceId: string, id: string, revision: string, runId: string) =>
+    post<ProposalV1>(`${ws(workspaceId)}/proposals/${encodeURIComponent(id)}/accept`, {
+      revision,
+      runId,
+      confirmed: true,
+    }),
+  readiness: () => request<Readiness>(`${BASE}/readiness`),
+  lineage: (workspaceId: string, revision: string, query: FieldQuery) =>
+    post<FieldImpact>(`${ws(workspaceId)}/lineage`, { revision, query }),
+  lineageReview: (
+    workspaceId: string,
+    revision: string,
+    query: FieldQuery,
+    criteria: Criteria,
+    decisions?: FieldDecision[],
+  ) =>
+    post<PolicyReview & { draftCriteria?: Criteria }>(`${ws(workspaceId)}/lineage/review`, {
+      revision,
+      query,
+      criteria,
+      ...(decisions ? { decisions } : {}),
+    }),
+  confirmCriteria: (workspaceId: string, revision: string, criteria: Criteria) =>
+    post<{ criteriaId: string }>(`${ws(workspaceId)}/criteria`, {
+      revision,
+      confirmed: true,
+      criteria,
+    }),
 };
 
 const EVENTS = new Set<AiEvent["event"]>([
   "request_started",
   "retrieving_context",
   "context_ready",
+  "waiting_for_rate_limit",
   "generating",
   "token",
   "citation",

@@ -15,7 +15,15 @@ import {
 } from "../../chat/reducer";
 import { Button } from "../../ui/Button";
 import { Spinner } from "../../ui/Feedback";
+import type { MessageContext } from "../../chat/useChat";
 import { CriteriaCard, ImpactCard, ProposalCard } from "./AnswerParts";
+import {
+  Clarification,
+  RateLimitWait,
+  ScopeExpansion,
+  timingsText,
+  VerificationBadge,
+} from "./AnswerExtras";
 
 const ERRORS: Record<string, string> = {
   stale: "The workspace changed since this conversation started.",
@@ -24,6 +32,10 @@ const ERRORS: Record<string, string> = {
   unavailable: "The AI model is unavailable right now.",
   cancelled: "Stopped.",
   network: "The connection to the server was lost.",
+  invalid_output:
+    "The AI's answer failed the server's checks, so it was not turned into a proposal. Your selection is kept: retry or rephrase.",
+  invalid: "The server rejected the request as invalid.",
+  inactive: "That proposal is no longer pending.",
 };
 
 export function UserMessage({ item }: { item: UserItem }) {
@@ -69,12 +81,25 @@ export function ContextTag({
 interface Props {
   item: AssistantItem;
   last: boolean;
+  /** The user message this answers, for follow-ups such as a wider scope. */
+  asked?: UserItem | undefined;
+  busy: boolean;
   onCite: (c: Citation) => void;
   onStop: () => void;
   onRetry: () => void;
+  onSend: (text: string, ctx: MessageContext) => void;
 }
 
-export function AssistantMessage({ item, last, onCite, onStop, onRetry }: Props) {
+export function AssistantMessage({
+  item,
+  last,
+  asked,
+  busy: chatBusy,
+  onCite,
+  onStop,
+  onRetry,
+  onSend,
+}: Props) {
   const a = item.answer;
   const busy = isBusy(item);
   if (item.error)
@@ -106,7 +131,8 @@ export function AssistantMessage({ item, last, onCite, onStop, onRetry }: Props)
         <div className="flex items-center gap-2 text-xs text-ink-3" role="status">
           <Spinner />
           <span>{PHASE_LABEL[item.phase]}…</span>
-          {item.context ? (
+          {item.phase === "waiting" && item.wait ? <RateLimitWait wait={item.wait} /> : null}
+          {item.context && item.phase !== "waiting" ? (
             <span>
               · {item.context.refs.length} references, {item.context.tokens} tokens
             </span>
@@ -123,10 +149,14 @@ export function AssistantMessage({ item, last, onCite, onStop, onRetry }: Props)
       {item.text ? (
         <Markdown text={item.text} citeStatus={(c) => citationState(item, c)} onCite={onCite} />
       ) : null}
+      {a?.clarification ? <Clarification text={a.clarification} /> : null}
+      {a?.scopeExpansionRequired ? (
+        <ScopeExpansion answer={a} asked={asked} busy={chatBusy} onCite={onCite} onSend={onSend} />
+      ) : null}
       {a?.proposal ? (
         <ProposalCard p={a.proposal} {...(item.checks ? { checks: item.checks } : {})} />
       ) : null}
-      {a?.criteria ? <CriteriaCard c={a.criteria} /> : null}
+      {a?.criteria ? <CriteriaCard c={a.criteria} review={a.policyReview} /> : null}
       {a?.impact ? <ImpactCard i={a.impact} /> : null}
       {a?.warnings.length ? (
         <ul className="space-y-0.5 text-xs text-warn">
@@ -164,12 +194,14 @@ function Provenance({
           ) : (
             <span>· live</span>
           )}
-          {!m.cached ? <span>· {(m.durationMs / 1000).toFixed(1)} s</span> : null}
+          {!m.cached && !a.timings ? <span>· {(m.durationMs / 1000).toFixed(1)} s</span> : null}
         </>
       ) : (
         <span>· analyser only (no AI)</span>
       )}
       {a.context ? <span>· {a.context.refs.length} references</span> : null}
+      {a.timings ? <span>· {timingsText(a.timings)}</span> : null}
+      {a.verification ? <VerificationBadge v={a.verification} /> : null}
       {last && m ? (
         <button
           type="button"

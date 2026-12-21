@@ -11,6 +11,7 @@ import {
   type Conversation,
   type MessageRequest,
   type ProposalV1,
+  type Target,
 } from "../api/v1";
 import { needsModel } from "./commands";
 import {
@@ -31,6 +32,20 @@ export interface MessageContext {
   /** Set by editor actions (Ctrl+K, revise); chat text uses slash commands instead. */
   action?: NonNullable<MessageRequest["action"]>;
   proposalId?: string;
+  /** Explicit line ranges for a constrained edit (Phase 3), sent apart from selection. */
+  targets?: Target[];
+  /** A reviewed, confirmed business policy for an edit. */
+  criteriaId?: string;
+  /** Approved paths for new files (generation). */
+  newFiles?: string[];
+  repairMode?: "numeric_literal";
+}
+
+/** `/policy <change>` asks for a business change policy (action `assertions`); the server has no such
+ * slash command, so the prefix is removed and the action is set explicitly. */
+export function policyCommand(text: string): string | null {
+  const m = /^\/policy\b\s*/i.exec(text);
+  return m ? text.slice(m[0].length) : null;
 }
 
 export interface ChatOptions {
@@ -115,6 +130,11 @@ export function useChat(options: ChatOptions = {}) {
   /** `granted`: the user consented in this same event, before React re-rendered with the new state. */
   const run = async (text: string, ctx: MessageContext, bypassCache = false, granted = false) => {
     if (!status || busy) return;
+    const policy = policyCommand(text);
+    if (policy !== null) {
+      if (!policy.trim()) return;
+      ctx = { ...ctx, action: "assertions" };
+    }
     const withModel = ctx.action ? ctx.action !== "impact" : needsModel(text);
     if (withModel && !consentValid && !granted) {
       setAsking({ text, ctx });
@@ -139,13 +159,17 @@ export function useChat(options: ChatOptions = {}) {
       }
       const body: MessageRequest = {
         revision: status.revision,
-        instruction: text,
+        instruction: policy ?? text,
         ...(withModel ? { provider: status.provider } : {}),
         ...(ctx.filePath ? { filePath: ctx.filePath } : {}),
         ...(ctx.filePath && ctx.selection ? { selection: ctx.selection } : {}),
         ...(ctx.scope?.length ? { scope: ctx.scope } : {}),
         ...(ctx.action ? { action: ctx.action } : {}),
         ...(ctx.proposalId ? { proposalId: ctx.proposalId } : {}),
+        ...(ctx.targets?.length ? { targets: ctx.targets } : {}),
+        ...(ctx.criteriaId ? { criteriaId: ctx.criteriaId } : {}),
+        ...(ctx.newFiles?.length ? { newFiles: ctx.newFiles } : {}),
+        ...(ctx.repairMode ? { repairMode: ctx.repairMode } : {}),
         ...(bypassCache ? { bypassCache: true } : {}),
       };
       await streamMessage(
@@ -192,18 +216,8 @@ export function useChat(options: ChatOptions = {}) {
   const retry = () => {
     const last = [...items].reverse().find((i): i is UserItem => i.kind === "user");
     if (!last) return;
-    const { text, filePath, selection, scope, action, proposalId } = last;
-    void run(
-      text,
-      {
-        ...(filePath ? { filePath } : {}),
-        ...(selection ? { selection } : {}),
-        ...(scope ? { scope } : {}),
-        ...(action ? { action } : {}),
-        ...(proposalId ? { proposalId } : {}),
-      },
-      true,
-    );
+    const { kind: _k, id: _i, text, ...ctx } = last;
+    void run(text, ctx, true);
   };
 
   const grant = () => {
