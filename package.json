@@ -9,6 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "eval:lineage":"tsx evaluations/lineage.ts",
     "eval:offline":"tsx evaluations/run.ts offline",
     "eval:live":"tsx evaluations/run.ts live",
     "eval:report":"tsx evaluations/report.ts",

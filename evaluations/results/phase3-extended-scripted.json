@@ -1,0 +1,82 @@
+[
+  {
+    "id": "numerical-repair",
+    "mode": "scripted",
+    "ok": true,
+    "before": "failed",
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 6.4330999999992855,
+      "prompt": 0.38550000000032014,
+      "schema": 1.2988000000004831,
+      "provider": 0.34240000000045256,
+      "generation": 0,
+      "parse": 0.11599999999998545,
+      "validation": 8.740299999999479,
+      "retries": 0,
+      "total": 19.381499999999505,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "repair",
+          "version": "assistant.v9",
+          "schema": "replacement",
+          "mode": "strict",
+          "inputEstimate": 2804,
+          "maxCompletion": 1600,
+          "attempt": 1
+        }
+      ]
+    },
+    "cached": false,
+    "model": "openai/gpt-oss-120b",
+    "changedTargets": [
+      [
+        "copybooks/TAXSLAB.cpy",
+        20
+      ]
+    ],
+    "compiled": true,
+    "business": "passed",
+    "regression": "passed",
+    "ms": 7582.129800000001
+  },
+  {
+    "id": "stock",
+    "mode": "scripted",
+    "ok": true,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 0.754399999999805,
+      "prompt": 0.06550000000061118,
+      "schema": 0.3602000000000771,
+      "provider": 0.05900000000019645,
+      "generation": 0,
+      "parse": 0.11409999999978027,
+      "validation": 1.0927000000001499,
+      "retries": 0,
+      "total": 2.910200000000259,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "refactor",
+          "version": "assistant.v9",
+          "schema": "replacement",
+          "mode": "strict",
+          "inputEstimate": 967,
+          "maxCompletion": 950,
+          "attempt": 1
+        }
+      ]
+    },
+    "cached": false,
+    "model": "openai/gpt-oss-120b",
+    "compiled": true,
+    "behaviour": true,
+    "ms": 249.10999999999967
+  }
+]

@@ -9,6 +9,7 @@ export interface ChatMessage {
 }
 
 export interface ChatRequest {
+  mode?: "strict" | "json_object";
   signal?: AbortSignal;
   messages: ChatMessage[];
   maxTokens: number;
@@ -63,6 +64,7 @@ export class ProviderError extends Error {
     message: string,
     readonly status?: number,
     readonly retryAfterMs?: number,
+    readonly diagnostic?: Record<string, unknown>,
   ) {
     super(message);
   }

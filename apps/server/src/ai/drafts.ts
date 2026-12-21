@@ -30,6 +30,7 @@ export const editsZ = z.strictObject({
     .max(40),
 });
 export interface ProposalV1 extends Draft {
+  targets?: MessageRequest["targets"];
   conversationId: string;
   criteria: Criteria;
   scope: string[];
@@ -172,6 +173,7 @@ export function draft(
   ]);
   return {
     ...limits,
+    targets: parent?.targets ?? m.targets,
     ...body,
     id: randomUUID(),
     workspaceId: s.repo.workspace.id,
@@ -206,12 +208,13 @@ export function failureEvidence(v: Assessment) {
     failures: v.assertions
       .filter((x) => x.status !== "passed")
       .slice(0, 3)
-      .map(({ id, key, field, expected, actual, status }) => ({
+      .map(({ id, key, field, expected, actual, difference, status }) => ({
         id,
         key,
         field,
         expected,
         actual,
+        difference,
         status,
       })),
     regression: r.characterization?.datasets.flatMap((d) =>
@@ -223,6 +226,7 @@ export function failureEvidence(v: Assessment) {
           key: x.key,
           classification: x.classification,
           fields: x.unexpectedFields,
+          values: x.diffs.slice(0, 2),
         })),
     ),
     safety: r.safety.slice(0, 5),

@@ -1,3 +1,12 @@
+import {
+  queryZ,
+  indexFor,
+  review,
+  reviewed as decide,
+  decisionZ,
+  changeImpact,
+  repairHints,
+} from "../ai/lineage.js";
 import { cobcVersion } from "../cobc/runner.js";
 import { Router, type ErrorRequestHandler } from "express";
 import { z } from "zod";
@@ -175,6 +184,31 @@ export function intelligence(s: Services, execute: typeof validate = validate) {
       sessions.active.delete(c.id);
       stream?.end();
     }
+  });
+  r.post("/lineage", (req, res) => {
+    const b = revisionZ
+      .extend({ query: queryZ.optional(), proposalId: z.string().optional() })
+      .parse(req.body);
+    check(b.revision);
+    const idx = indexFor(s, revision);
+    if (b.proposalId) {
+      const p = get(b.proposalId);
+      res.json({ ...changeImpact(idx, p), repairContext: repairHints(idx, p) });
+      return;
+    }
+    res.json(idx.query(b.query ?? {}));
+  });
+  r.post("/lineage/review", (req, res) => {
+    const b = revisionZ
+      .extend({ query: queryZ, criteria: criteriaZ, decisions: z.array(decisionZ).optional() })
+      .parse(req.body);
+    check(b.revision);
+    const impact = indexFor(s, revision).query({ ...b.query, direction: "forward" });
+    const c = checked(s, b.criteria);
+    res.json({
+      ...review(s, impact, c),
+      draftCriteria: b.decisions ? decide(s, impact, c, b.decisions) : undefined,
+    });
   });
   r.post("/criteria", (req, res) => {
     const b = revisionZ.extend({ confirmed: z.literal(true), criteria: criteriaZ }).parse(req.body);

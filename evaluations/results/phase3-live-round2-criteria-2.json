@@ -1,0 +1,66 @@
+{
+  "intent": {
+    "description": "Introduce a 35% marginal tax slab for taxable income above Rs 30,00,000, keeping all lower slabs unchanged. Compute the incremental annual tax per employee before cess.",
+    "scope": [
+      {
+        "dataset": "PAYSLIPS",
+        "field": "PAY-TAXABLE-ANN",
+        "op": ">",
+        "value": "3000000.00"
+      }
+    ],
+    "expectChange": [
+      {
+        "dataset": "PAYSLIPS",
+        "fields": [
+          "PAY-TAX-ANN"
+        ]
+      },
+      {
+        "dataset": "FORM16OUT",
+        "fields": [
+          "F16-TAX-ON-INCOME",
+          "F16-TOTAL-TAX"
+        ]
+      },
+      {
+        "dataset": "DEPTRPT",
+        "fields": [
+          "*"
+        ]
+      }
+    ],
+    "kind": "business_rule_change"
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "description": "Introduce a 35% marginal tax slab for taxable income above Rs 30,00,000, keeping all lower slabs unchanged. Compute the incremental annual tax per employee before cess.",
+      "dataset": "PAYSLIPS",
+      "field": "PAY-TAX-ANN",
+      "mode": "difference",
+      "op": "=",
+      "expression": [
+        "before:PAYSLIPS:PAY-TAXABLE-ANN",
+        "3000000.00",
+        "-",
+        "0",
+        "max",
+        "0.35",
+        "0.30",
+        "-",
+        "*"
+      ],
+      "when": [],
+      "tolerance": "0",
+      "scale": 2
+    }
+  ],
+  "assumptions": [
+    "Shared keys and two decimal places. Review baseline measure and rate units."
+  ],
+  "examples": [
+    "If PAY-TAXABLE-ANN = 3,500,000.00 then incremental tax = (3,500,000 - 3,000,000) * 0.05 = 25,000.00; PAY-TAX-ANN increases by 25,000.00, FORM16 TAX-ON-INCOME (F15) and TOTAL-TAX (F18) increase accordingly; DEPTRPT report (F10) reflects the change.",
+    "If PAY-TAXABLE-ANN = 2,800,000.00 then no change (baseline condition not met)."
+  ]
+}

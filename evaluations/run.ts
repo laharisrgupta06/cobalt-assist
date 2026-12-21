@@ -49,7 +49,22 @@ if (retryRules)
     "No remaining retry budget",
   );
 const sample = scenario(s);
-const label = mode === "demo" ? "demo-" + (live ? "live" : "offline") : mode;
+const label =
+  process.env.EVAL_PHASE === "4" && !live
+    ? "phase4-" + mode
+    : process.env.EVAL_PHASE === "3"
+      ? "phase3-" +
+        mode +
+        (live
+          ? process.env.EVAL_ROUND === "3"
+            ? "-focused"
+            : process.env.EVAL_ROUND === "2"
+              ? "-round2"
+              : "-fresh"
+          : "")
+      : mode === "demo"
+        ? "demo-" + (live ? "live" : "offline")
+        : mode;
 const save = () =>
   writeFileSync("evaluations/results/" + label + ".json", JSON.stringify(rows, null, 2) + "\n");
 let remaining = limit - rows.length;
@@ -99,10 +114,15 @@ async function task(
   c: Conversation = sessions.create(),
   parent?: ProposalV1,
 ) {
+  if (live && process.env.EVAL_ROUND === "3" && !["marginal", "bound"].includes(id)) return;
   if (retryRules && id !== "marginal") return;
-  for (let attempt = retryRules ? 3 : 1; attempt <= (retryRules ? 3 : live ? 2 : 1); attempt++) {
+  for (
+    let attempt = retryRules ? 3 : 1;
+    attempt <= (retryRules ? 3 : live && process.env.EVAL_ROUND !== "3" ? 2 : 1);
+    attempt++
+  ) {
     if (live && remaining <= 0) return;
-    const start = Date.now();
+    const start = performance.now();
     const row: Row = {
       id,
       category,
@@ -133,9 +153,10 @@ async function task(
         fake.completeJson = f.completeJson.bind(f);
       }
       if (live) remaining--;
-      const before = Date.now();
+      const before = performance.now();
       const a = await respond(s, c, m, AbortSignal.timeout(130000), () => {}, parent, undefined, 1);
-      row.providerMs = Date.now() - before;
+      Object.assign(row, { timings: a.timings });
+      row.providerMs = a.timings?.provider ?? performance.now() - before;
       row.model = live ? a.meta?.model : "fake";
       row.cached = a.meta?.cached;
       row.usage = live ? a.meta?.usage : undefined;
@@ -201,6 +222,7 @@ async function task(
             .slice(0, 1)
             .map((x) => ({ key: x.key, expected: x.expected, actual: x.actual })),
         });
+        Object.assign(row, { regression: good.regression, coverage: good.coverage.slice(0, 5) });
         row.correct = good.business === "passed";
         row.mutationRejected = bad.business === "failed";
         row.behaviour = good.verdict === "pass" && bad.business === "failed";
@@ -236,41 +258,35 @@ async function task(
       }
       row.ok = true;
     } catch (e) {
+      if (e instanceof Error && "timings" in e) Object.assign(row, { timings: e.timings });
       row.cached = false;
-      row.providerMs ??= Date.now() - start;
+      row.providerMs ??=
+        (row as Row & { timings?: { provider: number } }).timings?.provider ??
+        performance.now() - start;
       row.model ??= live ? s.llm.activity?.model : "fake";
       row.error = e instanceof Error ? e.message.slice(0, 180) : "Unavailable";
       if (row.error.includes("Invalid model response")) row.structured = false;
     } finally {
-      row.ms = Date.now() - start;
+      row.ms = performance.now() - start;
       console.log(id, attempt, row.ok ? "PASS" : row.error, row.ms);
       save();
     }
-    if (row.ok || row.error?.includes("auth")) break;
+    const failure = (
+      row as Row & { timings?: import("../apps/server/src/ai/diagnostics.js").Trace }
+    ).timings?.attempts.at(-1);
+    if (row.ok || failure?.retryEligible === false || row.error?.includes("auth")) break;
   }
 }
 try {
   await task(
-    "monthly",
-    "understanding",
-    "explain",
-    "Explain how monthly TDS is computed. Cite the source.",
-    { filePath: tax, selection: selection(64) },
-    "Monthly deductions use the annual totals [[src/TAXCALC.cbl:63-65]].",
-    tax,
-    "Valid citation in calculation source",
-    chat,
-  );
-  await task(
-    "follow",
-    "conversation",
-    "question",
-    "Which two annual fields feed that same calculation? Cite their use.",
-    {},
-    "LK-TAX-ANN and LK-CESS-ANN [[src/TAXCALC.cbl:63-65]].",
-    tax,
-    "Follow-up cites prior file",
-    chat,
+    "marginal",
+    "business",
+    "assertions",
+    "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Derive one independent annual payslip tax difference before cess from baseline taxable income for all records. Include all affected output fields, year-end statement and summary report in intent.",
+    { scope: [table, tax, form] },
+    JSON.stringify(sample.criteria),
+    table,
+    "Correct and mutant compiled jobs and five independent probes",
   );
   await task(
     "bound",
@@ -281,26 +297,6 @@ try {
     JSON.stringify(edit(form, 55, loop)),
     form,
     "Exact loop operation and equivalent outputs",
-  );
-  await task(
-    "compute",
-    "modification",
-    "edit",
-    "Rewrite the selected ADD using COMPUTE with the accumulator as the first operand. Keep behaviour.",
-    { filePath: tax, selection: selection(addLine) },
-    JSON.stringify(edit(tax, addLine, arithmetic)),
-    tax,
-    "Equivalent arithmetic and outputs",
-  );
-  await task(
-    "marginal",
-    "business",
-    "assertions",
-    "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Derive one independent annual payslip tax difference before cess from baseline taxable income for all records. Include all affected output fields, year-end statement and summary report in intent.",
-    { scope: [table, tax, form] },
-    JSON.stringify(sample.criteria),
-    table,
-    "Correct and mutant compiled jobs and five independent probes",
   );
   if (!retryRules) {
     const failure = await execute(s, faulty.changes, preserve);
@@ -327,6 +323,38 @@ try {
       faulty,
     );
   }
+  await task(
+    "monthly",
+    "understanding",
+    "explain",
+    "Explain how monthly TDS is computed. Cite the source.",
+    { filePath: tax, selection: selection(64) },
+    "Monthly deductions use the annual totals [[src/TAXCALC.cbl:63-65]].",
+    tax,
+    "Valid citation in calculation source",
+    chat,
+  );
+  await task(
+    "follow",
+    "conversation",
+    "question",
+    "Which two annual fields feed that same calculation? Cite their use.",
+    {},
+    "LK-TAX-ANN and LK-CESS-ANN [[src/TAXCALC.cbl:63-65]].",
+    tax,
+    "Follow-up cites prior file",
+    chat,
+  );
+  await task(
+    "compute",
+    "modification",
+    "edit",
+    "Rewrite the selected ADD using COMPUTE with the accumulator as the first operand. Keep behaviour.",
+    { filePath: tax, selection: selection(addLine) },
+    JSON.stringify(edit(tax, addLine, arithmetic)),
+    tax,
+    "Equivalent arithmetic and outputs",
+  );
   if (mode === "offline") rows.push(...(await (await import("./offline.js")).offline(s, home)));
   s.manager.reset("demo");
   guard(s, revision, revision);
@@ -334,7 +362,7 @@ try {
   save();
   console.log(label, rows.filter((r) => r.ok).length, "passed of", rows.length, "attempts");
   if (
-    new Set(rows.map((r) => r.id)).size < 6 ||
+    new Set(rows.map((r) => r.id)).size < (live && process.env.EVAL_ROUND === "3" ? 2 : 6) ||
     rows.some((r) => !rows.some((x) => x.id === r.id && x.ok))
   )
     process.exitCode = 1;

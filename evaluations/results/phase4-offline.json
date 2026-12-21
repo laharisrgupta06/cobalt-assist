@@ -1,0 +1,969 @@
+[
+  {
+    "id": "marginal",
+    "category": "business",
+    "operation": "assertions",
+    "instruction": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Derive one independent annual payslip tax difference before cess from baseline taxable income for all records. Include all affected output fields, year-end statement and summary report in intent.",
+    "source": "payroll",
+    "expectedFiles": [
+      "copybooks/TAXSLAB.cpy"
+    ],
+    "checks": "Correct and mutant compiled jobs and five independent probes",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 3556.9789,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 10.94909999999993,
+      "prompt": 2.3026000000000977,
+      "schema": 0,
+      "provider": 0.31569999999999254,
+      "generation": 0,
+      "parse": 0.13220000000001164,
+      "validation": 3.3135999999999513,
+      "retries": 0,
+      "total": 29.990699999999947,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-20b",
+          "purpose": "assertions",
+          "version": "assistant.v12",
+          "schema": "criteria",
+          "mode": "strict",
+          "inputEstimate": 4023,
+          "maxCompletion": 3000,
+          "attempt": 1
+        }
+      ]
+    },
+    "providerMs": 0.31569999999999254,
+    "model": "fake",
+    "cached": false,
+    "structured": true,
+    "probes": {
+      "unrelated": true,
+      "below": true,
+      "at": true,
+      "above": true,
+      "high": true
+    },
+    "compiled": true,
+    "regression": "passed",
+    "coverage": [],
+    "correct": true,
+    "mutationRejected": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "bound",
+    "category": "refactor",
+    "operation": "refactor",
+    "instruction": "Replace the literal bound with TAX-SLAB-COUNT. Split before UNTIL. Preserve behaviour.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "checks": "Exact loop operation and equivalent outputs",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 1330.2239,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 3.720999999999549,
+      "prompt": 0.08690000000024156,
+      "schema": 0,
+      "provider": 0.09120000000075379,
+      "generation": 0,
+      "parse": 0.11969999999928405,
+      "validation": 6.659899999999652,
+      "retries": 0,
+      "total": 12.426099999999678,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "refactor",
+          "version": "assistant.v12",
+          "schema": "edits",
+          "mode": "strict",
+          "inputEstimate": 2936,
+          "maxCompletion": 3000,
+          "attempt": 1
+        }
+      ]
+    },
+    "providerMs": 0.09120000000075379,
+    "model": "fake",
+    "cached": false,
+    "structured": true,
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "repair",
+    "category": "repair",
+    "operation": "repair",
+    "instruction": "Repair this failed loop refactor. Use the existing shared count instead of a literal, splitting before UNTIL. Restore all outputs.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "checks": "Real regression evidence, unchanged criteria, passing execution",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 291.03600000000006,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 1.811399999999594,
+      "prompt": 0.4905000000007931,
+      "schema": 0,
+      "provider": 0.08389999999963038,
+      "generation": 0,
+      "parse": 0.011099999999714782,
+      "validation": 5.481600000000071,
+      "retries": 0,
+      "total": 8.730899999999565,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "repair",
+          "version": "assistant.v12",
+          "schema": "edits",
+          "mode": "strict",
+          "inputEstimate": 3269,
+          "maxCompletion": 3000,
+          "attempt": 1
+        }
+      ]
+    },
+    "providerMs": 0.08389999999963038,
+    "model": "fake",
+    "cached": false,
+    "structured": true,
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "monthly",
+    "category": "understanding",
+    "operation": "explain",
+    "instruction": "Explain how monthly TDS is computed. Cite the source.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "checks": "Valid citation in calculation source",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 4.6225000000004,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 2.01050000000032,
+      "prompt": 0.12549999999919237,
+      "schema": 0,
+      "provider": 0.4291000000002896,
+      "firstToken": 0.20859999999993306,
+      "generation": 0.0933999999997468,
+      "parse": 0,
+      "validation": 0,
+      "retries": 0,
+      "total": 3.4414999999999054,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-20b",
+          "purpose": "explain",
+          "version": "assistant.v12",
+          "mode": "stream",
+          "inputEstimate": 2089,
+          "maxCompletion": 750,
+          "attempt": 1
+        }
+      ]
+    },
+    "providerMs": 0.4291000000002896,
+    "model": "fake",
+    "cached": false,
+    "citations": 1,
+    "valid": 1,
+    "restored": true
+  },
+  {
+    "id": "follow",
+    "category": "conversation",
+    "operation": "question",
+    "instruction": "Which two annual fields feed that same calculation? Cite their use.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "checks": "Follow-up cites prior file",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 5.236399999999776,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 3.4471999999996115,
+      "prompt": 0.11629999999968277,
+      "schema": 0,
+      "provider": 0.12219999999979336,
+      "firstToken": 0.04820000000017899,
+      "generation": 0.04529999999977008,
+      "parse": 0,
+      "validation": 0,
+      "retries": 0,
+      "total": 4.224099999999453,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-20b",
+          "purpose": "question",
+          "version": "assistant.v12",
+          "mode": "stream",
+          "inputEstimate": 2104,
+          "maxCompletion": 750,
+          "attempt": 1
+        }
+      ]
+    },
+    "providerMs": 0.12219999999979336,
+    "model": "fake",
+    "cached": false,
+    "citations": 1,
+    "valid": 1,
+    "restored": true
+  },
+  {
+    "id": "compute",
+    "category": "modification",
+    "operation": "edit",
+    "instruction": "Rewrite the selected ADD using COMPUTE with the accumulator as the first operand. Keep behaviour.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "checks": "Equivalent arithmetic and outputs",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 1472.5836000000008,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 2.3256000000001222,
+      "prompt": 0.15309999999954016,
+      "schema": 0,
+      "provider": 0.08290000000033615,
+      "generation": 0,
+      "parse": 0.013699999999516876,
+      "validation": 5.7775000000001455,
+      "retries": 0,
+      "total": 9.034900000000562,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "edit",
+          "version": "assistant.v12",
+          "schema": "edits",
+          "mode": "strict",
+          "inputEstimate": 2908,
+          "maxCompletion": 3000,
+          "attempt": 1
+        }
+      ]
+    },
+    "providerMs": 0.08290000000033615,
+    "model": "fake",
+    "cached": false,
+    "structured": true,
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "STOCK-read",
+    "category": "understanding",
+    "instruction": "Explain CHECK-LEVEL and ON-HAND",
+    "operation": "explain",
+    "source": "STOCK",
+    "checks": "Selection, declaration, citation and isolation",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 1,
+    "model": "fake",
+    "expectedFiles": [
+      "src/STOCK.cbl"
+    ],
+    "expectedSymbols": [
+      "ON-HAND",
+      "CHECK-LEVEL"
+    ],
+    "citations": 1,
+    "valid": 1,
+    "restored": true
+  },
+  {
+    "id": "STOCK-intent",
+    "category": "refactoring",
+    "instruction": "Refactor CHECK-LEVEL without changing outputs",
+    "operation": "assertions",
+    "source": "STOCK",
+    "checks": "Typed preservation intent",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 2,
+    "model": "fake",
+    "structured": true,
+    "restored": true
+  },
+  {
+    "id": "STOCK-constant",
+    "category": "refactor",
+    "instruction": "Replace hard-coded threshold with shared constant",
+    "operation": "refactor",
+    "source": "STOCK",
+    "checks": "Anchor, compile and stdout 001",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 281,
+    "expectedFiles": [
+      "src/STOCK.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "STOCK-threshold",
+    "category": "business",
+    "instruction": "Raise threshold above current input",
+    "operation": "edit",
+    "source": "STOCK",
+    "checks": "Anchor, compile and stdout 000",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 328,
+    "expectedFiles": [
+      "src/STOCK.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "STOCK-paragraph",
+    "category": "generation",
+    "instruction": "Generate a paragraph that clears REORDER and call it before display",
+    "operation": "generate",
+    "source": "STOCK",
+    "checks": "Anchor, compile and stdout 000",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 334,
+    "expectedFiles": [
+      "src/STOCK.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "STOCK-validation",
+    "category": "generation",
+    "instruction": "Reject inputs above 20",
+    "operation": "generate",
+    "source": "STOCK",
+    "checks": "Anchor, compile and stdout 999",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 354,
+    "expectedFiles": [
+      "src/STOCK.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "STOCK-condition",
+    "category": "business",
+    "instruction": "Require quantity below 22 as well",
+    "operation": "edit",
+    "source": "STOCK",
+    "checks": "Anchor, compile and stdout 000",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 258,
+    "expectedFiles": [
+      "src/STOCK.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "STOCK-program",
+    "category": "generation",
+    "instruction": "Generate a greeting program",
+    "operation": "generate",
+    "source": "STOCK",
+    "checks": "Anchor, compile and stdout READY",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 304,
+    "expectedFiles": [
+      "src/HELLO.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "METER-read",
+    "category": "understanding",
+    "instruction": "Explain PRICE-POWER and UNITS-USED",
+    "operation": "explain",
+    "source": "METER",
+    "checks": "Selection, declaration, citation and isolation",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 1,
+    "model": "fake",
+    "expectedFiles": [
+      "src/METER.cbl"
+    ],
+    "expectedSymbols": [
+      "UNITS-USED",
+      "PRICE-POWER"
+    ],
+    "citations": 1,
+    "valid": 1,
+    "restored": true
+  },
+  {
+    "id": "METER-intent",
+    "category": "refactoring",
+    "instruction": "Refactor PRICE-POWER without changing outputs",
+    "operation": "assertions",
+    "source": "METER",
+    "checks": "Typed preservation intent",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 1,
+    "model": "fake",
+    "structured": true,
+    "restored": true
+  },
+  {
+    "id": "METER-constant",
+    "category": "refactor",
+    "instruction": "Replace hard-coded threshold with shared constant",
+    "operation": "refactor",
+    "source": "METER",
+    "checks": "Anchor, compile and stdout 300",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 284,
+    "expectedFiles": [
+      "src/METER.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "METER-threshold",
+    "category": "business",
+    "instruction": "Raise threshold above current input",
+    "operation": "edit",
+    "source": "METER",
+    "checks": "Anchor, compile and stdout 000",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 284,
+    "expectedFiles": [
+      "src/METER.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "METER-paragraph",
+    "category": "generation",
+    "instruction": "Generate a paragraph that clears CHARGE and call it before display",
+    "operation": "generate",
+    "source": "METER",
+    "checks": "Anchor, compile and stdout 000",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 287,
+    "expectedFiles": [
+      "src/METER.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "METER-percent",
+    "category": "business",
+    "instruction": "Add a ten percent surcharge",
+    "operation": "edit",
+    "source": "METER",
+    "checks": "Anchor, compile and stdout 330",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 288,
+    "expectedFiles": [
+      "src/METER.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "METER-arithmetic",
+    "category": "generation",
+    "instruction": "Generate triple-unit pricing",
+    "operation": "generate",
+    "source": "METER",
+    "checks": "Anchor, compile and stdout 450",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 237,
+    "expectedFiles": [
+      "src/METER.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "GRADES-read",
+    "category": "understanding",
+    "instruction": "Explain MARK-PASS and TEST-SCORE",
+    "operation": "explain",
+    "source": "GRADES",
+    "checks": "Selection, declaration, citation and isolation",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 0,
+    "model": "fake",
+    "expectedFiles": [
+      "src/GRADES.cbl"
+    ],
+    "expectedSymbols": [
+      "TEST-SCORE",
+      "MARK-PASS"
+    ],
+    "citations": 1,
+    "valid": 1,
+    "restored": true
+  },
+  {
+    "id": "GRADES-intent",
+    "category": "refactoring",
+    "instruction": "Refactor MARK-PASS without changing outputs",
+    "operation": "assertions",
+    "source": "GRADES",
+    "checks": "Typed preservation intent",
+    "attempt": 1,
+    "mode": "scripted",
+    "ok": true,
+    "ms": 1,
+    "model": "fake",
+    "structured": true,
+    "restored": true
+  },
+  {
+    "id": "GRADES-constant",
+    "category": "refactor",
+    "instruction": "Replace hard-coded threshold with shared constant",
+    "operation": "refactor",
+    "source": "GRADES",
+    "checks": "Anchor, compile and stdout 005",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 248,
+    "expectedFiles": [
+      "src/GRADES.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "GRADES-threshold",
+    "category": "business",
+    "instruction": "Raise threshold above current input",
+    "operation": "edit",
+    "source": "GRADES",
+    "checks": "Anchor, compile and stdout 000",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 235,
+    "expectedFiles": [
+      "src/GRADES.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "GRADES-paragraph",
+    "category": "generation",
+    "instruction": "Generate a paragraph that clears AWARD and call it before display",
+    "operation": "generate",
+    "source": "GRADES",
+    "checks": "Anchor, compile and stdout 000",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 320,
+    "expectedFiles": [
+      "src/GRADES.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "GRADES-evaluate",
+    "category": "refactor",
+    "instruction": "Convert nested IF to EVALUATE TRUE",
+    "operation": "refactor",
+    "source": "GRADES",
+    "checks": "Anchor, compile and stdout 005",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 252,
+    "expectedFiles": [
+      "src/GRADES.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "GRADES-flat",
+    "category": "refactor",
+    "instruction": "Simplify nested IF with AND",
+    "operation": "refactor",
+    "source": "GRADES",
+    "checks": "Anchor, compile and stdout 005",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 239,
+    "expectedFiles": [
+      "src/GRADES.cbl"
+    ],
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  },
+  {
+    "id": "perform",
+    "category": "understanding",
+    "instruction": "Explain PERFORM 2100-TAX-ONE-SLAB",
+    "operation": "explain",
+    "source": "payroll",
+    "checks": "Graph symbol and file",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 1,
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "expectedSymbols": [
+      "2100-TAX-ONE-SLAB"
+    ],
+    "restored": true
+  },
+  {
+    "id": "pic",
+    "category": "understanding",
+    "instruction": "Explain PIC for LK-GROSS-ANN",
+    "operation": "explain",
+    "source": "payroll",
+    "checks": "Graph symbol and file",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 2,
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "expectedSymbols": [
+      "LK-GROSS-ANN"
+    ],
+    "restored": true
+  },
+  {
+    "id": "copy",
+    "category": "understanding",
+    "instruction": "Explain COPY TAXSLAB",
+    "operation": "explain",
+    "source": "payroll",
+    "checks": "Graph symbol and file",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 3,
+    "expectedFiles": [
+      "copybooks/TAXSLAB.cpy"
+    ],
+    "expectedSymbols": [
+      "TAX-SLAB-COUNT"
+    ],
+    "restored": true
+  },
+  {
+    "id": "table",
+    "category": "understanding",
+    "instruction": "Explain OCCURS and REDEFINES for TAX-SLAB-TABLE",
+    "operation": "explain",
+    "source": "payroll",
+    "checks": "Graph symbol and file",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 2,
+    "expectedFiles": [
+      "copybooks/TAXSLAB.cpy"
+    ],
+    "expectedSymbols": [
+      "TAX-SLAB-TABLE"
+    ],
+    "restored": true
+  },
+  {
+    "id": "trace",
+    "category": "understanding",
+    "instruction": "Trace TAX-SLAB-COUNT across programs",
+    "operation": "impact",
+    "source": "payroll",
+    "checks": "Graph symbol and file",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 2,
+    "expectedFiles": [
+      "copybooks/TAXSLAB.cpy"
+    ],
+    "expectedSymbols": [
+      "TAX-SLAB-COUNT"
+    ],
+    "restored": true
+  },
+  {
+    "id": "field",
+    "category": "conversation",
+    "instruction": "Explain that same field again",
+    "operation": "explain",
+    "source": "payroll",
+    "checks": "Graph symbol and file",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 1,
+    "expectedFiles": [
+      "copybooks/TAXSLAB.cpy"
+    ],
+    "expectedSymbols": [
+      "TAX-SLAB-COUNT"
+    ],
+    "restored": true
+  },
+  {
+    "id": "file",
+    "category": "conversation",
+    "instruction": "Explain the previously mentioned file",
+    "operation": "explain",
+    "source": "payroll",
+    "checks": "Graph symbol and file",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 2,
+    "expectedFiles": [
+      "copybooks/TAXSLAB.cpy"
+    ],
+    "expectedSymbols": [
+      "TAX-SLAB-COUNT"
+    ],
+    "restored": true
+  },
+  {
+    "id": "switch",
+    "category": "conversation",
+    "instruction": "Explain F16-EMP-ID instead",
+    "operation": "explain",
+    "source": "payroll",
+    "checks": "Graph symbol and file",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 2,
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "expectedSymbols": [
+      "F16-EMP-ID"
+    ],
+    "restored": true
+  },
+  {
+    "id": "modify",
+    "category": "conversation",
+    "instruction": "Replace that field in this file",
+    "operation": "edit",
+    "source": "payroll",
+    "checks": "Graph symbol and file",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 2,
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "expectedSymbols": [
+      "F16-EMP-ID"
+    ],
+    "restored": true
+  },
+  {
+    "id": "stale",
+    "category": "failure",
+    "instruction": "Edit old revision",
+    "operation": "reject",
+    "source": "payroll",
+    "checks": "Expected rejection",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 0,
+    "restored": true
+  },
+  {
+    "id": "missing",
+    "category": "failure",
+    "instruction": "Explain absent file",
+    "operation": "reject",
+    "source": "payroll",
+    "checks": "Expected rejection",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 0,
+    "restored": true
+  },
+  {
+    "id": "ambiguous",
+    "category": "failure",
+    "instruction": "Change it",
+    "operation": "reject",
+    "source": "payroll",
+    "checks": "Expected rejection",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 0,
+    "restored": true
+  },
+  {
+    "id": "unsupported",
+    "category": "failure",
+    "instruction": "/delete all",
+    "operation": "reject",
+    "source": "payroll",
+    "checks": "Expected rejection",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 0,
+    "restored": true
+  },
+  {
+    "id": "invalid",
+    "category": "failure",
+    "instruction": "Invalid JSON",
+    "operation": "reject",
+    "source": "payroll",
+    "checks": "Expected rejection",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 0,
+    "restored": true
+  },
+  {
+    "id": "unknown",
+    "category": "failure",
+    "instruction": "Lookup GHOST-UNKNOWN",
+    "operation": "lookup",
+    "source": "payroll",
+    "checks": "No invented symbol",
+    "attempt": 1,
+    "mode": "deterministic",
+    "ok": true,
+    "ms": 1,
+    "restored": true
+  }
+]
