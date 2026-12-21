@@ -1,0 +1,330 @@
+[
+  {
+    "id": "marginal",
+    "category": "business",
+    "operation": "assertions",
+    "instruction": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Derive one independent annual payslip tax difference before cess from baseline taxable income for all records. Include all affected output fields, year-end statement and summary report in intent.",
+    "source": "payroll",
+    "expectedFiles": [
+      "copybooks/TAXSLAB.cpy"
+    ],
+    "checks": "Correct and mutant compiled jobs and five independent probes",
+    "attempt": 1,
+    "mode": "live",
+    "ok": false,
+    "ms": 5298.6406,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 9.512399999999957,
+      "prompt": 0.26330000000007203,
+      "schema": 1.3883999999999332,
+      "provider": 1459.0449999999998,
+      "generation": 0,
+      "parse": 0.1273999999998523,
+      "validation": 6.291300000000319,
+      "retries": 0,
+      "total": 1480.3649,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "assertions",
+          "version": "assistant.v8",
+          "schema": "policy",
+          "mode": "strict",
+          "inputEstimate": 2445,
+          "maxCompletion": 1800,
+          "attempt": 1
+        }
+      ]
+    },
+    "providerMs": 1459.0449999999998,
+    "model": "openai/gpt-oss-120b",
+    "cached": false,
+    "usage": {
+      "inputTokens": 2951,
+      "outputTokens": 490
+    },
+    "structured": true,
+    "probes": {
+      "unrelated": true,
+      "below": true,
+      "at": true,
+      "above": true,
+      "high": true
+    },
+    "compiled": true,
+    "correct": true,
+    "mutationRejected": true,
+    "behaviour": false,
+    "error": "Rule, scope or boundary mismatch"
+  },
+  {
+    "id": "marginal",
+    "category": "business",
+    "operation": "assertions",
+    "instruction": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Derive one independent annual payslip tax difference before cess from baseline taxable income for all records. Include all affected output fields, year-end statement and summary report in intent.",
+    "source": "payroll",
+    "expectedFiles": [
+      "copybooks/TAXSLAB.cpy"
+    ],
+    "checks": "Correct and mutant compiled jobs and five independent probes",
+    "attempt": 2,
+    "mode": "live",
+    "ok": false,
+    "ms": 1637.6765999999998,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 4.313699999999699,
+      "prompt": 0.09270000000014988,
+      "schema": 0.32960000000002765,
+      "provider": 1117.5524000000005,
+      "generation": 0,
+      "parse": 0.11380000000008295,
+      "validation": 3.5645999999997002,
+      "retries": 0,
+      "total": 1127.9778999999999,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "assertions",
+          "version": "assistant.v8",
+          "schema": "policy",
+          "mode": "strict",
+          "inputEstimate": 2445,
+          "maxCompletion": 1800,
+          "attempt": 1
+        }
+      ]
+    },
+    "providerMs": 1117.5524000000005,
+    "model": "openai/gpt-oss-120b",
+    "cached": false,
+    "usage": {
+      "inputTokens": 2951,
+      "outputTokens": 450
+    },
+    "structured": true,
+    "probes": {
+      "unrelated": true,
+      "below": true,
+      "at": true,
+      "above": true,
+      "high": true
+    },
+    "compiled": true,
+    "correct": true,
+    "mutationRejected": true,
+    "behaviour": false,
+    "error": "Rule, scope or boundary mismatch"
+  },
+  {
+    "id": "bound",
+    "category": "refactor",
+    "operation": "refactor",
+    "instruction": "Replace the literal bound with TAX-SLAB-COUNT. Split before UNTIL. Preserve behaviour.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "checks": "Exact loop operation and equivalent outputs",
+    "attempt": 1,
+    "mode": "live",
+    "ok": false,
+    "ms": 360.8161,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 2.2677999999996246,
+      "prompt": 0.04970000000048458,
+      "schema": 0.2614999999996144,
+      "provider": 357.52739999999994,
+      "generation": 0,
+      "parse": 0,
+      "validation": 0,
+      "retries": 0,
+      "total": 360.7404999999999,
+      "attempts": [
+        {
+          "model": "qwen/qwen3.8-27b",
+          "purpose": "refactor",
+          "version": "assistant.v8",
+          "schema": "replacement",
+          "mode": "strict",
+          "inputEstimate": 1758,
+          "maxCompletion": 950,
+          "attempt": 1,
+          "category": "generation_failed",
+          "status": 400,
+          "code": "json_validate_failed",
+          "type": "invalid_request_error",
+          "requestId": "req_01ma9cd2b7e0wvtvjjx9whsn1g",
+          "message": "Provider generation_failed",
+          "retryEligible": true
+        }
+      ]
+    },
+    "cached": false,
+    "providerMs": 357.52739999999994,
+    "model": "qwen/qwen3.8-27b",
+    "error": "Provider failure: bad_request"
+  },
+  {
+    "id": "bound",
+    "category": "refactor",
+    "operation": "refactor",
+    "instruction": "Replace the literal bound with TAX-SLAB-COUNT. Split before UNTIL. Preserve behaviour.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "checks": "Exact loop operation and equivalent outputs",
+    "attempt": 2,
+    "mode": "live",
+    "ok": false,
+    "ms": 463.28139999999985,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 2.0255999999999403,
+      "prompt": 0.04609999999956926,
+      "schema": 0.21569999999974243,
+      "provider": 460.51710000000094,
+      "generation": 0,
+      "parse": 0,
+      "validation": 0,
+      "retries": 0,
+      "total": 463.23319999999967,
+      "attempts": [
+        {
+          "model": "qwen/qwen3.8-27b",
+          "purpose": "refactor",
+          "version": "assistant.v8",
+          "schema": "replacement",
+          "mode": "strict",
+          "inputEstimate": 1758,
+          "maxCompletion": 950,
+          "attempt": 1,
+          "category": "generation_failed",
+          "status": 400,
+          "code": "json_validate_failed",
+          "type": "invalid_request_error",
+          "requestId": "req_01ma9cd2sve8x8vp8595rvr0ha",
+          "message": "Provider generation_failed",
+          "retryEligible": true
+        }
+      ]
+    },
+    "cached": false,
+    "providerMs": 460.51710000000094,
+    "model": "qwen/qwen3.8-27b",
+    "error": "Provider failure: bad_request"
+  },
+  {
+    "id": "repair",
+    "category": "repair",
+    "operation": "repair",
+    "instruction": "Repair this failed loop refactor. Use the existing shared count instead of a literal, splitting before UNTIL. Restore all outputs.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "checks": "Real regression evidence, unchanged criteria, passing execution",
+    "attempt": 1,
+    "mode": "live",
+    "ok": true,
+    "ms": 1896.6558999999997,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 1.7468000000008033,
+      "prompt": 0.24799999999959255,
+      "schema": 0.12769999999909487,
+      "provider": 636.8301999999985,
+      "generation": 0,
+      "parse": 0.1033000000006723,
+      "validation": 7.452900000000227,
+      "retries": 0,
+      "total": 647.0292000000009,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-20b",
+          "purpose": "repair",
+          "version": "assistant.v8",
+          "schema": "replacement",
+          "mode": "strict",
+          "inputEstimate": 2056,
+          "maxCompletion": 950,
+          "attempt": 1
+        }
+      ]
+    },
+    "providerMs": 636.8301999999985,
+    "model": "openai/gpt-oss-20b",
+    "cached": false,
+    "usage": {
+      "inputTokens": 2282,
+      "outputTokens": 102
+    },
+    "structured": true,
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true
+  },
+  {
+    "id": "monthly",
+    "category": "understanding",
+    "operation": "explain",
+    "instruction": "Explain how monthly TDS is computed. Cite the source.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/TAXCALC.cbl"
+    ],
+    "checks": "Valid citation in calculation source",
+    "attempt": 1,
+    "mode": "live",
+    "ok": true,
+    "ms": 594.9508000000005,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 1.9153999999998632,
+      "prompt": 0.11610000000109721,
+      "schema": 0,
+      "provider": 590.0038999999997,
+      "firstToken": 384.59550000000127,
+      "generation": 205.28110000000015,
+      "parse": 0,
+      "validation": 0,
+      "retries": 0,
+      "total": 593.8055999999997,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-20b",
+          "purpose": "explain",
+          "version": "assistant.v8",
+          "mode": "stream",
+          "inputEstimate": 2089,
+          "maxCompletion": 750,
+          "attempt": 1
+        }
+      ]
+    },
+    "providerMs": 590.0038999999997,
+    "model": "openai/gpt-oss-20b",
+    "cached": false,
+    "usage": {
+      "inputTokens": 2441,
+      "outputTokens": 214
+    },
+    "citations": 1,
+    "valid": 1
+  }
+]

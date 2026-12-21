@@ -120,3 +120,41 @@ Assessment adds the following object
 Each status may be verified, failed or inconclusive. Business may additionally be not_requested. Use separate badges and show coverage and the outer verdict. Retain the original fields for legacy consumers. Successful compilation says nothing about untested inputs.
 
 An invalid structured result can now give HTTP 422 with code invalid_output or the same code in a terminal SSE error. Keep the original selection and offer a revision or a retry. Do not render raw provider output as an executable proposal. Existing 400, 403, 404, 409 and 503 responses remain possible.
+
+## Phase 3 additions for Sushant
+
+Existing selection and proposal payloads remain supported. For an explicit paragraph or multi-file edit, send optional `targets: [{file, start, end}]` with up to 12 non-overlapping inclusive 1-based line ranges of at most 200 lines each. Send them separately from selection and newFiles. Revisions and repairs inherit their parent's scope. A response with `scopeExpansionRequired`, `reason` and `suggestedTargets` contains suggestions from retrieved references only. Let the developer choose new ranges in a fresh message. A `clarification` asks for more policy detail. Neither response grants approval. Review all output fields, examples and conditions before confirming criteria.
+
+Handle the additional SSE event `waiting_for_rate_limit` with model and estimated waitMs. Keep cancellation available. Render completed text in place of streamed text so snippet IDs resolve to validated navigable ranges. Source verification attests to references only. Optional `timings` reports milliseconds and attempts with model, mode, schema when applicable and estimated token budget. Use meta.cached for replay. See AI_PHASE3_REPORT.md for overlapping timing fields and limitations.
+
+## Phase 4 lineage and review
+
+POST /lineage under the workspace prefix accepts a revision and a query or an existing proposalId. All operations use the session baseline. Unknown IDs produce unresolved diagnostics. Omitted direction defaults to forward. Use unprefixed qualified IDs from nodes. Query by file with inclusive start/end, whole copybook file, paragraph (PROGRAM:PARAGRAPH), or ids. For a proposal send `{"revision":"R","proposalId":"P"}` to see estimated baseline impact and repairContext.
+
+~~~json
+{"revision":"R","query":{"ids":["PAYROLL::PAY-REC.PAY-NET-MON"],"direction":"reverse"}}
+~~~
+
+A shortened response illustrates the shape. Edge IDs are local to an analysis. Render node labels from name, keep IDs qualified and compute the React Flow positions on the client. Reverse traversal retains original source-to-target orientation. Follow via from a reached ID back to its root or use output.path in traversal order.
+
+~~~json
+{"analysisComplete":false,"roots":["PAYROLL::PAY-REC.PAY-NET-MON"],
+ "nodes":[{"id":"PAYROLL::PAY-REC.PAY-NET-MON","name":"PAY-NET-MON","program":"PAYROLL","origin":{"file":"copybooks/PAYREC.cpy","line":14}}],
+ "edges":[{"id":"e42","source":"PAYROLL::WS-TAX-RESULT.WS-TDS-MON","target":"PAYROLL::PAY-REC.PAY-NET-MON","operation":"COMPUTE","program":"PAYROLL","quality":"resolved","origin":{"file":"src/PAYROLL.cbl","line":79},"statement":"COMPUTE PAY-NET-MON = WS-GROSS-MON - WS-TDS-MON"}]}
+~~~
+
+Assertion answers can include policyReview. To reproduce a review send POST /lineage/review with the returned criteria and query.ids set to policyReview.roots. For example, a minimal valid review request is
+
+~~~json
+{"revision":"R","query":{"ids":["PAYROLL::WS-TAX-RESULT.WS-TDS-MON"]},"criteria":{"intent":{"kind":"business_rule_change","description":"Increase withholding","scope":[{"dataset":"PAYSLIPS","field":"PAY-TAXABLE-ANN","op":">","value":"0"}],"expectChange":[{"dataset":"PAYSLIPS","fields":["PAY-TDS-MON"]}]},"rules":[{"id":"check","description":"Increase by one","dataset":"PAYSLIPS","field":"PAY-TDS-MON","expression":["1"],"op":"=","scale":2,"tolerance":"0","mode":"difference","when":[]}],"examples":["Increase withholding by one"],"assumptions":[]}}
+~~~
+
+For the second request include a decisions array covering all suggestions. An entry looks like `{"key":"PAYSLIPS.PAY-NET-MON","accept":true,"reason":"Net pay subtracts withholding"}`. Proposed fields may also be rejected. A shortened response is
+
+~~~json
+{"status":"review_required","analysisComplete":false,"proposedFields":["PAYSLIPS.PAY-TDS-MON"],"potentiallyMissingFields":["PAYSLIPS.PAY-NET-MON","DEPTRPT.*"]}
+~~~
+
+Show mentionedFields as literal mentions only. Distinguish proposedFields, discovered, potentiallyMissingFields, protectedByDefault and independent rules. Present dependencyEvidence with navigation by origin, condition, operation and quality. Never preselect acceptance. Render unresolvedDependencies even when outputs is empty. Show the returned draftCriteria diff. Only a separate POST /criteria with confirmed true and the reviewed draft creates an approval ID. Keep old approvals immutable. Threshold changes require separate explicit review. Existing clients can continue submitting their own confirmed criteria. No lineage output authorizes changes.
+
+For a repair of a failed business check on approved targets, optionally add `"repairMode":"numeric_literal"` to the message. This restricts a repair to a single enumerated numeric VALUE in an existing replacement. Other edits stay pinned. Continue to show the full diff and require a fresh validation and explicit approval.

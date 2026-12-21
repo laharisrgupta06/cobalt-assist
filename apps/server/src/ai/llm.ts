@@ -1,3 +1,4 @@
+import { auditSchema, measure, traces } from "./diagnostics.js";
 import { setTimeout as sleep } from "node:timers/promises";
 /**
  * LlmService: the only path to a model. Adds caching, rate-limit governance and model fallback, and reports
@@ -21,6 +22,7 @@ export type LlmEvent =
   | { type: "cache-hit"; model: string; cachedAt: string };
 
 export interface CallOptions {
+  preferred?: string;
   maxAttempts?: number;
   purpose: string;
   promptVersion: string;
@@ -79,12 +81,15 @@ export class LlmService {
   ): Promise<{ value: T; text: string; meta: LlmMeta; fromCache?: string }> {
     if (!this.provider)
       throw new LlmUnavailableError("no AI provider configured (set GROQ_API_KEY in .env)");
-    const started = Date.now();
+    const started = performance.now();
+    const timing = traces.getStore();
     req.signal?.throwIfAborted();
     const key = cacheKey(
       this.provider.id,
       JSON.stringify([
         opts.promptVersion,
+        req.mode,
+        opts.preferred,
         this.governor.models,
         opts.purpose,
         req.temperature,
@@ -108,21 +113,33 @@ export class LlmService {
           cached: true,
           cachedAt: hit.createdAt,
           ...(hit.usage ? { usage: hit.usage } : {}),
-          durationMs: Date.now() - started,
+          durationMs: performance.now() - started,
           attempts: [{ model: hit.model, outcome: "cache-hit" }],
         },
       };
     }
     const tokens = this.estimate(req);
     const tried = new Set<string>();
+    // Qwen repeatedly returned HTTP 400 json_validate_failed in strict mode.
+    // Leave it available for streams, explicit selection and JSON object mode.
+    const excluded = strictExclusions(
+      this.provider.id,
+      this.governor.models,
+      schemaName,
+      req.mode,
+      opts.preferred,
+    );
+    const planNext = () =>
+      this.governor.plan(tokens, new Set([...tried, ...excluded]), opts.preferred);
+    let waited = 0;
     for (;;) {
-      const plan = this.governor.plan(tokens, tried);
+      const plan = planNext();
       if (!plan.model)
         throw new LlmUnavailableError(
           `AI unavailable: ${"reason" in plan ? plan.reason : "no capacity"}; ${attempts.map((a) => `${a.model}: ${a.outcome}`).join(", ") || "no attempts"}`,
         );
       if (plan.waitMs > 0) {
-        if (plan.waitMs > (opts.maxWaitMs ?? 65_000))
+        if (waited + plan.waitMs > (opts.maxWaitMs ?? 65_000))
           throw new LlmUnavailableError(
             `rate limit: next capacity in ${Math.ceil(plan.waitMs / 1000)} s`,
           );
@@ -132,15 +149,41 @@ export class LlmService {
           cached: false,
           waitingUntil: Date.now() + plan.waitMs,
         };
-        await sleep(plan.waitMs);
+        const start = performance.now();
+        try {
+          await sleep(plan.waitMs, undefined, { signal: req.signal });
+        } finally {
+          const elapsed = performance.now() - start;
+          waited += elapsed;
+          if (timing) {
+            timing.governor += elapsed;
+            if (attempts.some((a) => a.outcome === "rate_limit")) timing.rateLimit += elapsed;
+          }
+        }
+        continue;
       }
       const model = plan.model;
       this.activity = { model, cached: false };
       tried.add(model);
       opts.onEvent?.({ type: "model", model });
-      this.governor.reserve(model, tokens);
+      const settle = this.governor.reserve(model, tokens);
+      const details: Record<string, unknown> = {
+        model,
+        purpose: opts.purpose,
+        version: opts.promptVersion.split(".").slice(0, 2).join("."),
+        schema: schemaName,
+        mode: schemaName ? (req.mode ?? "strict") : "stream",
+        inputEstimate: tokens - req.maxTokens,
+        maxCompletion: req.maxTokens,
+        attempt: tried.size,
+      };
+      timing?.attempts.push(details);
+      const begin = performance.now(),
+        priorLocal = (timing?.parse ?? 0) + (timing?.validation ?? 0);
       try {
         const r = await attempt(model);
+        if (r.usage?.inputTokens && r.usage.outputTokens)
+          settle(r.usage.inputTokens + r.usage.outputTokens);
         req.signal?.throwIfAborted();
         attempts.push({ model, outcome: "ok" });
         this.cache.set({
@@ -161,7 +204,7 @@ export class LlmService {
             model,
             cached: false,
             ...(r.usage ? { usage: r.usage } : {}),
-            durationMs: Date.now() - started,
+            durationMs: performance.now() - started,
             attempts,
           },
         };
@@ -171,27 +214,54 @@ export class LlmService {
           err instanceof ProviderError
             ? err
             : new ProviderError("network", err instanceof Error ? err.message : String(err));
+        const category =
+          e.kind === "invalid_output"
+            ? /invalid JSON/.test(e.message)
+              ? "invalid_json"
+              : /schema validation/.test(e.message)
+                ? "semantic_rejection"
+                : "invalid_output"
+            : (e.diagnostic?.category ?? e.kind);
+        Object.assign(details, e.diagnostic, {
+          category,
+          retryEligible: ![
+            "auth",
+            "invalid_schema",
+            "unsupported_parameter",
+            "provider_tokens",
+          ].includes(String(category)),
+        });
         attempts.push({ model, outcome: e.kind });
+        if (
+          category === "invalid_schema" ||
+          category === "provider_tokens" ||
+          category === "unsupported_parameter"
+        )
+          throw new LlmUnavailableError("Provider failure: " + category);
         if (e.kind === "auth")
           throw new LlmUnavailableError("the AI provider rejected the API key");
         if (e.kind === "rate_limit") this.governor.coolDown(model, e.retryAfterMs ?? 10_000);
         if (e.kind === "unavailable") this.governor.disable(model, e.kind);
         if ((err as { partial?: boolean }).partial) throw err; // text already streamed: never switch models mid-answer
-        if (
-          attempts.length >= (opts.maxAttempts ?? Infinity) ||
-          !this.governor.plan(tokens, tried).model
-        ) {
+        if (attempts.length >= (opts.maxAttempts ?? Infinity) || !planNext().model) {
           if (e.kind === "invalid_output")
             throw new LlmUnavailableError("Invalid model response: " + e.message);
           if (opts.maxAttempts) throw new LlmUnavailableError("Provider failure: " + e.kind);
         }
-        const next = this.governor.plan(tokens, tried).model;
+        const next = planNext().model;
         opts.onEvent?.({
           type: "fallback",
           from: model,
           ...(next ? { to: next } : {}),
           reason: e.kind,
         });
+      } finally {
+        if (timing)
+          timing.provider += Math.max(
+            0,
+            performance.now() - begin - timing.parse - timing.validation + priorLocal,
+          );
+        if (timing && tried.size > 1) timing.retries += performance.now() - begin;
       }
     }
   }
@@ -205,6 +275,9 @@ export class LlmService {
     const provider = this.provider;
     const r = await this.run<string>(req, opts, async (model) => {
       if (!provider) throw new LlmUnavailableError("no provider");
+      const trace = traces.getStore(),
+        start = performance.now();
+      let first = 0;
       const { chunks, rate } = await provider.streamText(model, req);
       this.governor.observe(model, rate);
       let text = "";
@@ -213,6 +286,10 @@ export class LlmService {
         for await (const c of chunks) {
           req.signal?.throwIfAborted();
           if (c.delta) {
+            if (!first) {
+              first = performance.now();
+              if (trace) trace.firstToken = first - start;
+            }
             text += c.delta;
             onDelta(c.delta);
           }
@@ -222,6 +299,7 @@ export class LlmService {
         if (text.length > 0) Object.assign(err as object, { partial: true });
         throw err;
       }
+      if (trace && first) trace.generation += performance.now() - first;
       return { value: text, text, ...(usage ? { usage } : {}) };
     });
     if (r.fromCache !== undefined)
@@ -237,6 +315,8 @@ export class LlmService {
     opts: CallOptions,
   ): Promise<{ value: T; meta: LlmMeta }> {
     const provider = this.provider;
+    if (provider?.id === "groq" && req.mode !== "json_object")
+      measure("schema", () => auditSchema(schema.schema));
     const r = await this.run<T>(
       req,
       opts,
@@ -246,13 +326,13 @@ export class LlmService {
         this.governor.observe(model, out.rate);
         let parsed: unknown;
         try {
-          parsed = parseStructured(out.text);
+          parsed = measure("parse", () => parseStructured(out.text));
         } catch {
           throw new ProviderError("invalid_output", "model returned invalid JSON");
         }
         try {
           return {
-            value: validate(parsed),
+            value: measure("validation", () => validate(parsed)),
             text: out.text,
             ...(out.usage ? { usage: out.usage } : {}),
           };
@@ -268,4 +348,19 @@ export class LlmService {
     const value = r.fromCache !== undefined ? validate(parseStructured(r.fromCache)) : r.value;
     return { value, meta: r.meta };
   }
+}
+
+export function strictExclusions(
+  provider: string,
+  models: string[],
+  schema: string | undefined,
+  mode: ChatRequest["mode"],
+  preferred?: string,
+) {
+  return provider === "groq" &&
+    schema &&
+    mode !== "json_object" &&
+    models.some((m) => m.startsWith("openai/gpt-oss"))
+    ? models.filter((m) => m === "qwen/qwen3.8-27b" && m !== preferred)
+    : [];
 }

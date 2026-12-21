@@ -41,3 +41,9 @@ When asked what was real, distinguish the live explanation and one pending Groq 
 - Eight of eight parsed citations were valid, but only two of four text attempts supplied verified citations.
 - Both live repair attempts failed. No live assertion passed schema and field checks. Explain these failures honestly. The real compiler and approved offline oracle still caught the 36 percent mutation.
 - Run `pnpm demo:ai` for a repeatable, labelled rehearsal. Do not claim these measurements prove broad model reliability.
+
+## Phase 4 judge explanation
+
+Field lineage follows where a value comes from and where it goes. In our payroll example a new tax band changes annual tax. A called program converts this to monthly withholding. Its caller uses that value twice, once for the payslip and once to subtract it from net pay. The model understood the percentage but missed those two effects. We trace the assignments and call arguments, show the source evidence, and ask a developer which changes are legitimate. A conditional rebate can be reachable without applying to these employees. The independent numerical check still rejects 36% when 35% was approved. The same traversal works on unfamiliar field names because it uses parsed statements, byte layouts and declared job bindings. Unsupported paths remain visible for review.
+
+Demo commands and observed results are in [Phase 4](AI_PHASE4_REPORT.md).

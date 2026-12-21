@@ -1,0 +1,45 @@
+[
+  {
+    "id": "numerical-repair",
+    "mode": "live",
+    "ok": false,
+    "before": "failed",
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 7.768700000000081,
+      "prompt": 1.497200000000248,
+      "schema": 1.4322000000001935,
+      "provider": 720.3775000000005,
+      "generation": 0,
+      "parse": 0.11380000000008295,
+      "validation": 9.750299999999697,
+      "retries": 0,
+      "total": 745.9861999999998,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "repair",
+          "version": "assistant.v12",
+          "schema": "literal",
+          "mode": "strict",
+          "inputEstimate": 2954,
+          "maxCompletion": 1600,
+          "attempt": 1
+        }
+      ]
+    },
+    "cached": false,
+    "model": "openai/gpt-oss-120b",
+    "changedTargets": [
+      [
+        "copybooks/TAXSLAB.cpy",
+        20
+      ]
+    ],
+    "scopeCheck": "wrong-location",
+    "error": "Outside numerical transformation",
+    "ms": 4282.9376
+  }
+]

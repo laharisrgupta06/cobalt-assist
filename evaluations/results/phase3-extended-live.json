@@ -1,0 +1,74 @@
+[
+  {
+    "id": "numerical-repair",
+    "mode": "live",
+    "ok": false,
+    "before": "failed",
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 6.51720000000023,
+      "prompt": 0.38799999999901047,
+      "schema": 1.2741000000005442,
+      "provider": 2160.0734999999995,
+      "generation": 0,
+      "parse": 0.1147000000000844,
+      "validation": 9.196100000000115,
+      "retries": 0,
+      "total": 2179.6385,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "repair",
+          "version": "assistant.v8",
+          "schema": "replacement",
+          "mode": "strict",
+          "inputEstimate": 2720,
+          "maxCompletion": 3000,
+          "attempt": 1
+        }
+      ]
+    },
+    "cached": false,
+    "model": "openai/gpt-oss-120b",
+    "error": "Outside numerical transformation",
+    "ms": 6351.936500000001
+  },
+  {
+    "id": "stock",
+    "mode": "live",
+    "ok": true,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 0.9102999999995518,
+      "prompt": 0.06830000000081782,
+      "schema": 0.2818999999999505,
+      "provider": 639.2891000000009,
+      "generation": 0,
+      "parse": 0.10739999999987049,
+      "validation": 1.1421999999993204,
+      "retries": 0,
+      "total": 642.2617,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "refactor",
+          "version": "assistant.v8",
+          "schema": "replacement",
+          "mode": "strict",
+          "inputEstimate": 906,
+          "maxCompletion": 950,
+          "attempt": 1
+        }
+      ]
+    },
+    "cached": false,
+    "model": "openai/gpt-oss-120b",
+    "compiled": true,
+    "behaviour": true,
+    "ms": 939.0515999999998
+  }
+]
