@@ -4,10 +4,9 @@
  */
 import { GitCompareArrows, Scale, Undo2, Waypoints, X } from "lucide-react";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import type { GraphData, GraphNode, Hazard } from "../../api/types";
+import type { Hazard } from "../../api/types";
 import { parseTabId, tabTitle } from "../../ide/tabs";
 import { languageOf } from "../../ide/tree";
-import type { MapHighlight } from "../GraphView";
 import type { SymbolIndex } from "../../symbols";
 import type { Theme } from "../../theme/palette";
 import { ErrorNote } from "../../ui/ErrorNote";
@@ -20,10 +19,11 @@ import {
   type LineRange,
   type MonacoEditorInstance,
 } from "../Editor";
-import { GraphView } from "../GraphView";
 import type { Cursor } from "../StatusBar";
 import { CompareView } from "./CompareView";
 import { InlineLayer, type InlineAccess } from "./InlineLayer";
+import type { LineDiagnostic } from "../../ide/diagnostics";
+import { monaco } from "../../monaco/setup";
 
 export interface BufferAccess {
   value: (path: string) => string | undefined;
@@ -51,15 +51,16 @@ interface Props {
   onCursor: (c: Cursor) => void;
   onRange: (r: EditorRange | null) => void;
   onAction: (a: EditorAction) => void;
-  graph: GraphData | null;
-  highlight: MapHighlight | null;
-  onGraphNode: (n: GraphNode) => void;
+  /** Body of the graph tab. */
+  graph: ReactNode;
   empty: ReactNode;
   inline: InlineAccess;
   /** Shown above the editor (the proposal under review). */
   banner: ReactNode;
   /** Body of the business impact review tab. */
   policy: ReactNode;
+  /** Compiler diagnostics for a file's current text (empty when they would not line up). */
+  diagnostics: (path: string, value: string) => LineDiagnostic[];
 }
 
 export function EditorArea(p: Props) {
@@ -74,18 +75,7 @@ export function EditorArea(p: Props) {
         ) : tab.kind === "policy" ? (
           p.policy
         ) : tab.kind === "graph" ? (
-          p.graph ? (
-            <GraphView
-              graph={p.graph}
-              highlight={p.highlight}
-              theme={p.theme}
-              onOpen={p.onGraphNode}
-            />
-          ) : (
-            <div className="p-4">
-              <Pending lines={6} label="Loading the graph" />
-            </div>
-          )
+          p.graph
         ) : (
           <FileContent {...p} path={tab.path} mode={tab.kind} />
         )}
@@ -158,6 +148,31 @@ function FileContent(p: Props & { path: string; mode: "file" | "diff" | "review"
 /** The working-copy editor plus its inline AI layer; owns the Monaco instance it was given. */
 function EditableFile(p: Props & { path: string; value: string }) {
   const [editor, setEditor] = useState<MonacoEditorInstance | null>(null);
+  const marks = p.diagnostics(p.path, p.value);
+  const markKey = JSON.stringify(marks);
+  useEffect(() => {
+    const model = editor?.getModel();
+    if (!model) return;
+    monaco.editor.setModelMarkers(
+      model,
+      "cobc",
+      marks.map((d) => ({
+        severity:
+          d.severity === "error"
+            ? monaco.MarkerSeverity.Error
+            : d.severity === "warning"
+              ? monaco.MarkerSeverity.Warning
+              : monaco.MarkerSeverity.Info,
+        message: d.message,
+        startLineNumber: d.line,
+        endLineNumber: d.line,
+        startColumn: 8,
+        endColumn: model.getLineMaxColumn(Math.min(d.line, model.getLineCount())),
+      })),
+    );
+    // marks is described by markKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, markKey]);
   const { buffers: b, path } = p;
   return (
     <>

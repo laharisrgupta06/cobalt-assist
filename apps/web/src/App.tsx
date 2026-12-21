@@ -113,7 +113,10 @@ export function App() {
   const currentSeedId = useMemo(() => seedIdFor(repo, current), [repo, current]);
   const fileHazards = useMemo(() => hazardsIn(hazards, current), [hazards, current]);
   const lines = useMemo(() => impactLines(impact, current), [impact, current]);
-  const highlight = useMemo(() => mapHighlight(impact, highlightOn), [impact, highlightOn]);
+  const highlight = useMemo(
+    () => mapHighlight(impact, highlightOn, mapGraph),
+    [impact, highlightOn, mapGraph],
+  );
 
   if (loadError) return <LoadError message={loadError} onRetry={() => void reload()} />;
 

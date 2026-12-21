@@ -11,6 +11,10 @@ export interface ValidationRun {
   summary: string;
   startedAt: string;
   status: "running" | "done" | "error";
+  /** The proposal's full text per changed file: what cobc compiled for those files. */
+  changes?: Record<string, string>;
+  /** The server's unified diff of the proposal. */
+  diff?: string;
   assessment?: Assessment;
   error?: string;
 }
@@ -27,6 +31,8 @@ export function useValidation(status: AiStatus | null) {
         summary: p.summary,
         startedAt,
         status: "running",
+        changes: p.changes,
+        diff: p.diff,
       };
       setRuns((r) => [run, ...r].slice(0, 12));
       const patch = (x: Partial<ValidationRun>) =>

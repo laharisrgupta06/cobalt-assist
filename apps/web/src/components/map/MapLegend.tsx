@@ -50,11 +50,21 @@ export function MapLegend({ palette, impact }: { palette: Palette; impact: boole
         <>
           <span className="inline-flex items-center gap-2">
             <span aria-hidden className="size-3 bg-accent-fill" />
-            Seed
+            Selected
           </span>
-          <span className="inline-flex items-center gap-2">
+          <span
+            className="inline-flex items-center gap-2"
+            title="Reached from the selection without passing through another program, copybook or dataset"
+          >
             <span aria-hidden className="size-3 border-2 border-ink" />
-            Affected
+            Direct
+          </span>
+          <span
+            className="inline-flex items-center gap-2"
+            title="Reached through another program, copybook or dataset"
+          >
+            <span aria-hidden className="size-3 border-2 border-dashed border-ink-2" />
+            Indirect
           </span>
           <span className="inline-flex items-center gap-2">
             <TriangleAlert size={12} strokeWidth={2} className="text-hazard" aria-hidden />
@@ -62,6 +72,30 @@ export function MapLegend({ palette, impact }: { palette: Palette; impact: boole
           </span>
         </>
       ) : null}
+      <span
+        className="inline-flex items-center gap-1"
+        title="Hazards found by the analyser, per program"
+      >
+        <span
+          aria-hidden
+          className="rounded bg-hazard px-1 font-mono text-[11px] font-semibold text-on-accent"
+        >
+          H
+        </span>
+        <span
+          aria-hidden
+          className="rounded bg-warn-tint px-1 font-mono text-[11px] font-semibold text-ink"
+        >
+          M
+        </span>
+        <span
+          aria-hidden
+          className="rounded bg-sunken px-1 font-mono text-[11px] font-semibold text-ink-2"
+        >
+          L
+        </span>
+        hazards (high, medium, low)
+      </span>
     </div>
   );
 }
