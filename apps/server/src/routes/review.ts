@@ -77,7 +77,8 @@ export function reviewRoutes(s: Services) {
           (stage) => stream.send("stage", { stage, attempt: 1 }),
         );
       }
-      if (ticket !== revision) throw new Error("Workspace changed. Validate again.");
+      if (ticket !== revision || ws.isCurrent?.() === false)
+        throw new Error("Workspace changed. Validate again.");
       const candidate = proposal?.changes ?? changes;
       const seeds = [...a.graph.nodes.values()]
         .filter(
@@ -110,19 +111,19 @@ export function reviewRoutes(s: Services) {
     if (flagged && req.body.acknowledged !== true)
       return res.status(409).json({ error: "Acknowledge unexpected and missing changes first" });
     if (Object.keys(s.manager.changedFiles(ws)).length)
-      return res
-        .status(409)
-        .json({
-          error: "This demo already has approved edits. Reset before approving another change.",
-        });
+      return res.status(409).json({
+        error: "This demo already has approved edits. Reset before approving another change.",
+      });
     result.approval = { at: new Date().toISOString(), acknowledged: flagged };
 
     try {
-      for (const [file, content] of Object.entries(changes))
-        s.manager.writeWorkingFile(ws, file, content);
+      if (s.commitChanges) res.set("X-Workspace-Revision", s.commitChanges(changes));
+      else
+        for (const [file, content] of Object.entries(changes))
+          s.manager.writeWorkingFile(ws, file, content);
       writeEvidence(s.cfg.COBALT_HOME, result);
     } catch (error) {
-      s.manager.reset(ws.id);
+      if (!s.commitChanges) s.manager.reset(ws.id);
 
       throw error;
     }

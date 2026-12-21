@@ -47,7 +47,7 @@ export function readRoutes(s: Services): Router {
     res.json(
       listFiles(s.repo.workspace.working).map((path) => ({
         path,
-        kind: /\.cpy$/i.test(path) ? "copybook" : /\.(cbl|cob)$/i.test(path) ? "program" : "other",
+        kind: /\.(cpy|copy)$/i.test(path) ? "copybook" : /\.(cbl|cob|cobol)$/i.test(path) ? "program" : "other",
       })),
     );
   });
