@@ -1,8 +1,9 @@
 # Frontend status · 21 December 2026
 
-Branch `feat/web-ide` (Sushant). It includes `feat/ai-intelligence` at `bf5ded0`, merged locally with no
-conflicts. The UI uses only the AI v1 routes in [API contracts](API_CONTRACTS.md); no backend, core or
-shared validation code was changed.
+Branch `feat/web-ide` (Sushant). It includes `feat/ai-intelligence` at `bf5ded0` and Chethana's
+`feat/workspace-execution` at `5ebf5e7` (revisions, save contract, projects; see
+[workspace integration](WORKSPACE_INTEGRATION.md)), both merged locally with no conflicts. The UI uses only
+the documented routes; no backend, core or shared validation code was changed by the frontend.
 
 ## What works now
 
@@ -78,6 +79,38 @@ All tested in the browser against the real backend; one extra live model call (g
 - **Compiler errors as squiggles.** After a validation, cobc's diagnostics are underlined in the editor, but only while the editor holds exactly the text that was compiled. Otherwise nothing is shown, so a squiggle never points at the wrong line. Tested with a proposal that renamed `WS-PORTION` in its declaration only: cobc reported `src/TAXCALC.cbl:51 error: 'WS-PORTION' is not defined`, and line 51 was underlined after Apply locally. One more keystroke removed it, as intended.
 - **Export from the Validation log:** evidence as Markdown (built only from returned fields; missing data says "not provided"), the raw assessment as JSON, and the server's diff as a `.patch`. Downloads only; nothing is uploaded.
 
+### Workspace save, projects and other-files preview (21 Dec, evening)
+
+Built on Chethana's save contract. Tested in the browser against the real project server (no model call:
+the new `payroll` workspace id asks for AI consent again, and that grant was left to you).
+
+- **Save all / Ctrl+S.** "Save all (n)" appears in the title bar and the Changes view while files have
+  unsaved edits; Ctrl+S (also inside Monaco) commits them as one new revision via `PUT /workspace/files` and
+  reloads. Tested: a comment edit in TAXCALC saved as revision `24e0f126`, the server copy matched, the
+  status bar showed "1 modified" and no unsaved files.
+- **Stale save.** If another save lands first, the 409 is shown as "Save failed. Someone saved a newer
+  revision first…" with **Download edits** (a JSON of the unsaved texts and their revision) and **Reload**.
+  Nothing is resubmitted. Tested by saving a revision from outside the tab, then Ctrl+S.
+- **Restore original** (Changes view, confirmed inline): `POST /workspace/reset` with the revision. Tested:
+  TAXCALC came back byte-identical to `demo-repo`, `modified: false`.
+- **Unsaved edits and the AI.** The server refuses AI and validation while edits are unsaved, so the UI
+  says so first: the chat shows "N files have unsaved edits… save before asking" with a Save button and
+  disables the composer; Ctrl+K shows the same reason; explain/tests shortcuts open the assistant instead
+  of sending. The old "AI paused: server copy changed" state no longer occurs (saved code is re-indexed).
+- **Projects.** The project name in the title bar opens a picker: Payroll and Banking samples, imported
+  projects, and import of a ZIP or folder (`POST /api/projects`, analysis only). A project opens in the same
+  tab via `?project=`. Editor tabs are now stored per project (they leaked from Payroll into Banking before
+  the fix). Tested: Banking opens with its own files, graph and hazard badge (BANKINT L1).
+- **Validation refusals in plain words.** The project server compiles only the bundled reviewed sample
+  patches; for an AI proposal it answers 403 `restricted`. The run now says "Not run: … Nothing was
+  compiled" with the server's message, instead of a bare error. (Unit-tested; not reached live, see above.)
+- **"Other files (n)"** under the proposal bar: each other file with +/− counts, a "new file" tag and a
+  preview of its first changed lines, with Open and Full diff. Rendered in unit tests with a hand-built
+  proposal; a live multi-file proposal was not produced in this session.
+- **Code size.** Save logic, sidebar wiring, editor actions and overlays moved out of `IdeApp.tsx` (468
+  lines after the merge, now 343; the rest is prop wiring). `PolicyReviewView.tsx` is 218 lines, with the
+  decision and implement steps in `PolicyDecision.tsx`.
+
 ## Checks
 
 - `tsc --noEmit` passes at the root and in `apps/web`. Prettier passes.
@@ -86,18 +119,25 @@ All tested in the browser against the real backend; one extra live model call (g
   - The 3 failures are the known cobc-heavy server tests that hit the 5 s timeout under parallel load (`harness.test.ts`, `propose.test.ts`). Those two files pass alone, 9 of 9.
   - Web: 129 of 129 pass, 9 of them new in `test/lifecycle.test.ts`.
 - After the later additions: `vitest run` 402 of 404 (the 2 failures are the same `propose.test.ts` timeouts; that file passes alone, 2 of 2). Web: 138 of 138, 9 more in `test/graph.test.ts`.
+- After the workspace integration: `vitest run` 418 of 421 (the 3 failures are the same cobc timeouts in
+  `harness.test.ts` and `propose.test.ts`; those files pass alone, 9 of 9). Web: 147 of 147, 9 more in
+  `test/workspace.test.ts`. Root and web `tsc` pass; Prettier passes.
 - `pnpm --filter @cobalt/web build` succeeds.
 
 ## Outstanding requirements
 
-### Needs Abhiram (workspace and files)
+### Needs Abhiram / Chethana (workspace and files)
 
-1. **Synchronise the working copy (the main blocker).**
-   - Every saved edit and every accepted proposal must produce a new indexed revision.
-   - Until then, after one server accept every AI v1 call returns `409 stale` until the server copy is reset.
-   - Manual edits stay unsynced in the browser, and the UI says so.
-2. **File service:** create, rename, delete, save and revert. Generating new files (`newFiles`) needs it, because the UI can't create files yet.
-3. **Workspace import:** open a folder or ZIP, a recent-projects list, indexing progress, and the banking sample.
+0. **Execution is restricted (new, the main blocker for the demo flow).** The project server validates only
+   the bundled reviewed sample patches; every AI proposal gets 403 `restricted`, so it can't be compiled,
+   run or accepted. The UI explains this honestly. Is an isolated runner planned before the demo, or should
+   the demo use the reviewed patches only? (Never presented as AI output in the UI.)
+1. ~~Synchronise the working copy~~ **Done** in `feat/workspace-execution`: saves and accepts create indexed
+   revisions, and the UI is wired to them.
+2. **File service:** save is done; create, rename and delete remain. Generating new files (`newFiles`)
+   still needs create.
+3. **Workspace import:** folder/ZIP import, a project list and the banking sample are done (picker in the
+   IDE). Still missing: indexing progress, and AI for imported projects (analysis only today).
 4. **Test generation and running per program or paragraph** (`B4` in the frontend plan). The Tests tab currently shows the validation run's real inputs only.
 5. **Compile without a proposal**, for Problems while editing.
 6. **Export** of the code and the evidence.
@@ -120,9 +160,7 @@ All tested in the browser against the real backend; one extra live model call (g
 
   The server didn't produce these during testing; they are unit-tested only.
 
-- **Missing features:**
-  - an "Other files (n)" preview for multi-file proposals beyond opening them
-  - Ctrl+S (needs Abhiram's save route)
-  - a welcome or open-project screen, which waits on Abhiram's routes
-- **Code size:** `IdeApp.tsx` (389 lines) and `PolicyReviewView.tsx` (329) are over the ~300-line guideline. `RunOutputs.tsx` was split (the validation log is now its own file). Split the rest during the integration days.
+- **Not yet run live after the workspace merge:** a model call on the new project server (needs your AI
+  consent for the `payroll` workspace), a multi-file proposal, and the policy review flow after its split.
+- **Code size:** `IdeApp.tsx` is 343 lines, mostly prop wiring.
 - **Mocks:** none exist. Every screen uses the real backend, or says that a backend route is missing.

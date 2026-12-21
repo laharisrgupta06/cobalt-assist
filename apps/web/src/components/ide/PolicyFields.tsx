@@ -4,7 +4,7 @@
  * dependency path, and takes the developer's own decision. Suggested fields are never preselected.
  */
 import { ChevronRight, Waypoints } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { PolicyReview } from "../../api/v1";
 import type { Decision } from "../../ide/usePolicyReview";
 
@@ -228,5 +228,14 @@ function Choice({
     >
       {children}
     </button>
+  );
+}
+
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="border-t border-rule px-4 py-3">
+      <h3 className="mb-1.5 text-xs font-semibold text-ink-2">{title}</h3>
+      {children}
+    </section>
   );
 }

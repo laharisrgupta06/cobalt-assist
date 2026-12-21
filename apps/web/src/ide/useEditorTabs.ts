@@ -1,7 +1,9 @@
 /**
- * Open editor tabs and the active one (persisted), plus the line range to reveal after opening a file.
+ * Open editor tabs and the active one (persisted per project), plus the line range to reveal after
+ * opening a file.
  */
 import { useCallback, useState } from "react";
+import { currentProject } from "../api/client";
 import { usePersistentState } from "../ui/usePersistentState";
 import { closeTab, openTab, parseTabId, type Tab, tabId } from "./tabs";
 
@@ -17,9 +19,16 @@ export interface Reveal {
   nonce: number;
 }
 
+// The default (payroll) project keeps the original keys, so existing tabs survive the upgrade.
+const suffix = currentProject ? `.${currentProject}` : "";
+
 export function useEditorTabs() {
-  const [tabs, setTabs] = usePersistentState<string[]>("ide.tabs", [], isTabs);
-  const [active, setActive] = usePersistentState<string | null>("ide.activeTab", null, isActive);
+  const [tabs, setTabs] = usePersistentState<string[]>(`ide.tabs${suffix}`, [], isTabs);
+  const [active, setActive] = usePersistentState<string | null>(
+    `ide.activeTab${suffix}`,
+    null,
+    isActive,
+  );
   const [reveal, setReveal] = useState<Reveal | null>(null);
 
   const show = useCallback(
