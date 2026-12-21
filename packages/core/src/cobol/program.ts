@@ -200,7 +200,7 @@ export function buildCopybookModel(
   content: string,
   resolver: CopybookResolver,
 ): CopybookModel {
-  const name = (file.split("/").pop() ?? file).replace(/\.(cpy|cbl|cob)$/i, "").toUpperCase();
+  const name = (file.split("/").pop() ?? file).replace(/\.(cpy|copy|cbl|cob|cobol)$/i, "").toUpperCase();
   const pre = preprocess(file, content, resolver);
   const tokens = tokenize(pre.lines);
   const dataEntries = entriesFrom(tokens).map((e) => ({

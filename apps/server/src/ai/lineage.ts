@@ -12,7 +12,7 @@ import { fields } from "./constrained.js";
 import { requireValid } from "./sessions.js";
 import type { ProposalV1 } from "./drafts.js";
 const cache = new WeakMap<RepoAnalysis, { revision: string; index: LineageIndex }>();
-export function indexFor(s: Services, revision: string) {
+export function indexFor(s: Pick<Services, "repo">, revision: string) {
   const a = s.repo.analysis,
     hit = cache.get(a);
   if (hit?.revision === revision) return hit.index;

@@ -20,8 +20,8 @@ export interface RepoAnalysis {
   diagnostics: Diagnostic[];
 }
 
-const PROGRAM = /\.(cbl|cob)$/i;
-const COPYBOOK = /\.cpy$/i;
+const PROGRAM = /\.(cbl|cob|cobol)$/i;
+const COPYBOOK = /\.(cpy|copy)$/i;
 
 /** `files` maps repo-relative paths to content (programs, copybooks; other files are ignored). */
 export function analyzeRepo(files: Record<string, string>, manifest?: Manifest): RepoAnalysis {
