@@ -1,0 +1,1452 @@
+[
+  {
+    "mode": "deterministic",
+    "buildMs": 2.3180000000000973,
+    "queryMs": 0.6374999999999318,
+    "fixtures": [
+      {
+        "id": "STOCK",
+        "actual": [
+          "REORDER"
+        ],
+        "expected": [
+          "REORDER"
+        ],
+        "extra": [],
+        "missing": [],
+        "buildMs": 0.04629999999997381,
+        "queryMs": 0.016600000000039472
+      },
+      {
+        "id": "METER",
+        "actual": [
+          "CHARGE"
+        ],
+        "expected": [
+          "CHARGE"
+        ],
+        "extra": [],
+        "missing": [],
+        "buildMs": 0.03129999999998745,
+        "queryMs": 0.011799999999993815
+      },
+      {
+        "id": "GRADES",
+        "actual": [
+          "AWARD"
+        ],
+        "expected": [
+          "AWARD"
+        ],
+        "extra": [],
+        "missing": [],
+        "buildMs": 0.02760000000000673,
+        "queryMs": 0.009500000000002728
+      }
+    ],
+    "expected": [
+      "PAYSLIPS.PAY-TAX-ANN",
+      "PAYSLIPS.PAY-CESS-ANN",
+      "PAYSLIPS.PAY-TDS-MON",
+      "PAYSLIPS.PAY-NET-MON",
+      "FORM16OUT.F16-TAX-ON-INCOME",
+      "FORM16OUT.F16-CESS",
+      "FORM16OUT.F16-TOTAL-TAX",
+      "DEPTRPT.*"
+    ],
+    "extra": [
+      "FORM16OUT.F16-REBATE-87A"
+    ],
+    "missing": [],
+    "evidence": [
+      {
+        "id": "FORM16::F16-REC.F16-TAX-ON-INCOME",
+        "dataset": "FORM16OUT",
+        "field": "F16-TAX-ON-INCOME",
+        "path": [
+          "e119",
+          "e72"
+        ],
+        "evidence": [
+          {
+            "id": "e119",
+            "source": "FORM16::TAX-SLAB-TABLE.TAX-SLAB.SLAB-LOWER",
+            "target": "FORM16::WS-TAX",
+            "operation": "CONTROL",
+            "program": "FORM16",
+            "origin": {
+              "file": "src/FORM16.cbl",
+              "line": 72
+            },
+            "statement": "ADD WS-SLAB-TAX TO WS-TAX",
+            "quality": "conservative",
+            "condition": "IF WS-TAXABLE > SLAB-LOWER ( SLAB-IX )"
+          },
+          {
+            "id": "e72",
+            "source": "FORM16::WS-TAX",
+            "target": "FORM16::F16-REC.F16-TAX-ON-INCOME",
+            "operation": "MOVE",
+            "program": "FORM16",
+            "origin": {
+              "file": "src/FORM16.cbl",
+              "line": 60
+            },
+            "statement": "MOVE WS-TAX TO F16-TAX-ON-INCOME",
+            "quality": "resolved"
+          }
+        ]
+      },
+      {
+        "id": "FORM16::F16-REC.F16-REBATE-87A",
+        "dataset": "FORM16OUT",
+        "field": "F16-REBATE-87A",
+        "path": [
+          "e119",
+          "e73"
+        ],
+        "evidence": [
+          {
+            "id": "e119",
+            "source": "FORM16::TAX-SLAB-TABLE.TAX-SLAB.SLAB-LOWER",
+            "target": "FORM16::WS-TAX",
+            "operation": "CONTROL",
+            "program": "FORM16",
+            "origin": {
+              "file": "src/FORM16.cbl",
+              "line": 72
+            },
+            "statement": "ADD WS-SLAB-TAX TO WS-TAX",
+            "quality": "conservative",
+            "condition": "IF WS-TAXABLE > SLAB-LOWER ( SLAB-IX )"
+          },
+          {
+            "id": "e73",
+            "source": "FORM16::WS-TAX",
+            "target": "FORM16::F16-REC.F16-REBATE-87A",
+            "operation": "MOVE",
+            "program": "FORM16",
+            "origin": {
+              "file": "src/FORM16.cbl",
+              "line": 63
+            },
+            "statement": "MOVE WS-TAX TO F16-REBATE-87A",
+            "quality": "resolved"
+          }
+        ]
+      },
+      {
+        "id": "FORM16::F16-REC.F16-CESS",
+        "dataset": "FORM16OUT",
+        "field": "F16-CESS",
+        "path": [
+          "e119",
+          "e76"
+        ],
+        "evidence": [
+          {
+            "id": "e119",
+            "source": "FORM16::TAX-SLAB-TABLE.TAX-SLAB.SLAB-LOWER",
+            "target": "FORM16::WS-TAX",
+            "operation": "CONTROL",
+            "program": "FORM16",
+            "origin": {
+              "file": "src/FORM16.cbl",
+              "line": 72
+            },
+            "statement": "ADD WS-SLAB-TAX TO WS-TAX",
+            "quality": "conservative",
+            "condition": "IF WS-TAXABLE > SLAB-LOWER ( SLAB-IX )"
+          },
+          {
+            "id": "e76",
+            "source": "FORM16::WS-TAX",
+            "target": "FORM16::F16-REC.F16-CESS",
+            "operation": "COMPUTE",
+            "program": "FORM16",
+            "origin": {
+              "file": "src/FORM16.cbl",
+              "line": 65
+            },
+            "statement": "COMPUTE F16-CESS ROUNDED = ( WS-TAX - F16-REBATE-87A ) * TAX-CESS-RATE",
+            "quality": "resolved"
+          }
+        ]
+      },
+      {
+        "id": "FORM16::F16-REC.F16-TOTAL-TAX",
+        "dataset": "FORM16OUT",
+        "field": "F16-TOTAL-TAX",
+        "path": [
+          "e119",
+          "e79"
+        ],
+        "evidence": [
+          {
+            "id": "e119",
+            "source": "FORM16::TAX-SLAB-TABLE.TAX-SLAB.SLAB-LOWER",
+            "target": "FORM16::WS-TAX",
+            "operation": "CONTROL",
+            "program": "FORM16",
+            "origin": {
+              "file": "src/FORM16.cbl",
+              "line": 72
+            },
+            "statement": "ADD WS-SLAB-TAX TO WS-TAX",
+            "quality": "conservative",
+            "condition": "IF WS-TAXABLE > SLAB-LOWER ( SLAB-IX )"
+          },
+          {
+            "id": "e79",
+            "source": "FORM16::WS-TAX",
+            "target": "FORM16::F16-REC.F16-TOTAL-TAX",
+            "operation": "COMPUTE",
+            "program": "FORM16",
+            "origin": {
+              "file": "src/FORM16.cbl",
+              "line": 67
+            },
+            "statement": "COMPUTE F16-TOTAL-TAX = WS-TAX - F16-REBATE-87A + F16-CESS",
+            "quality": "resolved"
+          }
+        ]
+      },
+      {
+        "id": "PAYROLL::PAY-REC.PAY-TAX-ANN",
+        "dataset": "PAYSLIPS",
+        "field": "PAY-TAX-ANN",
+        "path": [
+          "e382",
+          "e133",
+          "e146"
+        ],
+        "evidence": [
+          {
+            "id": "e382",
+            "source": "TAXCALC::TAX-SLAB-TABLE.TAX-SLAB.SLAB-LOWER",
+            "target": "TAXCALC::LK-TAX-RESULT.LK-TAX-ANN",
+            "operation": "CONTROL",
+            "program": "TAXCALC",
+            "origin": {
+              "file": "src/TAXCALC.cbl",
+              "line": 41
+            },
+            "statement": "ADD WS-SLAB-TAX TO LK-TAX-ANN",
+            "quality": "conservative",
+            "condition": "IF LK-TAXABLE-ANN > SLAB-LOWER ( SLAB-IX )"
+          },
+          {
+            "id": "e133",
+            "source": "TAXCALC::LK-TAX-RESULT.LK-TAX-ANN",
+            "target": "PAYROLL::WS-TAX-RESULT.WS-TAX-ANN",
+            "operation": "RETURN REFERENCE",
+            "program": "PAYROLL",
+            "origin": {
+              "file": "src/PAYROLL.cbl",
+              "line": 61
+            },
+            "statement": "CALL \"TAXCALC\" USING WS-GROSS-ANN WS-TAX-RESULT",
+            "quality": "resolved"
+          },
+          {
+            "id": "e146",
+            "source": "PAYROLL::WS-TAX-RESULT.WS-TAX-ANN",
+            "target": "PAYROLL::PAY-REC.PAY-TAX-ANN",
+            "operation": "MOVE",
+            "program": "PAYROLL",
+            "origin": {
+              "file": "src/PAYROLL.cbl",
+              "line": 76
+            },
+            "statement": "MOVE WS-TAX-ANN TO PAY-TAX-ANN",
+            "quality": "resolved"
+          }
+        ]
+      },
+      {
+        "id": "PAYROLL::PAY-REC.PAY-CESS-ANN",
+        "dataset": "PAYSLIPS",
+        "field": "PAY-CESS-ANN",
+        "path": [
+          "e382",
+          "e386",
+          "e134",
+          "e147"
+        ],
+        "evidence": [
+          {
+            "id": "e382",
+            "source": "TAXCALC::TAX-SLAB-TABLE.TAX-SLAB.SLAB-LOWER",
+            "target": "TAXCALC::LK-TAX-RESULT.LK-TAX-ANN",
+            "operation": "CONTROL",
+            "program": "TAXCALC",
+            "origin": {
+              "file": "src/TAXCALC.cbl",
+              "line": 41
+            },
+            "statement": "ADD WS-SLAB-TAX TO LK-TAX-ANN",
+            "quality": "conservative",
+            "condition": "IF LK-TAXABLE-ANN > SLAB-LOWER ( SLAB-IX )"
+          },
+          {
+            "id": "e386",
+            "source": "TAXCALC::LK-TAX-RESULT.LK-TAX-ANN",
+            "target": "TAXCALC::LK-TAX-RESULT.LK-CESS-ANN",
+            "operation": "COMPUTE",
+            "program": "TAXCALC",
+            "origin": {
+              "file": "src/TAXCALC.cbl",
+              "line": 63
+            },
+            "statement": "COMPUTE LK-CESS-ANN ROUNDED = LK-TAX-ANN * TAX-CESS-RATE",
+            "quality": "resolved"
+          },
+          {
+            "id": "e134",
+            "source": "TAXCALC::LK-TAX-RESULT.LK-CESS-ANN",
+            "target": "PAYROLL::WS-TAX-RESULT.WS-CESS-ANN",
+            "operation": "RETURN REFERENCE",
+            "program": "PAYROLL",
+            "origin": {
+              "file": "src/PAYROLL.cbl",
+              "line": 61
+            },
+            "statement": "CALL \"TAXCALC\" USING WS-GROSS-ANN WS-TAX-RESULT",
+            "quality": "resolved"
+          },
+          {
+            "id": "e147",
+            "source": "PAYROLL::WS-TAX-RESULT.WS-CESS-ANN",
+            "target": "PAYROLL::PAY-REC.PAY-CESS-ANN",
+            "operation": "MOVE",
+            "program": "PAYROLL",
+            "origin": {
+              "file": "src/PAYROLL.cbl",
+              "line": 77
+            },
+            "statement": "MOVE WS-CESS-ANN TO PAY-CESS-ANN",
+            "quality": "resolved"
+          }
+        ]
+      },
+      {
+        "id": "PAYROLL::PAY-REC.PAY-TDS-MON",
+        "dataset": "PAYSLIPS",
+        "field": "PAY-TDS-MON",
+        "path": [
+          "e382",
+          "e388",
+          "e135",
+          "e148"
+        ],
+        "evidence": [
+          {
+            "id": "e382",
+            "source": "TAXCALC::TAX-SLAB-TABLE.TAX-SLAB.SLAB-LOWER",
+            "target": "TAXCALC::LK-TAX-RESULT.LK-TAX-ANN",
+            "operation": "CONTROL",
+            "program": "TAXCALC",
+            "origin": {
+              "file": "src/TAXCALC.cbl",
+              "line": 41
+            },
+            "statement": "ADD WS-SLAB-TAX TO LK-TAX-ANN",
+            "quality": "conservative",
+            "condition": "IF LK-TAXABLE-ANN > SLAB-LOWER ( SLAB-IX )"
+          },
+          {
+            "id": "e388",
+            "source": "TAXCALC::LK-TAX-RESULT.LK-TAX-ANN",
+            "target": "TAXCALC::LK-TAX-RESULT.LK-TDS-MON",
+            "operation": "COMPUTE",
+            "program": "TAXCALC",
+            "origin": {
+              "file": "src/TAXCALC.cbl",
+              "line": 64
+            },
+            "statement": "COMPUTE LK-TDS-MON ROUNDED = ( LK-TAX-ANN + LK-CESS-ANN ) / 12",
+            "quality": "resolved"
+          },
+          {
+            "id": "e135",
+            "source": "TAXCALC::LK-TAX-RESULT.LK-TDS-MON",
+            "target": "PAYROLL::WS-TAX-RESULT.WS-TDS-MON",
+            "operation": "RETURN REFERENCE",
+            "program": "PAYROLL",
+            "origin": {
+              "file": "src/PAYROLL.cbl",
+              "line": 61
+            },
+            "statement": "CALL \"TAXCALC\" USING WS-GROSS-ANN WS-TAX-RESULT",
+            "quality": "resolved"
+          },
+          {
+            "id": "e148",
+            "source": "PAYROLL::WS-TAX-RESULT.WS-TDS-MON",
+            "target": "PAYROLL::PAY-REC.PAY-TDS-MON",
+            "operation": "MOVE",
+            "program": "PAYROLL",
+            "origin": {
+              "file": "src/PAYROLL.cbl",
+              "line": 78
+            },
+            "statement": "MOVE WS-TDS-MON TO PAY-TDS-MON",
+            "quality": "resolved"
+          }
+        ]
+      },
+      {
+        "id": "PAYROLL::PAY-REC.PAY-NET-MON",
+        "dataset": "PAYSLIPS",
+        "field": "PAY-NET-MON",
+        "path": [
+          "e382",
+          "e388",
+          "e135",
+          "e150"
+        ],
+        "evidence": [
+          {
+            "id": "e382",
+            "source": "TAXCALC::TAX-SLAB-TABLE.TAX-SLAB.SLAB-LOWER",
+            "target": "TAXCALC::LK-TAX-RESULT.LK-TAX-ANN",
+            "operation": "CONTROL",
+            "program": "TAXCALC",
+            "origin": {
+              "file": "src/TAXCALC.cbl",
+              "line": 41
+            },
+            "statement": "ADD WS-SLAB-TAX TO LK-TAX-ANN",
+            "quality": "conservative",
+            "condition": "IF LK-TAXABLE-ANN > SLAB-LOWER ( SLAB-IX )"
+          },
+          {
+            "id": "e388",
+            "source": "TAXCALC::LK-TAX-RESULT.LK-TAX-ANN",
+            "target": "TAXCALC::LK-TAX-RESULT.LK-TDS-MON",
+            "operation": "COMPUTE",
+            "program": "TAXCALC",
+            "origin": {
+              "file": "src/TAXCALC.cbl",
+              "line": 64
+            },
+            "statement": "COMPUTE LK-TDS-MON ROUNDED = ( LK-TAX-ANN + LK-CESS-ANN ) / 12",
+            "quality": "resolved"
+          },
+          {
+            "id": "e135",
+            "source": "TAXCALC::LK-TAX-RESULT.LK-TDS-MON",
+            "target": "PAYROLL::WS-TAX-RESULT.WS-TDS-MON",
+            "operation": "RETURN REFERENCE",
+            "program": "PAYROLL",
+            "origin": {
+              "file": "src/PAYROLL.cbl",
+              "line": 61
+            },
+            "statement": "CALL \"TAXCALC\" USING WS-GROSS-ANN WS-TAX-RESULT",
+            "quality": "resolved"
+          },
+          {
+            "id": "e150",
+            "source": "PAYROLL::WS-TAX-RESULT.WS-TDS-MON",
+            "target": "PAYROLL::PAY-REC.PAY-NET-MON",
+            "operation": "COMPUTE",
+            "program": "PAYROLL",
+            "origin": {
+              "file": "src/PAYROLL.cbl",
+              "line": 79
+            },
+            "statement": "COMPUTE PAY-NET-MON = WS-GROSS-MON - WS-TDS-MON",
+            "quality": "resolved"
+          }
+        ]
+      },
+      {
+        "id": "PAYRPT::RPT-LINE",
+        "dataset": "DEPTRPT",
+        "field": "*",
+        "path": [
+          "e382",
+          "e388",
+          "e135",
+          "e148",
+          "e39",
+          "e261",
+          "e313",
+          "e304"
+        ],
+        "evidence": [
+          {
+            "id": "e382",
+            "source": "TAXCALC::TAX-SLAB-TABLE.TAX-SLAB.SLAB-LOWER",
+            "target": "TAXCALC::LK-TAX-RESULT.LK-TAX-ANN",
+            "operation": "CONTROL",
+            "program": "TAXCALC",
+            "origin": {
+              "file": "src/TAXCALC.cbl",
+              "line": 41
+            },
+            "statement": "ADD WS-SLAB-TAX TO LK-TAX-ANN",
+            "quality": "conservative",
+            "condition": "IF LK-TAXABLE-ANN > SLAB-LOWER ( SLAB-IX )"
+          },
+          {
+            "id": "e388",
+            "source": "TAXCALC::LK-TAX-RESULT.LK-TAX-ANN",
+            "target": "TAXCALC::LK-TAX-RESULT.LK-TDS-MON",
+            "operation": "COMPUTE",
+            "program": "TAXCALC",
+            "origin": {
+              "file": "src/TAXCALC.cbl",
+              "line": 64
+            },
+            "statement": "COMPUTE LK-TDS-MON ROUNDED = ( LK-TAX-ANN + LK-CESS-ANN ) / 12",
+            "quality": "resolved"
+          },
+          {
+            "id": "e135",
+            "source": "TAXCALC::LK-TAX-RESULT.LK-TDS-MON",
+            "target": "PAYROLL::WS-TAX-RESULT.WS-TDS-MON",
+            "operation": "RETURN REFERENCE",
+            "program": "PAYROLL",
+            "origin": {
+              "file": "src/PAYROLL.cbl",
+              "line": 61
+            },
+            "statement": "CALL \"TAXCALC\" USING WS-GROSS-ANN WS-TAX-RESULT",
+            "quality": "resolved"
+          },
+          {
+            "id": "e148",
+            "source": "PAYROLL::WS-TAX-RESULT.WS-TDS-MON",
+            "target": "PAYROLL::PAY-REC.PAY-TDS-MON",
+            "operation": "MOVE",
+            "program": "PAYROLL",
+            "origin": {
+              "file": "src/PAYROLL.cbl",
+              "line": 78
+            },
+            "statement": "MOVE WS-TDS-MON TO PAY-TDS-MON",
+            "quality": "resolved"
+          },
+          {
+            "id": "e39",
+            "source": "PAYROLL::PAY-REC.PAY-TDS-MON",
+            "target": "PAYRPT::PAY-REC.PAY-TDS-MON",
+            "operation": "DATASET",
+            "program": "PAYROLL",
+            "origin": {
+              "file": "copybooks/PAYREC.cpy",
+              "line": 13
+            },
+            "statement": "PAYSLIPS layout by byte offset",
+            "quality": "conservative"
+          },
+          {
+            "id": "e261",
+            "source": "PAYRPT::PAY-REC.PAY-TDS-MON",
+            "target": "PAYRPT::WS-DEPT-TABLE.WS-DEPT-ENTRY.WS-DEPT-TDS",
+            "operation": "ADD",
+            "program": "PAYRPT",
+            "origin": {
+              "file": "src/PAYRPT.cbl",
+              "line": 99
+            },
+            "statement": "ADD PAY-TDS-MON TO WS-DEPT-TDS ( DEPT-IX )",
+            "quality": "conservative"
+          },
+          {
+            "id": "e313",
+            "source": "PAYRPT::WS-DEPT-TABLE.WS-DEPT-ENTRY.WS-DEPT-TDS",
+            "target": "PAYRPT::DTL-LINE.DTL-TDS",
+            "operation": "MOVE",
+            "program": "PAYRPT",
+            "origin": {
+              "file": "src/PAYRPT.cbl",
+              "line": 121
+            },
+            "statement": "MOVE WS-DEPT-TDS ( DEPT-IX ) TO DTL-TDS",
+            "quality": "conservative"
+          },
+          {
+            "id": "e304",
+            "source": "PAYRPT::DTL-LINE.DTL-TDS",
+            "target": "PAYRPT::RPT-LINE",
+            "operation": "WRITE",
+            "program": "PAYRPT",
+            "origin": {
+              "file": "src/PAYRPT.cbl",
+              "line": 116
+            },
+            "statement": "WRITE RPT-LINE FROM DTL-LINE",
+            "quality": "conservative"
+          }
+        ]
+      }
+    ],
+    "issues": [
+      {
+        "origin": {
+          "file": "src/PAYROLL.cbl",
+          "line": 56
+        },
+        "message": "Partial or unsupported SET"
+      },
+      {
+        "origin": {
+          "file": "src/PAYRPT.cbl",
+          "line": 83
+        },
+        "message": "Partial or unsupported SET"
+      },
+      {
+        "origin": {
+          "file": "src/TAXCALC.cbl",
+          "line": 23
+        },
+        "message": "Partial or unsupported INITIALIZE"
+      }
+    ]
+  },
+  {
+    "file": "fresh-criteria-2",
+    "mode": "historical replay",
+    "ok": true,
+    "original": {
+      "intent": {
+        "description": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Re‑calculate the annual tax (before cess) for each payslip record and update the corresponding fields in the PAYSLIPS dataset, the year‑end summary report (DEPTRPT), and the Form‑16 output. The new slab applies only to the portion of taxable income exceeding Rs 30,00,000.",
+        "scope": [
+          {
+            "dataset": "PAYSLIPS",
+            "field": "PAY-TAXABLE-ANN",
+            "op": ">=",
+            "value": "3000000.00"
+          }
+        ],
+        "expectChange": [
+          {
+            "dataset": "PAYSLIPS",
+            "fields": [
+              "PAY-TAXABLE-ANN",
+              "PAY-TAX-ANN",
+              "PAY-CESS-ANN"
+            ]
+          },
+          {
+            "dataset": "FORM16OUT",
+            "fields": [
+              "F16-TAX-ON-INCOME",
+              "F16-TOTAL-TAX"
+            ]
+          }
+        ],
+        "kind": "business_rule_change"
+      },
+      "rules": [
+        {
+          "id": "R1",
+          "description": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Re‑calculate the annual tax (before cess) for each payslip record and update the corresponding fields in the PAYSLIPS dataset, the year‑end summary report (DEPTRPT), and the Form‑16 output. The new slab applies only to the portion of taxable income exceeding Rs 30,00,000.",
+          "dataset": "PAYSLIPS",
+          "field": "PAY-TAX-ANN",
+          "mode": "difference",
+          "op": "=",
+          "expression": [
+            "before:PAYSLIPS:PAY-TAXABLE-ANN",
+            "3000000.00",
+            "-",
+            "0",
+            "max",
+            "0.3500",
+            "0.3000",
+            "-",
+            "*"
+          ],
+          "when": [],
+          "tolerance": "0",
+          "scale": 2
+        }
+      ],
+      "assumptions": [
+        "Shared keys and two decimal places. Review baseline measure and rate units."
+      ],
+      "examples": [
+        "Example 1: Taxable income Rs 32,00,000. Existing tax up to 30,00,000 = 30,00,000×0.30=9,00,000. Excess 2,00,000 taxed at 35% = 70,000. New tax = 9,70,000. Cess 4% = 38,800. Form‑16 tax on income = 9,70,000, cess = 38,800, total = 1,00,800.",
+        "Example 2: Taxable income Rs 28,00,000. No change – tax remains 28,00,000×0.30=8,40,000, cess 33,600, total 8,73,600."
+      ]
+    },
+    "proposedFields": [
+      "PAYSLIPS.PAY-TAXABLE-ANN",
+      "PAYSLIPS.PAY-TAX-ANN",
+      "PAYSLIPS.PAY-CESS-ANN",
+      "FORM16OUT.F16-TAX-ON-INCOME",
+      "FORM16OUT.F16-TOTAL-TAX"
+    ],
+    "potentiallyMissingFields": [
+      "FORM16OUT.F16-REBATE-87A",
+      "FORM16OUT.F16-CESS",
+      "PAYSLIPS.PAY-TDS-MON",
+      "PAYSLIPS.PAY-NET-MON",
+      "DEPTRPT.*"
+    ],
+    "missingEvidence": [],
+    "boundaryReview": {
+      "from": ">=",
+      "to": ">",
+      "reason": "Above excludes equality. Keep the exact threshold record protected."
+    },
+    "fieldOnly": {
+      "regression": "failed",
+      "verdict": "needs-review"
+    },
+    "confirmation": "test-only",
+    "decisions": [
+      {
+        "key": "FORM16OUT.F16-REBATE-87A",
+        "accept": false,
+        "reason": "Outside intended business change"
+      },
+      {
+        "key": "FORM16OUT.F16-CESS",
+        "accept": true,
+        "reason": "Expected downstream output in reviewed scenario"
+      },
+      {
+        "key": "PAYSLIPS.PAY-TDS-MON",
+        "accept": true,
+        "reason": "Expected downstream output in reviewed scenario"
+      },
+      {
+        "key": "PAYSLIPS.PAY-NET-MON",
+        "accept": true,
+        "reason": "Expected downstream output in reviewed scenario"
+      },
+      {
+        "key": "DEPTRPT.*",
+        "accept": true,
+        "reason": "Expected downstream output in reviewed scenario"
+      },
+      {
+        "key": "PAYSLIPS.PAY-TAXABLE-ANN",
+        "accept": false,
+        "reason": "Outside intended business change"
+      }
+    ],
+    "completed": {
+      "intent": {
+        "description": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Re‑calculate the annual tax (before cess) for each payslip record and update the corresponding fields in the PAYSLIPS dataset, the year‑end summary report (DEPTRPT), and the Form‑16 output. The new slab applies only to the portion of taxable income exceeding Rs 30,00,000.",
+        "scope": [
+          {
+            "dataset": "PAYSLIPS",
+            "field": "PAY-TAXABLE-ANN",
+            "op": ">",
+            "value": "3000000.00"
+          }
+        ],
+        "expectChange": [
+          {
+            "dataset": "PAYSLIPS",
+            "fields": [
+              "PAY-TAX-ANN",
+              "PAY-CESS-ANN",
+              "PAY-TDS-MON",
+              "PAY-NET-MON"
+            ]
+          },
+          {
+            "dataset": "FORM16OUT",
+            "fields": [
+              "F16-TAX-ON-INCOME",
+              "F16-TOTAL-TAX",
+              "F16-CESS"
+            ]
+          },
+          {
+            "dataset": "DEPTRPT",
+            "fields": [
+              "*"
+            ]
+          }
+        ],
+        "kind": "business_rule_change"
+      },
+      "rules": [
+        {
+          "id": "R1",
+          "description": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Re‑calculate the annual tax (before cess) for each payslip record and update the corresponding fields in the PAYSLIPS dataset, the year‑end summary report (DEPTRPT), and the Form‑16 output. The new slab applies only to the portion of taxable income exceeding Rs 30,00,000.",
+          "dataset": "PAYSLIPS",
+          "field": "PAY-TAX-ANN",
+          "mode": "difference",
+          "op": "=",
+          "expression": [
+            "before:PAYSLIPS:PAY-TAXABLE-ANN",
+            "3000000.00",
+            "-",
+            "0",
+            "max",
+            "0.3500",
+            "0.3000",
+            "-",
+            "*"
+          ],
+          "when": [],
+          "tolerance": "0",
+          "scale": 2
+        }
+      ],
+      "assumptions": [
+        "Shared keys and two decimal places. Review baseline measure and rate units.",
+        "Rejected FORM16OUT.F16-REBATE-87A — Outside intended business change",
+        "Accepted FORM16OUT.F16-CESS — Expected downstream output in reviewed scenario",
+        "Accepted PAYSLIPS.PAY-TDS-MON — Expected downstream output in reviewed scenario",
+        "Accepted PAYSLIPS.PAY-NET-MON — Expected downstream output in reviewed scenario",
+        "Accepted DEPTRPT.* — Expected downstream output in reviewed scenario",
+        "Rejected PAYSLIPS.PAY-TAXABLE-ANN — Outside intended business change"
+      ],
+      "examples": [
+        "Example 1: Taxable income Rs 32,00,000. Existing tax up to 30,00,000 = 30,00,000×0.30=9,00,000. Excess 2,00,000 taxed at 35% = 70,000. New tax = 9,70,000. Cess 4% = 38,800. Form‑16 tax on income = 9,70,000, cess = 38,800, total = 1,00,800.",
+        "Example 2: Taxable income Rs 28,00,000. No change – tax remains 28,00,000×0.30=8,40,000, cess 33,600, total 8,73,600."
+      ]
+    },
+    "probes": {
+      "unrelated": true,
+      "below": true,
+      "at": true,
+      "above": true,
+      "high": true
+    },
+    "correct": {
+      "compiled": true,
+      "regression": "passed",
+      "business": "passed",
+      "verdict": "pass"
+    },
+    "mutant": {
+      "compiled": true,
+      "regression": "passed",
+      "business": "failed",
+      "verdict": "needs-review"
+    },
+    "unrelated": {
+      "compiled": true,
+      "regression": "failed",
+      "business": "passed",
+      "verdict": "needs-review"
+    }
+  },
+  {
+    "file": "round2-criteria-1",
+    "mode": "historical replay",
+    "ok": true,
+    "original": {
+      "intent": {
+        "description": "Add a 35% marginal tax slab for taxable income above Rs 30,00,000, keeping existing lower slabs unchanged. Compute the incremental annual tax (before cess) for each employee.",
+        "scope": [
+          {
+            "dataset": "PAYSLIPS",
+            "field": "PAY-TAXABLE-ANN",
+            "op": ">",
+            "value": "3000000"
+          }
+        ],
+        "expectChange": [
+          {
+            "dataset": "PAYSLIPS",
+            "fields": [
+              "PAY-TAX-ANN",
+              "PAY-CESS-ANN"
+            ]
+          },
+          {
+            "dataset": "FORM16OUT",
+            "fields": [
+              "F16-TAX-ON-INCOME",
+              "F16-CESS",
+              "F16-TOTAL-TAX"
+            ]
+          },
+          {
+            "dataset": "DEPTRPT",
+            "fields": [
+              "*"
+            ]
+          }
+        ],
+        "kind": "business_rule_change"
+      },
+      "rules": [
+        {
+          "id": "R1",
+          "description": "Add a 35% marginal tax slab for taxable income above Rs 30,00,000, keeping existing lower slabs unchanged. Compute the incremental annual tax (before cess) for each employee.",
+          "dataset": "PAYSLIPS",
+          "field": "PAY-TAX-ANN",
+          "mode": "difference",
+          "op": "=",
+          "expression": [
+            "before:PAYSLIPS:PAY-TAXABLE-ANN",
+            "3000000",
+            "-",
+            "0",
+            "max",
+            "0.35",
+            "0.30",
+            "-",
+            "*"
+          ],
+          "when": [],
+          "tolerance": "0",
+          "scale": 2
+        }
+      ],
+      "assumptions": [
+        "Shared keys and two decimal places. Review baseline measure and rate units."
+      ],
+      "examples": [
+        "If PAY-TAXABLE-ANN = 3,500,000 then incremental tax = (3,500,000‑3,000,000)*0.05 = 25,000. PAY-TAX-ANN increases by 25,000; cess (4%) on the new tax adds 1,000, so PAY-CESS-ANN rises by 1,000. FORM16 fields F15, F17, F18 reflect the same increments and the year‑end report F10 shows the updated totals."
+      ]
+    },
+    "proposedFields": [
+      "PAYSLIPS.PAY-TAX-ANN",
+      "PAYSLIPS.PAY-CESS-ANN",
+      "FORM16OUT.F16-TAX-ON-INCOME",
+      "FORM16OUT.F16-CESS",
+      "FORM16OUT.F16-TOTAL-TAX",
+      "DEPTRPT.*"
+    ],
+    "potentiallyMissingFields": [
+      "FORM16OUT.F16-REBATE-87A",
+      "PAYSLIPS.PAY-TDS-MON",
+      "PAYSLIPS.PAY-NET-MON"
+    ],
+    "missingEvidence": [],
+    "confirmation": "test-only",
+    "decisions": [
+      {
+        "key": "FORM16OUT.F16-REBATE-87A",
+        "accept": false,
+        "reason": "Outside intended business change"
+      },
+      {
+        "key": "PAYSLIPS.PAY-TDS-MON",
+        "accept": true,
+        "reason": "Expected downstream output in reviewed scenario"
+      },
+      {
+        "key": "PAYSLIPS.PAY-NET-MON",
+        "accept": true,
+        "reason": "Expected downstream output in reviewed scenario"
+      }
+    ],
+    "completed": {
+      "intent": {
+        "description": "Add a 35% marginal tax slab for taxable income above Rs 30,00,000, keeping existing lower slabs unchanged. Compute the incremental annual tax (before cess) for each employee.",
+        "scope": [
+          {
+            "dataset": "PAYSLIPS",
+            "field": "PAY-TAXABLE-ANN",
+            "op": ">",
+            "value": "3000000"
+          }
+        ],
+        "expectChange": [
+          {
+            "dataset": "PAYSLIPS",
+            "fields": [
+              "PAY-TAX-ANN",
+              "PAY-CESS-ANN",
+              "PAY-TDS-MON",
+              "PAY-NET-MON"
+            ]
+          },
+          {
+            "dataset": "FORM16OUT",
+            "fields": [
+              "F16-TAX-ON-INCOME",
+              "F16-CESS",
+              "F16-TOTAL-TAX"
+            ]
+          },
+          {
+            "dataset": "DEPTRPT",
+            "fields": [
+              "*"
+            ]
+          }
+        ],
+        "kind": "business_rule_change"
+      },
+      "rules": [
+        {
+          "id": "R1",
+          "description": "Add a 35% marginal tax slab for taxable income above Rs 30,00,000, keeping existing lower slabs unchanged. Compute the incremental annual tax (before cess) for each employee.",
+          "dataset": "PAYSLIPS",
+          "field": "PAY-TAX-ANN",
+          "mode": "difference",
+          "op": "=",
+          "expression": [
+            "before:PAYSLIPS:PAY-TAXABLE-ANN",
+            "3000000",
+            "-",
+            "0",
+            "max",
+            "0.35",
+            "0.30",
+            "-",
+            "*"
+          ],
+          "when": [],
+          "tolerance": "0",
+          "scale": 2
+        }
+      ],
+      "assumptions": [
+        "Shared keys and two decimal places. Review baseline measure and rate units.",
+        "Rejected FORM16OUT.F16-REBATE-87A — Outside intended business change",
+        "Accepted PAYSLIPS.PAY-TDS-MON — Expected downstream output in reviewed scenario",
+        "Accepted PAYSLIPS.PAY-NET-MON — Expected downstream output in reviewed scenario"
+      ],
+      "examples": [
+        "If PAY-TAXABLE-ANN = 3,500,000 then incremental tax = (3,500,000‑3,000,000)*0.05 = 25,000. PAY-TAX-ANN increases by 25,000; cess (4%) on the new tax adds 1,000, so PAY-CESS-ANN rises by 1,000. FORM16 fields F15, F17, F18 reflect the same increments and the year‑end report F10 shows the updated totals."
+      ]
+    },
+    "probes": {
+      "unrelated": true,
+      "below": true,
+      "at": true,
+      "above": true,
+      "high": true
+    },
+    "correct": {
+      "compiled": true,
+      "regression": "passed",
+      "business": "passed",
+      "verdict": "pass"
+    },
+    "mutant": {
+      "compiled": true,
+      "regression": "passed",
+      "business": "failed",
+      "verdict": "needs-review"
+    },
+    "unrelated": {
+      "compiled": true,
+      "regression": "failed",
+      "business": "passed",
+      "verdict": "needs-review"
+    }
+  },
+  {
+    "file": "round2-criteria-2",
+    "mode": "historical replay",
+    "ok": true,
+    "original": {
+      "intent": {
+        "description": "Introduce a 35% marginal tax slab for taxable income above Rs 30,00,000, keeping all lower slabs unchanged. Compute the incremental annual tax per employee before cess.",
+        "scope": [
+          {
+            "dataset": "PAYSLIPS",
+            "field": "PAY-TAXABLE-ANN",
+            "op": ">",
+            "value": "3000000.00"
+          }
+        ],
+        "expectChange": [
+          {
+            "dataset": "PAYSLIPS",
+            "fields": [
+              "PAY-TAX-ANN"
+            ]
+          },
+          {
+            "dataset": "FORM16OUT",
+            "fields": [
+              "F16-TAX-ON-INCOME",
+              "F16-TOTAL-TAX"
+            ]
+          },
+          {
+            "dataset": "DEPTRPT",
+            "fields": [
+              "*"
+            ]
+          }
+        ],
+        "kind": "business_rule_change"
+      },
+      "rules": [
+        {
+          "id": "R1",
+          "description": "Introduce a 35% marginal tax slab for taxable income above Rs 30,00,000, keeping all lower slabs unchanged. Compute the incremental annual tax per employee before cess.",
+          "dataset": "PAYSLIPS",
+          "field": "PAY-TAX-ANN",
+          "mode": "difference",
+          "op": "=",
+          "expression": [
+            "before:PAYSLIPS:PAY-TAXABLE-ANN",
+            "3000000.00",
+            "-",
+            "0",
+            "max",
+            "0.35",
+            "0.30",
+            "-",
+            "*"
+          ],
+          "when": [],
+          "tolerance": "0",
+          "scale": 2
+        }
+      ],
+      "assumptions": [
+        "Shared keys and two decimal places. Review baseline measure and rate units."
+      ],
+      "examples": [
+        "If PAY-TAXABLE-ANN = 3,500,000.00 then incremental tax = (3,500,000 - 3,000,000) * 0.05 = 25,000.00; PAY-TAX-ANN increases by 25,000.00, FORM16 TAX-ON-INCOME (F15) and TOTAL-TAX (F18) increase accordingly; DEPTRPT report (F10) reflects the change.",
+        "If PAY-TAXABLE-ANN = 2,800,000.00 then no change (baseline condition not met)."
+      ]
+    },
+    "proposedFields": [
+      "PAYSLIPS.PAY-TAX-ANN",
+      "FORM16OUT.F16-TAX-ON-INCOME",
+      "FORM16OUT.F16-TOTAL-TAX",
+      "DEPTRPT.*"
+    ],
+    "potentiallyMissingFields": [
+      "FORM16OUT.F16-REBATE-87A",
+      "FORM16OUT.F16-CESS",
+      "PAYSLIPS.PAY-CESS-ANN",
+      "PAYSLIPS.PAY-TDS-MON",
+      "PAYSLIPS.PAY-NET-MON"
+    ],
+    "missingEvidence": [],
+    "confirmation": "test-only",
+    "decisions": [
+      {
+        "key": "FORM16OUT.F16-REBATE-87A",
+        "accept": false,
+        "reason": "Outside intended business change"
+      },
+      {
+        "key": "FORM16OUT.F16-CESS",
+        "accept": true,
+        "reason": "Expected downstream output in reviewed scenario"
+      },
+      {
+        "key": "PAYSLIPS.PAY-CESS-ANN",
+        "accept": true,
+        "reason": "Expected downstream output in reviewed scenario"
+      },
+      {
+        "key": "PAYSLIPS.PAY-TDS-MON",
+        "accept": true,
+        "reason": "Expected downstream output in reviewed scenario"
+      },
+      {
+        "key": "PAYSLIPS.PAY-NET-MON",
+        "accept": true,
+        "reason": "Expected downstream output in reviewed scenario"
+      }
+    ],
+    "completed": {
+      "intent": {
+        "description": "Introduce a 35% marginal tax slab for taxable income above Rs 30,00,000, keeping all lower slabs unchanged. Compute the incremental annual tax per employee before cess.",
+        "scope": [
+          {
+            "dataset": "PAYSLIPS",
+            "field": "PAY-TAXABLE-ANN",
+            "op": ">",
+            "value": "3000000.00"
+          }
+        ],
+        "expectChange": [
+          {
+            "dataset": "PAYSLIPS",
+            "fields": [
+              "PAY-TAX-ANN",
+              "PAY-CESS-ANN",
+              "PAY-TDS-MON",
+              "PAY-NET-MON"
+            ]
+          },
+          {
+            "dataset": "FORM16OUT",
+            "fields": [
+              "F16-TAX-ON-INCOME",
+              "F16-TOTAL-TAX",
+              "F16-CESS"
+            ]
+          },
+          {
+            "dataset": "DEPTRPT",
+            "fields": [
+              "*"
+            ]
+          }
+        ],
+        "kind": "business_rule_change"
+      },
+      "rules": [
+        {
+          "id": "R1",
+          "description": "Introduce a 35% marginal tax slab for taxable income above Rs 30,00,000, keeping all lower slabs unchanged. Compute the incremental annual tax per employee before cess.",
+          "dataset": "PAYSLIPS",
+          "field": "PAY-TAX-ANN",
+          "mode": "difference",
+          "op": "=",
+          "expression": [
+            "before:PAYSLIPS:PAY-TAXABLE-ANN",
+            "3000000.00",
+            "-",
+            "0",
+            "max",
+            "0.35",
+            "0.30",
+            "-",
+            "*"
+          ],
+          "when": [],
+          "tolerance": "0",
+          "scale": 2
+        }
+      ],
+      "assumptions": [
+        "Shared keys and two decimal places. Review baseline measure and rate units.",
+        "Rejected FORM16OUT.F16-REBATE-87A — Outside intended business change",
+        "Accepted FORM16OUT.F16-CESS — Expected downstream output in reviewed scenario",
+        "Accepted PAYSLIPS.PAY-CESS-ANN — Expected downstream output in reviewed scenario",
+        "Accepted PAYSLIPS.PAY-TDS-MON — Expected downstream output in reviewed scenario",
+        "Accepted PAYSLIPS.PAY-NET-MON — Expected downstream output in reviewed scenario"
+      ],
+      "examples": [
+        "If PAY-TAXABLE-ANN = 3,500,000.00 then incremental tax = (3,500,000 - 3,000,000) * 0.05 = 25,000.00; PAY-TAX-ANN increases by 25,000.00, FORM16 TAX-ON-INCOME (F15) and TOTAL-TAX (F18) increase accordingly; DEPTRPT report (F10) reflects the change.",
+        "If PAY-TAXABLE-ANN = 2,800,000.00 then no change (baseline condition not met)."
+      ]
+    },
+    "probes": {
+      "unrelated": true,
+      "below": true,
+      "at": true,
+      "above": true,
+      "high": true
+    },
+    "correct": {
+      "compiled": true,
+      "regression": "passed",
+      "business": "passed",
+      "verdict": "pass"
+    },
+    "mutant": {
+      "compiled": true,
+      "regression": "passed",
+      "business": "failed",
+      "verdict": "needs-review"
+    },
+    "unrelated": {
+      "compiled": true,
+      "regression": "failed",
+      "business": "passed",
+      "verdict": "needs-review"
+    }
+  },
+  {
+    "file": "focused-criteria-1",
+    "mode": "historical replay",
+    "ok": true,
+    "original": {
+      "intent": {
+        "description": "Add a 35% marginal tax slab for income above Rs 30,00,000, keeping lower slabs unchanged. Compute the incremental annual tax per employee before cess.",
+        "scope": [
+          {
+            "dataset": "PAYSLIPS",
+            "field": "PAY-TAXABLE-ANN",
+            "op": ">",
+            "value": "3000000"
+          }
+        ],
+        "expectChange": [
+          {
+            "dataset": "PAYSLIPS",
+            "fields": [
+              "PAY-TAX-ANN",
+              "PAY-CESS-ANN"
+            ]
+          },
+          {
+            "dataset": "FORM16OUT",
+            "fields": [
+              "F16-TAX-ON-INCOME",
+              "F16-REBATE-87A",
+              "F16-CESS",
+              "F16-TOTAL-TAX"
+            ]
+          },
+          {
+            "dataset": "DEPTRPT",
+            "fields": [
+              "*"
+            ]
+          }
+        ],
+        "kind": "business_rule_change"
+      },
+      "rules": [
+        {
+          "id": "R1",
+          "description": "Add a 35% marginal tax slab for income above Rs 30,00,000, keeping lower slabs unchanged. Compute the incremental annual tax per employee before cess.",
+          "dataset": "PAYSLIPS",
+          "field": "PAY-TAX-ANN",
+          "mode": "difference",
+          "op": "=",
+          "expression": [
+            "before:PAYSLIPS:PAY-TAXABLE-ANN",
+            "3000000",
+            "-",
+            "0",
+            "max",
+            "0.35",
+            "0.30",
+            "-",
+            "*"
+          ],
+          "when": [],
+          "tolerance": "0",
+          "scale": 2
+        }
+      ],
+      "assumptions": [
+        "Shared keys and two decimal places. Review baseline measure and rate units."
+      ],
+      "examples": [
+        "If PAY-TAXABLE-ANN = 3,500,000 then incremental tax = (3,500,000‑3,000,000) * 0.05 = 25,000. PAY‑TAX‑ANN rises by 25,000, PAY‑CESS‑ANN rises by 25,000*0.04 = 1,000, FORM16‑F15 rises by 25,000, FORM16‑F17 by 1,000, FORM16‑F18 by 26,000."
+      ]
+    },
+    "proposedFields": [
+      "PAYSLIPS.PAY-TAX-ANN",
+      "PAYSLIPS.PAY-CESS-ANN",
+      "FORM16OUT.F16-TAX-ON-INCOME",
+      "FORM16OUT.F16-REBATE-87A",
+      "FORM16OUT.F16-CESS",
+      "FORM16OUT.F16-TOTAL-TAX",
+      "DEPTRPT.*"
+    ],
+    "potentiallyMissingFields": [
+      "PAYSLIPS.PAY-TDS-MON",
+      "PAYSLIPS.PAY-NET-MON"
+    ],
+    "missingEvidence": [],
+    "confirmation": "test-only",
+    "decisions": [
+      {
+        "key": "PAYSLIPS.PAY-TDS-MON",
+        "accept": true,
+        "reason": "Expected downstream output in reviewed scenario"
+      },
+      {
+        "key": "PAYSLIPS.PAY-NET-MON",
+        "accept": true,
+        "reason": "Expected downstream output in reviewed scenario"
+      },
+      {
+        "key": "FORM16OUT.F16-REBATE-87A",
+        "accept": false,
+        "reason": "Outside intended business change"
+      }
+    ],
+    "completed": {
+      "intent": {
+        "description": "Add a 35% marginal tax slab for income above Rs 30,00,000, keeping lower slabs unchanged. Compute the incremental annual tax per employee before cess.",
+        "scope": [
+          {
+            "dataset": "PAYSLIPS",
+            "field": "PAY-TAXABLE-ANN",
+            "op": ">",
+            "value": "3000000"
+          }
+        ],
+        "expectChange": [
+          {
+            "dataset": "PAYSLIPS",
+            "fields": [
+              "PAY-TAX-ANN",
+              "PAY-CESS-ANN",
+              "PAY-TDS-MON",
+              "PAY-NET-MON"
+            ]
+          },
+          {
+            "dataset": "FORM16OUT",
+            "fields": [
+              "F16-TAX-ON-INCOME",
+              "F16-CESS",
+              "F16-TOTAL-TAX"
+            ]
+          },
+          {
+            "dataset": "DEPTRPT",
+            "fields": [
+              "*"
+            ]
+          }
+        ],
+        "kind": "business_rule_change"
+      },
+      "rules": [
+        {
+          "id": "R1",
+          "description": "Add a 35% marginal tax slab for income above Rs 30,00,000, keeping lower slabs unchanged. Compute the incremental annual tax per employee before cess.",
+          "dataset": "PAYSLIPS",
+          "field": "PAY-TAX-ANN",
+          "mode": "difference",
+          "op": "=",
+          "expression": [
+            "before:PAYSLIPS:PAY-TAXABLE-ANN",
+            "3000000",
+            "-",
+            "0",
+            "max",
+            "0.35",
+            "0.30",
+            "-",
+            "*"
+          ],
+          "when": [],
+          "tolerance": "0",
+          "scale": 2
+        }
+      ],
+      "assumptions": [
+        "Shared keys and two decimal places. Review baseline measure and rate units.",
+        "Accepted PAYSLIPS.PAY-TDS-MON — Expected downstream output in reviewed scenario",
+        "Accepted PAYSLIPS.PAY-NET-MON — Expected downstream output in reviewed scenario",
+        "Rejected FORM16OUT.F16-REBATE-87A — Outside intended business change"
+      ],
+      "examples": [
+        "If PAY-TAXABLE-ANN = 3,500,000 then incremental tax = (3,500,000‑3,000,000) * 0.05 = 25,000. PAY‑TAX‑ANN rises by 25,000, PAY‑CESS‑ANN rises by 25,000*0.04 = 1,000, FORM16‑F15 rises by 25,000, FORM16‑F17 by 1,000, FORM16‑F18 by 26,000."
+      ]
+    },
+    "probes": {
+      "unrelated": true,
+      "below": true,
+      "at": true,
+      "above": true,
+      "high": true
+    },
+    "correct": {
+      "compiled": true,
+      "regression": "passed",
+      "business": "passed",
+      "verdict": "pass"
+    },
+    "mutant": {
+      "compiled": true,
+      "regression": "passed",
+      "business": "failed",
+      "verdict": "needs-review"
+    },
+    "unrelated": {
+      "compiled": true,
+      "regression": "failed",
+      "business": "passed",
+      "verdict": "needs-review"
+    }
+  }
+]

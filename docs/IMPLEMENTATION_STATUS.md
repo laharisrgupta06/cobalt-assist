@@ -39,3 +39,8 @@ The original React SSR warnings are still visible. The HTTP numerical repair tes
 - [ ] Optional future work includes live assertion generation and provider compatibility for more models, local model checks, FORTRAN and more robust language routing. Current routing is deterministic. Test suggestions are advisory. No original repository export, deployment or push was performed.
 
 See [Demo scenarios](DEMO_SCENARIOS.md) for exact commands and [Quick revision](AI_QUICK_REVISION.md) for twenty judging questions.
+
+
+## Phase 2 update
+
+See [AI_RELIABILITY_STATUS](AI_RELIABILITY_STATUS.md) for the current audit and [AI_EVALUATION_REPORT](AI_EVALUATION_REPORT.md) for measured denominators. Phase 1 numbers above are historical. Groq assertion generation and repair were attempted and failed during this evaluation. The new optional verification fields and readiness route are documented in API_CONTRACTS. Frontend and workspace ownership remain unchanged.

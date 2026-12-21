@@ -1,3 +1,18 @@
+import { literalOptions } from "./literal.js";
+import { indexFor, policyQuery, review, hints, repairHints } from "./lineage.js";
+import { newTrace, traces, measure, type Trace } from "./diagnostics.js";
+import {
+  fields,
+  assignmentEvidence,
+  policyZ,
+  compilePolicy,
+  targets,
+  targetZ,
+  resolveTargets,
+  targetPrompt,
+  policyPrompt,
+} from "./constrained.js";
+import { selection } from "./grounding.js";
 import { z } from "zod";
 import { renderContextPack } from "@cobalt/core";
 import type { Services } from "../services.js";
@@ -14,12 +29,23 @@ import type { ChatMessage } from "./provider.js";
 import { LlmUnavailableError } from "./llm.js";
 
 export type Answer = Turn & {
+  policyReview?: ReturnType<typeof review>;
+  timings?: Trace;
+  clarification?: string;
+  scopeExpansionRequired?: boolean;
+  reason?: string;
+  suggestedTargets?: string[];
   criteria?: Criteria;
   proposal?: ProposalV1;
   impact?: ReturnType<typeof impactSummary>;
 };
 export type Emit = <K extends EventName>(event: K, data: StreamPayloads[K]) => void;
-function schema(name: string, zod: z.ZodType) {
+export function schema(
+  name: string,
+  zod: z.ZodType,
+  catalogue?: ReturnType<typeof outputCatalogue>,
+  limits?: ReturnType<typeof allowed>,
+) {
   const schema = z.toJSONSchema(zod, {
     target: "draft-7",
     override: ({ jsonSchema }) => {
@@ -47,9 +73,57 @@ function schema(name: string, zod: z.ZodType) {
     },
   });
   delete schema.$schema;
+  if (catalogue?.length) {
+    const datasets = catalogue.map((d) => d.name);
+    const fields = [...new Set(catalogue.flatMap((d) => d.fields.map((f) => f.name)))];
+    function constrain(node: unknown) {
+      if (!node || typeof node !== "object") return;
+      const obj = node as { properties?: Record<string, { enum?: string[] }> };
+      if (obj.properties?.dataset) obj.properties.dataset.enum = datasets;
+      if (obj.properties?.field && fields.length) obj.properties.field.enum = fields;
+      for (const child of Object.values(node)) constrain(child);
+    }
+    constrain(schema);
+  }
+  if (limits) {
+    const edit = (
+      schema.properties?.edits as {
+        items?: { properties?: Record<string, { enum?: Array<string | number> }> };
+      }
+    )?.items?.properties;
+    if (edit?.file) edit.file.enum = [...new Set([...limits.scope, ...limits.newFiles])];
+    const r = limits.selection;
+    if (
+      edit?.startLine &&
+      edit.endLine &&
+      r &&
+      limits.scope.length === 1 &&
+      limits.scope[0] === limits.filePath &&
+      !limits.newFiles.length &&
+      r.startLine === r.endLine
+    ) {
+      edit.startLine.enum = [r.startLine, r.startLine + 1];
+      edit.endLine.enum = [r.startLine - 1, r.startLine];
+    }
+  }
   return { name, schema };
 }
-export async function respond(
+export async function respond(...args: Parameters<typeof generate>): Promise<Answer> {
+  const timing = newTrace(),
+    start = performance.now();
+  return traces.run(timing, async () => {
+    try {
+      const answer = await generate(...args);
+      return { ...answer, timings: timing };
+    } catch (e) {
+      if (e instanceof Error) Object.assign(e, { timings: timing });
+      throw e;
+    } finally {
+      timing.total = performance.now() - start;
+    }
+  });
+}
+async function generate(
   s: Services,
   c: Conversation,
   m: MessageRequest,
@@ -57,7 +131,12 @@ export async function respond(
   emit: Emit,
   parent?: ProposalV1,
   approved?: Criteria,
+  maxAttempts?: number,
 ): Promise<Answer> {
+  signal = AbortSignal.any([
+    signal,
+    AbortSignal.timeout(Number(process.env.AI_DEADLINE_MS) || 95000),
+  ]);
   const action = route(m),
     repair = action === "repair",
     revision = m.revision;
@@ -73,6 +152,12 @@ export async function respond(
     }
   } else requireValid(!parent, "Use revise or repair for existing proposals");
   if (m.criteriaId) requireValid(edit, "Use criteriaId only with an edit");
+  requireValid(!parent || !m.targets, "Cannot change approved targets");
+  if (m.targets && !parent) {
+    requireValid(edit, "Targets require edit");
+    requireValid(!m.selection && !m.newFiles?.length, "Use targets separately");
+    m = { ...m, scope: [...new Set(m.targets.map((t) => t.file))] };
+  }
   const limits = edit ? allowed(s, m, parent) : undefined;
   const criteria =
     parent?.criteria ??
@@ -93,8 +178,46 @@ export async function respond(
     } satisfies Criteria);
   if (action === "refactor")
     requireValid(!("scope" in criteria.intent), "Refactoring must preserve behaviour");
+  const selected = limits ? selection(s.repo, { ...m, ...limits }) : undefined;
+  const ranges =
+    parent?.targets ?? (!parent ? m.targets : undefined) ?? (selected ? [selected] : []);
+  const ts = targets(s.repo.analysis.files, ranges, revision);
+  const fs = action === "assertions" ? fields(s) : [];
+  const compact = s.llm.providerId === "groq" || process.env.COBALT_COMPACT === "1";
+  const constrained = (compact || !!parent?.targets || !!m.targets) && ts.length > 0;
+  const literal =
+    m.repairMode &&
+    repair &&
+    parent?.targets &&
+    constrained &&
+    parent.validation?.business === "failed"
+      ? literalOptions(ts, parent.edits)
+      : undefined;
+  requireValid(
+    !m.repairMode || literal,
+    "Literal repair needs failed business checks and approved ranges",
+  );
+  const policy = compact && fs.some((x) => x.type !== "report");
+  const idx = policy || repair ? indexFor(s, revision) : undefined;
+  const impact = idx && policy ? idx.query(policyQuery(idx, m.instruction, m.scope)) : undefined;
+  const assignments = policy
+    ? assignmentEvidence(s.repo.analysis.files, fs, m.scope ?? [])
+    : undefined;
   const maxTokens =
-    edit || action === "assertions" ? s.cfg.LLM_MAX_OUTPUT_PROPOSE : s.cfg.LLM_MAX_OUTPUT_EXPLAIN;
+    edit || action === "assertions"
+      ? Math.min(
+          s.cfg.LLM_MAX_OUTPUT_PROPOSE,
+          policy
+            ? 1450
+            : constrained && ts.length === 1 && ts[0]!.startLine === ts[0]!.endLine
+              ? 950
+              : repair && constrained
+                ? 1600
+                : 3000,
+        )
+      : Math.min(750, s.cfg.LLM_MAX_OUTPUT_EXPLAIN);
+  const timing = traces.getStore()!,
+    promptStart = performance.now();
   emit("retrieving_context", { action });
   const memory = {
     summary: c.summary,
@@ -103,7 +226,9 @@ export async function respond(
   };
   const built = fitToBudget(
     (budget) => {
-      const context = retrieve(s.repo, c, { ...m, ...limits }, action, budget);
+      const context = measure("retrieval", () =>
+        retrieve(s.repo, c, { ...m, ...limits }, action, budget),
+      );
       const summary = impactSummary(context.impact);
       const data = {
         action,
@@ -111,12 +236,46 @@ export async function respond(
         filePath: limits?.filePath ?? m.filePath,
         selection: limits?.selection ?? m.selection,
         memory,
-        limits,
+        numericLiterals: literal?.catalogue,
+        targets: constrained ? ts : undefined,
+        primaryEvidence:
+          !edit && m.filePath
+            ? context.pack.items.flatMap((item, i) =>
+                item.ref.startsWith(m.filePath + ":") ? ["S" + (i + 1)] : [],
+              )
+            : undefined,
+        originalRequirement: parent?.criteria.intent.description,
+        limits: constrained ? undefined : limits,
         criteria: edit ? criteria : undefined,
-        catalogue: action === "assertions" ? outputCatalogue(s) : undefined,
-        previous: parent?.edits,
+        tables:
+          action === "assertions"
+            ? s.repo.analysis.copybooks
+                .filter((cb) => context.info.refs.some((r) => r.startsWith(cb.file + ":")))
+                .flatMap((cb) =>
+                  cb.constantTables.map((t) => ({ name: t.name, rows: t.rows.slice(0, 16) })),
+                )
+                .slice(0, 3)
+            : undefined,
+        assignmentEvidence: assignments,
+        potentialOutputs: impact ? hints(impact, fs) : undefined,
+        reverseLineage: repair && parent && idx ? repairHints(idx, parent) : undefined,
+        catalogue: policy
+          ? fs
+          : action === "assertions"
+            ? outputCatalogue(s).map((d) => ({
+                dataset: d.name,
+                report: d.report,
+                fields: d.fields.map((f) => f.name),
+              }))
+            : undefined,
+        previous: parent?.edits.map((e) => ({
+          ...e,
+          targetId: ts.find(
+            (t) => t.file === e.file && t.startLine === e.startLine && t.endLine === e.endLine,
+          )?.targetId,
+        })),
         failure: parent?.validation ? failureEvidence(parent.validation) : undefined,
-        dependencies: context.paths,
+        dependencies: context.paths.slice(0, action === "assertions" ? 2 : 6),
         hazards: summary.hazards.slice(0, 5),
       };
       const messages: ChatMessage[] = [
@@ -125,21 +284,55 @@ export async function respond(
           content: [
             system,
             cobol.prompt,
-            edit ? editPrompt : action === "assertions" ? rulesPrompt : "",
+            constrained
+              ? literal
+                ? "Choose a single numericLiterals ID responsible for the failing business check. Return its corrected plain unsigned decimal value only in value, without a terminating period. Preserve all other candidate values."
+                : targetPrompt
+              : policy
+                ? policyPrompt
+                : edit
+                  ? editPrompt
+                  : action === "assertions"
+                    ? rulesPrompt
+                    : "",
           ].join("\n"),
         },
         {
           role: "user",
-          content: JSON.stringify(data) + "\nSOURCE\n" + renderContextPack(context.pack),
+          content:
+            JSON.stringify(data) +
+            "\nSOURCE\n" +
+            context.pack.items
+              .map((x, i) => "S" + (i + 1) + " [" + x.ref + "]\n" + x.text)
+              .join("\n"),
         },
       ];
       return { ...context, summary, messages };
     },
-    { contextBudget: s.cfg.LLM_CONTEXT_TOKENS, tpm: s.cfg.LLM_TPM_BUDGET, maxOutput: maxTokens },
+    {
+      contextBudget: Math.min(
+        s.cfg.LLM_CONTEXT_TOKENS,
+        policy
+          ? 950
+          : constrained
+            ? 800
+            : edit
+              ? 2200
+              : m.selection
+                ? 1500
+                : action === "question"
+                  ? 1550
+                  : 3000,
+      ),
+      tpm: s.cfg.LLM_TPM_BUDGET,
+      maxOutput: maxTokens,
+    },
   );
+  timing.prompt = performance.now() - promptStart - timing.retrieval;
   emit("context_ready", built.info);
   const base: Answer = {
     role: "assistant",
+    verification: { source: "unverified", interpretation: action !== "impact" },
     action,
     text: "",
     context: built.info,
@@ -162,35 +355,133 @@ export async function respond(
     "Reduce scope or history to fit the model budget",
   );
   emit("generating", { action });
-  const req = { messages: built.messages, maxTokens, signal };
+  const mode =
+    process.env.AI_JSON_MODE === "json_object" ? ("json_object" as const) : ("strict" as const);
+  const req = { messages: built.messages, maxTokens, signal, mode };
   const opts = {
     purpose: action,
+    preferred:
+      process.env["AI_MODEL_" + action.toUpperCase()] ??
+      (edit || policy ? "openai/gpt-oss-120b" : "openai/gpt-oss-20b"),
+    onEvent: (e: import("./llm.js").LlmEvent) => {
+      if (e.type === "waiting")
+        emit("waiting_for_rate_limit", { model: e.model, waitMs: e.waitMs });
+    },
+    maxAttempts,
     bypassCache: m.bypassCache,
     promptVersion: version + "." + digest([c.workspaceId, revision, s.cfg.LLM_BASE_URL, action]),
   };
-  if (action === "assertions") {
+  if (policy) {
+    const zod = policyZ(fs);
     const { value, meta } = await s.llm.json(
       req,
-      schema("criteria", criteriaZ),
-      (x) => checked(s, x),
-      opts,
-    );
-    return { ...base, text: value.intent.description, criteria: value, meta };
-  }
-  if (edit) {
-    const { value, meta } = await s.llm.json(
-      req,
-      schema("edits", editsZ),
-      (x) => draft(s, c.id, m, criteria, x, parent, repair),
+      measure("schema", () => schema("policy", zod)),
+      (x) => {
+        const parsed = zod.parse(x);
+        return parsed.clarification.trim()
+          ? { clarification: parsed.clarification, criteria: undefined }
+          : { criteria: compilePolicy(s, fs, x), clarification: undefined };
+      },
       opts,
     );
     return {
       ...base,
+      ...value,
+      policyReview:
+        impact && value.criteria ? review(s, impact, value.criteria, m.instruction) : undefined,
+      meta,
+      text: value.clarification ?? value.criteria!.intent.description,
+    };
+  }
+  if (constrained) {
+    const zod = targetZ(ts);
+    const { value, meta } = await s.llm.json(
+      req,
+      measure("schema", () =>
+        literal ? schema("literal", literal.schema) : schema("replacement", zod),
+      ),
+      (x) => {
+        const parsed = zod.parse(literal ? literal.resolve(x) : x);
+        if (parsed.scopeExpansionRequired) {
+          requireValid(!parsed.edits.length, "Scope expansion cannot include edits");
+          return { reason: parsed.reason, proposal: undefined };
+        }
+        const body = resolveTargets(ts, parsed, s.repo.analysis.files, revision);
+        if (repair && parent?.targets) {
+          for (const old of parent.edits) {
+            if (
+              !body.edits.some(
+                (e) =>
+                  e.file === old.file && e.startLine === old.startLine && e.endLine === old.endLine,
+              )
+            )
+              body.edits.push({ ...old, explanation: old.explanation ?? "Retained" });
+          }
+        }
+        return {
+          proposal: draft(s, c.id, m, criteria, body, parent, repair),
+          reason: undefined,
+        };
+      },
+      opts,
+    );
+    if (!value.proposal)
+      return {
+        ...base,
+        meta,
+        text: value.reason!,
+        scopeExpansionRequired: true,
+        reason: value.reason,
+        suggestedTargets: built.info.refs,
+      };
+    return {
+      ...base,
+      meta,
+      text: value.proposal.summary,
+      proposal: value.proposal,
+      proposalId: value.proposal.id,
+    };
+  }
+  if (action === "assertions") {
+    const { value, meta } = await s.llm.json(
+      req,
+      schema("criteria", criteriaZ, outputCatalogue(s)),
+      (x) => checked(s, x),
+      opts,
+    );
+    const index = indexFor(s, revision);
+    return {
+      ...base,
+      text: value.intent.description,
+      criteria: value,
+      meta,
+      policyReview: review(
+        s,
+        index.query(policyQuery(index, m.instruction, m.scope)),
+        value,
+        m.instruction,
+      ),
+    };
+  }
+  if (edit) {
+    const { value, meta } = await s.llm.json(
+      req,
+      schema("edits", editsZ, undefined, limits),
+      (x) => draft(s, c.id, m, criteria, x, parent, repair),
+      opts,
+    );
+    const evidence = citations(s.repo, built.pack, value.summary, revision);
+    return {
+      ...base,
+      verification: {
+        source: evidence.citations.length && !evidence.warnings.length ? "verified" : "unverified",
+        interpretation: true,
+      },
       text: value.summary,
       proposal: value,
       proposalId: value.id,
       meta,
-      ...citations(s.repo, built.pack, value.summary, revision),
+      ...evidence,
     };
   }
   if (!built.info.refs.length && ["lookup", "explain", "question", "debug"].includes(action))
@@ -200,6 +491,35 @@ export async function respond(
       warnings: ["Insufficient context"],
     };
   const { text: raw, meta } = await s.llm.stream(req, opts, (text) => emit("token", { text }));
-  const text = raw.replace(/【([^【】\n]+:\d+(?:-\d+)?)】/g, "[[$1]]");
-  return { ...base, text, meta, ...citations(s.repo, built.pack, text, revision) };
+  const text = resolveSnippets(raw, built.info.refs);
+  const refs = citations(s.repo, built.pack, text, revision);
+  if (/\[S\d+\]/.test(text)) refs.warnings.push("Unknown snippet identifier");
+  return {
+    ...base,
+    text,
+    meta,
+    ...refs,
+    verification: {
+      source: refs.citations.length && !refs.warnings.length ? "verified" : "unverified",
+      interpretation: true,
+    },
+  };
+}
+
+export function normalizeCitations(raw: string) {
+  return raw
+    .replace(/【([^【】\n]+)】/g, "[[$1]]")
+    .replace(
+      /(?<!\[)\[?\[([A-Za-z0-9_./-]+\.(?:cbl|cpy|cob)):\s*L?(\d+)(?:\s*[-–]\s*L?(\d+))?\]\]?(?!\])/gi,
+      (_, file, start, end) => "[[" + file + ":" + start + "-" + (end ?? start) + "]]",
+    );
+}
+
+export function resolveSnippets(raw: string, refs: string[]) {
+  return normalizeCitations(
+    raw.replace(/\[\[S(\d+)\]\]|\[S(\d+)\]|【S(\d+)】/g, (whole, a, b, c) => {
+      const ref = refs[Number(a ?? b ?? c) - 1];
+      return ref ? "[[" + ref + "]]" : whole;
+    }),
+  );
 }

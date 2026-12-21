@@ -15,6 +15,7 @@ export interface PlacedRef {
 }
 
 export interface Stmt {
+  closes?: string[];
   verb: string;
   text: string;
   tokens: Token[];

@@ -121,6 +121,24 @@ export function assess(
           (business === "passed" || business === "not_requested")
         ? "pass"
         : "needs-review";
-  return { result, assertions, compiled, executed, regression, business, coverage, verdict };
+  return {
+    result,
+    assertions,
+    compiled,
+    executed,
+    regression,
+    business,
+    coverage,
+    verdict,
+    verification: {
+      compiler: compiled
+        ? "verified"
+        : result.verdict === "compile-failed"
+          ? "failed"
+          : "inconclusive",
+      regression: regression === "passed" ? "verified" : regression,
+      business: business === "passed" ? "verified" : business,
+    },
+  };
 }
 export type Assessment = ReturnType<typeof assess>;

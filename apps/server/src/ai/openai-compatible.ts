@@ -1,3 +1,4 @@
+import { sanitized, auditSchema } from "./diagnostics.js";
 /**
  * OpenAI-compatible chat provider (Groq, OpenRouter, Ollama, …) via the `openai` SDK with a configurable base URL.
  * Only parameters Groq documents are sent; never logprobs, n>1 or messages[].name.
@@ -73,18 +74,21 @@ export function toProviderError(err: unknown): ProviderError {
   if (err instanceof APIError) {
     const status = err.status;
     const retry = parseDuration(err.headers?.get?.("retry-after") ?? null);
-    const msg = err.message;
-    if (status === 429) return new ProviderError("rate_limit", msg, status, retry);
-    if (status === 401 || status === 403)
-      return new ProviderError("auth", "provider rejected the API key", status);
-    if (status === 404 || /decommission|not found|does not exist|model_not_found/i.test(msg))
-      return new ProviderError("unavailable", msg, status);
-    if (status === 400 || status === 422) return new ProviderError("bad_request", msg, status);
-    if (status !== undefined && status >= 500)
-      return new ProviderError("unavailable", msg, status, retry);
-    return new ProviderError("network", msg, status);
+    const d = sanitized(err);
+    const kind =
+      status === 429
+        ? "rate_limit"
+        : status === 401 || status === 403
+          ? "auth"
+          : status === 404 || (status && status >= 500)
+            ? "unavailable"
+            : status
+              ? "bad_request"
+              : "network";
+    return new ProviderError(kind, d.message, status, retry, d);
   }
-  return new ProviderError("network", err instanceof Error ? err.message : String(err));
+  const d = sanitized({ message: err instanceof Error ? err.message : "" });
+  return new ProviderError("network", d.message, undefined, undefined, d);
 }
 
 export class OpenAICompatibleProvider implements LlmProvider {
@@ -144,15 +148,25 @@ export class OpenAICompatibleProvider implements LlmProvider {
     schema: JsonSchemaSpec,
   ): Promise<{ text: string; usage?: Usage; rate: RateInfo }> {
     try {
+      if (req.mode !== "json_object") auditSchema(schema.schema);
       const body = {
         model,
-        messages: req.messages,
+        messages:
+          req.mode === "json_object"
+            ? [
+                ...req.messages,
+                { role: "user", content: "Return JSON matching " + JSON.stringify(schema.schema) },
+              ]
+            : req.messages,
         max_completion_tokens: req.maxTokens,
-        temperature: req.temperature ?? 0.2,
-        response_format: {
-          type: "json_schema",
-          json_schema: { name: schema.name, schema: schema.schema, strict: true },
-        },
+        temperature: 0,
+        response_format:
+          req.mode === "json_object"
+            ? { type: "json_object" }
+            : {
+                type: "json_schema",
+                json_schema: { name: schema.name, schema: schema.schema, strict: true },
+              },
         ...modelParams(model, req),
       };
       const { data, response } = await this.client.chat.completions

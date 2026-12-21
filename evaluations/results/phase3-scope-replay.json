@@ -1,0 +1,109 @@
+[
+  {
+    "file": "fresh-criteria-2",
+    "mode": "offline replay",
+    "probes": {
+      "unrelated": true,
+      "below": true,
+      "at": true,
+      "above": true,
+      "high": true
+    },
+    "compiled": true,
+    "business": "passed",
+    "regression": "failed",
+    "verdict": "needs-review",
+    "missing": [
+      "PAYSLIPS.PAY-TDS-MON",
+      "PAYSLIPS.PAY-NET-MON",
+      "FORM16OUT.F16-CESS",
+      "DEPTRPT.*"
+    ],
+    "extra": [
+      "PAYSLIPS.PAY-TAXABLE-ANN"
+    ],
+    "unexpected": [
+      "PAYSLIPS.PAY-TDS-MON",
+      "PAYSLIPS.PAY-NET-MON",
+      "FORM16OUT.F16-CESS"
+    ]
+  },
+  {
+    "file": "round2-criteria-1",
+    "mode": "offline replay",
+    "probes": {
+      "unrelated": true,
+      "below": true,
+      "at": true,
+      "above": true,
+      "high": true
+    },
+    "compiled": true,
+    "business": "passed",
+    "regression": "failed",
+    "verdict": "needs-review",
+    "missing": [
+      "PAYSLIPS.PAY-TDS-MON",
+      "PAYSLIPS.PAY-NET-MON"
+    ],
+    "extra": [],
+    "unexpected": [
+      "PAYSLIPS.PAY-TDS-MON",
+      "PAYSLIPS.PAY-NET-MON"
+    ]
+  },
+  {
+    "file": "round2-criteria-2",
+    "mode": "offline replay",
+    "probes": {
+      "unrelated": true,
+      "below": true,
+      "at": true,
+      "above": true,
+      "high": true
+    },
+    "compiled": true,
+    "business": "passed",
+    "regression": "failed",
+    "verdict": "needs-review",
+    "missing": [
+      "PAYSLIPS.PAY-CESS-ANN",
+      "PAYSLIPS.PAY-TDS-MON",
+      "PAYSLIPS.PAY-NET-MON",
+      "FORM16OUT.F16-CESS"
+    ],
+    "extra": [],
+    "unexpected": [
+      "PAYSLIPS.PAY-CESS-ANN",
+      "PAYSLIPS.PAY-TDS-MON",
+      "PAYSLIPS.PAY-NET-MON",
+      "FORM16OUT.F16-CESS"
+    ]
+  },
+  {
+    "file": "focused-criteria-1",
+    "mode": "offline replay",
+    "probes": {
+      "unrelated": true,
+      "below": true,
+      "at": true,
+      "above": true,
+      "high": true
+    },
+    "compiled": true,
+    "business": "passed",
+    "regression": "failed",
+    "verdict": "needs-review",
+    "missing": [
+      "PAYSLIPS.PAY-TDS-MON",
+      "PAYSLIPS.PAY-NET-MON"
+    ],
+    "extra": [
+      "FORM16OUT.F16-REBATE-87A"
+    ],
+    "unexpected": [
+      "PAYSLIPS.PAY-TDS-MON",
+      "PAYSLIPS.PAY-NET-MON"
+    ]
+  }
+]
