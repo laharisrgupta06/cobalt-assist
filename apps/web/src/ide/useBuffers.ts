@@ -64,6 +64,27 @@ export function useBuffers(scope: string | null) {
     }
   }, []);
 
+  /** Re-read a file from the server (after the server's working copy changed). A local edit that now
+   * equals the server's text is dropped; any other local edit is kept, never silently discarded. */
+  const reload = useCallback(
+    async (path: string) => {
+      try {
+        const [base, original] = await Promise.all([
+          api.file(path, "working"),
+          api.file(path, "baseline"),
+        ]);
+        pending.current.add(path);
+        setLoaded((l) => ({ ...l, [path]: { base: base.content, original: original.content } }));
+        setEdits(({ [path]: mine, ...rest }) =>
+          mine === undefined || mine === base.content ? rest : { ...rest, [path]: mine },
+        );
+      } catch (e) {
+        setErrors((x) => ({ ...x, [path]: e instanceof Error ? e.message : String(e) }));
+      }
+    },
+    [setEdits],
+  );
+
   const edit = useCallback(
     (path: string, value: string) =>
       setEdits(({ [path]: _, ...rest }) =>
@@ -85,6 +106,7 @@ export function useBuffers(scope: string | null) {
 
   return {
     load,
+    reload,
     edit,
     revert,
     modified,

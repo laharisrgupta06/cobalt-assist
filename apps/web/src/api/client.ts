@@ -65,6 +65,13 @@ export const api = {
   hazards: () => request<Hazard[]>("/hazards"),
   symbol: (id: string) => request<SymbolInfo>(`/symbol?id=${q(id)}`),
   aiStatus: () => request<AiStatus>("/ai/status"),
+  /** Discards the server's working copy back to the imported original. */
+  resetWorkspace: () =>
+    request<void>("/workspace/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true }),
+    }),
 };
 
 export interface SseHandlers {

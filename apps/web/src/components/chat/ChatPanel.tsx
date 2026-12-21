@@ -5,7 +5,7 @@
 import { History, MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { useChat } from "../../chat/useChat";
-import type { Selection } from "../../chat/reducer";
+import type { Selection, UserItem } from "../../chat/reducer";
 import { ErrorNote } from "../../ui/ErrorNote";
 import { IconButton } from "../../ui/IconButton";
 import type { Citation } from "../Markdown";
@@ -20,6 +20,8 @@ interface Props {
   selection: Selection | null;
   focusNonce: number;
   prefill: { text: string; nonce: number } | null;
+  /** Files edited only in this browser; the AI reads the server's copy of them. */
+  unsynced: ReadonlySet<string>;
   onCite: (c: Citation) => void;
 }
 
@@ -39,6 +41,7 @@ export function ChatPanel({
   selection,
   focusNonce,
   prefill,
+  unsynced,
   onCite,
 }: Props) {
   const [showHistory, setShowHistory] = useState(false);
@@ -153,9 +156,15 @@ export function ChatPanel({
                   key={it.id}
                   item={it}
                   last={i === chat.items.length - 1}
+                  asked={chat.items
+                    .slice(0, i)
+                    .reverse()
+                    .find((x): x is UserItem => x.kind === "user")}
+                  busy={chat.busy}
                   onCite={onCite}
                   onStop={chat.stop}
                   onRetry={chat.retry}
+                  onSend={chat.send}
                 />
               ),
             )}
@@ -164,6 +173,12 @@ export function ChatPanel({
         <div ref={end} />
       </div>
 
+      {currentFile && unsynced.has(currentFile) ? (
+        <p className="border-t border-rule px-3 py-1.5 text-xs text-warn">
+          {currentFile.split("/").pop()} has unsynced local edits. The AI reads the server&apos;s
+          copy, not your edits.
+        </p>
+      ) : null}
       {chat.asking && chat.status ? (
         <ConsentDialog status={chat.status} onAllow={chat.grant} onCancel={chat.decline} />
       ) : null}

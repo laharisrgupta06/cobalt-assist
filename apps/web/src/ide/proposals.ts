@@ -36,6 +36,8 @@ export interface AppliedProposal {
   instruction: string;
   appliedAt: string;
   files: Record<string, { before: string; after: string }>;
+  /** Written to the server's working copy by the accept route (not undoable in the browser). */
+  server?: boolean;
 }
 
 export function applied(p: ProposalV1, read: ReadFile, at = new Date()): AppliedProposal {

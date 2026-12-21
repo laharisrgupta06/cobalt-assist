@@ -57,7 +57,7 @@ export function useEditorTabs() {
     close,
     reveal,
     /** The file shown in the active tab (file or compare tab), if any. */
-    currentFile: current && current.kind !== "graph" ? current.path : null,
+    currentFile: current && "path" in current ? current.path : null,
     currentKind: current?.kind ?? null,
   };
 }

@@ -1,8 +1,9 @@
 /**
  * AI change proposals in the editor: the Ctrl+K prompt, the proposal under review, and proposals applied
  * to the local working copy (kept per workspace revision so they can be undone from Changes).
- * Accepting applies the proposal's text locally only; the server's own accept route needs a passing
- * validation run, which the validation screen will drive.
+ * "Apply locally" writes the proposal's text into the browser working copy only. "Accept" is the server's
+ * accept route: it needs a passing validation run in this server process and writes the server's working
+ * copy, after which the files are re-read from the server.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { v1, type AiStatus, type ProposalV1 } from "../api/v1";
@@ -10,6 +11,7 @@ import type { Selection } from "../chat/reducer";
 import type { MessageContext } from "../chat/useChat";
 import { usePersistentState } from "../ui/usePersistentState";
 import { applied, conflicts, undoConflicts, unloaded, type AppliedProposal } from "./proposals";
+import { passingRun, type useValidation } from "./useValidation";
 
 export interface Prompt {
   file: string;
@@ -29,6 +31,12 @@ interface Deps {
   read: (path: string) => string | undefined;
   load: (path: string) => Promise<void>;
   write: (path: string, text: string) => void;
+  reload: (path: string) => Promise<void>;
+  validation: ReturnType<typeof useValidation>;
+  /** A validation run finished (show its results). */
+  onValidated: () => void;
+  /** The server's working copy changed (refresh readiness and workspace state). */
+  onServerChange: () => void;
 }
 
 const isApplied = (v: unknown): v is AppliedProposal[] =>
@@ -101,6 +109,20 @@ export function useProposals(d: Deps) {
     setPrompt((p) => p && { ...p, asked: true, failed: false });
   };
 
+  /** Ask the AI to repair the proposal from its validation evidence (action repair + proposalId). */
+  const repair = (numericLiteral = false) => {
+    if (!pending || d.busy) return;
+    d.send("/fix Correct only the reported failures", {
+      action: "repair",
+      proposalId: pending.id,
+      ...(pending.filePath ? { filePath: pending.filePath } : {}),
+      ...(numericLiteral ? { repairMode: "numeric_literal" as const } : {}),
+    });
+    setInflight({ file: pending.filePath ?? "", line: pending.selection?.endLine ?? 1 });
+    revising.current = true;
+    setNotice(null);
+  };
+
   const revise = (instruction: string) => {
     if (!pending || d.busy) return;
     d.send(instruction, {
@@ -140,6 +162,51 @@ export function useProposals(d: Deps) {
     setNotice(null);
   };
 
+  const run = pending ? d.validation.latest(pending.id) : undefined;
+  const validating = run?.status === "running";
+  /** Why validation would test something other than what the developer sees, if it would. */
+  const validateBlock =
+    pending && blocked.length
+      ? `${blocked.map(fileName).join(", ")} has local edits the server cannot see. Validation would test the server copy, not your edits.`
+      : null;
+
+  const validate = async () => {
+    if (!pending || validating || validateBlock) return;
+    setNotice(null);
+    const a = await d.validation.validate(pending);
+    if (a) d.onValidated();
+  };
+
+  const [accepting, setAccepting] = useState(false);
+  /** Server accept: only with a passing run from this server process. */
+  const acceptValidated = async () => {
+    const st = d.status;
+    const runId = passingRun(run);
+    if (!pending || !st || !runId || accepting) return;
+    if (blocked.length) {
+      setNotice(
+        `${blocked.map(fileName).join(", ")} has local edits. Revert them before accepting so they are not mixed with the validated change.`,
+      );
+      return;
+    }
+    setAccepting(true);
+    try {
+      const done = await v1.acceptProposal(st.workspaceId, pending.id, st.revision, runId);
+      const record = { ...applied(done, d.read), server: true };
+      await Promise.all(Object.keys(done.changes).map((f) => d.reload(f)));
+      setHistory((h) => [record, ...h].slice(0, 30));
+      setPending(null);
+      setNotice(null);
+      d.onServerChange();
+    } catch (e) {
+      setNotice(
+        `The server did not accept the change: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    } finally {
+      setAccepting(false);
+    }
+  };
+
   const reject = () => {
     if (!pending) return;
     const p = pending;
@@ -160,6 +227,12 @@ export function useProposals(d: Deps) {
   const undo = (id: string) => {
     const a = history.find((x) => x.id === id);
     if (!a) return;
+    if (a.server) {
+      setNotice(
+        "This change was written to the server's working copy. Undo it by resetting the workspace (Changes view).",
+      );
+      return;
+    }
     const changed = undoConflicts(a, read);
     if (changed.length) {
       setNotice(
@@ -183,6 +256,14 @@ export function useProposals(d: Deps) {
     accept,
     reject,
     revise,
+    repair,
+    validate,
+    validating,
+    validateBlock,
+    run,
+    acceptValidated,
+    accepting,
+    canAcceptValidated: !!passingRun(run),
     /** Files still loading; Accept waits for them. */
     loading: notLoaded,
     conflicts: blocked,
@@ -190,5 +271,7 @@ export function useProposals(d: Deps) {
     dismissNotice: () => setNotice(null),
     history,
     undo,
+    /** The server's working copy was reset: its accepted changes are gone. */
+    forgetServer: () => setHistory((h) => h.filter((x) => !x.server)),
   };
 }

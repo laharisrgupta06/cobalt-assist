@@ -5,7 +5,7 @@
 import { ChevronRight, FilePen, ListChecks, Waypoints } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Answer } from "../../api/v1";
-import { useProposalReview } from "../../chat/proposalReview";
+import { usePolicyReview, useProposalReview } from "../../chat/proposalReview";
 import { CodeBlock } from "../CodeBlock";
 
 function Card({
@@ -137,7 +137,14 @@ export function ProposalCard({
   );
 }
 
-export function CriteriaCard({ c }: { c: NonNullable<Answer["criteria"]> }) {
+export function CriteriaCard({
+  c,
+  review,
+}: {
+  c: NonNullable<Answer["criteria"]>;
+  review?: Answer["policyReview"] | undefined;
+}) {
+  const policy = usePolicyReview();
   return (
     <Card
       icon={ListChecks}
@@ -155,6 +162,31 @@ export function CriteriaCard({ c }: { c: NonNullable<Answer["criteria"]> }) {
       />
       <List title="Assumptions" items={c.assumptions} />
       <List title="Examples" items={c.examples} />
+      {review ? (
+        <div className="rounded-sm border border-rule bg-sunken px-2 py-1.5 text-xs">
+          <p className="text-ink-2">
+            <span className="font-semibold text-ink">
+              Business impact check (analysis, not AI):
+            </span>{" "}
+            {review.potentiallyMissingFields.length
+              ? `${review.potentiallyMissingFields.length} field${review.potentiallyMissingFields.length === 1 ? "" : "s"} may also change but ${review.potentiallyMissingFields.length === 1 ? "is" : "are"} not in this policy.`
+              : "no additional fields found by the source analysis."}
+          </p>
+          {policy ? (
+            <button
+              type="button"
+              onClick={() => policy.open(c, review)}
+              className="mt-1 rounded-sm border border-accent px-2 py-0.5 text-accent hover:bg-accent-tint"
+            >
+              Review business impact
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <p className="text-xs text-ink-3">
+          No business impact review was returned with this policy.
+        </p>
+      )}
     </Card>
   );
 }

@@ -6,12 +6,15 @@ export type Tab =
   | { kind: "file"; path: string }
   | { kind: "diff"; path: string }
   | { kind: "review"; path: string }
-  | { kind: "graph" };
+  | { kind: "graph" }
+  | { kind: "policy" };
 
-export const tabId = (t: Tab): string => (t.kind === "graph" ? "graph" : `${t.kind}:${t.path}`);
+export const tabId = (t: Tab): string =>
+  t.kind === "graph" || t.kind === "policy" ? t.kind : `${t.kind}:${t.path}`;
 
 export function parseTabId(id: string): Tab | null {
   if (id === "graph") return { kind: "graph" };
+  if (id === "policy") return { kind: "policy" };
   const i = id.indexOf(":");
   const kind = id.slice(0, i);
   const path = id.slice(i + 1);
@@ -21,6 +24,7 @@ export function parseTabId(id: string): Tab | null {
 
 export function tabTitle(t: Tab): string {
   if (t.kind === "graph") return "Dependency graph";
+  if (t.kind === "policy") return "Business impact review";
   const name = t.path.split("/").pop() ?? t.path;
   if (t.kind === "diff") return `${name} ↔ original`;
   return t.kind === "review" ? `${name} ↔ AI proposal` : name;

@@ -9,8 +9,10 @@ import { PHASE_LABEL, type Selection } from "../../chat/reducer";
 import type { useChat } from "../../chat/useChat";
 import { proposalFiles } from "../../ide/proposals";
 import { useProposals } from "../../ide/useProposals";
+import type { useValidation } from "../../ide/useValidation";
 import type { InlineAccess } from "./InlineLayer";
 import { ProposalBar } from "./ProposalBar";
+import { ProposalValidation } from "./ProposalValidation";
 
 interface Deps {
   /** Set by this hook; the chat calls it when a completed answer carries a proposal. */
@@ -20,6 +22,10 @@ interface Deps {
   read: (path: string) => string | undefined;
   load: (path: string) => Promise<void>;
   write: (path: string, text: string) => void;
+  reload: (path: string) => Promise<void>;
+  validation: ReturnType<typeof useValidation>;
+  onValidated: () => void;
+  onServerChange: () => void;
   localEdits: Set<string>;
   file: string | null;
   openFile: (path: string) => void;
@@ -37,6 +43,10 @@ export function useInlineEditing(d: Deps) {
     read: d.read,
     load: d.load,
     write: d.write,
+    reload: d.reload,
+    validation: d.validation,
+    onValidated: d.onValidated,
+    onServerChange: d.onServerChange,
   });
   d.receive.current = (p) => {
     P.receive(p);
@@ -100,6 +110,22 @@ export function useInlineEditing(d: Deps) {
       }}
       onOpen={d.openFile}
       onDiff={d.showReview}
+      validation={
+        <ProposalValidation
+          run={P.run}
+          block={P.validateBlock}
+          canAccept={P.canAcceptValidated}
+          accepting={P.accepting}
+          busy={chat.busy}
+          onValidate={() => void P.validate()}
+          onRepair={(n) => {
+            needConsent();
+            P.repair(n);
+          }}
+          onAccept={() => void P.acceptValidated()}
+          onResults={d.onValidated}
+        />
+      }
     />
   ) : null;
 

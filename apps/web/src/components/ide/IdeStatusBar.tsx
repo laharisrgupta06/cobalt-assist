@@ -14,9 +14,21 @@ interface Props {
   language: string | null;
   cursor: Cursor | null;
   onChanges: () => void;
+  /** Files edited only in this browser. */
+  unsynced: number;
+  serverChanged: boolean;
 }
 
-export function IdeStatusBar({ revision, modified, file, language, cursor, onChanges }: Props) {
+export function IdeStatusBar({
+  revision,
+  modified,
+  file,
+  language,
+  cursor,
+  onChanges,
+  unsynced,
+  serverChanged,
+}: Props) {
   const zone = cursor && language === "cobol" ? columnZone(cursor.column) : null;
   return (
     <footer className="flex h-6 shrink-0 items-center gap-4 overflow-hidden border-t border-rule bg-sunken px-3 text-xs whitespace-nowrap text-ink-2">
@@ -27,6 +39,26 @@ export function IdeStatusBar({ revision, modified, file, language, cursor, onCha
       <button type="button" onClick={onChanges} className="hover:text-ink">
         {modified ? `${modified} modified` : "No changes"}
       </button>
+      {unsynced ? (
+        <button
+          type="button"
+          onClick={onChanges}
+          className="text-warn hover:text-ink"
+          title="Edited in this browser only. The AI and validation still use the server's copy of these files."
+        >
+          ● {unsynced} unsynced
+        </button>
+      ) : null}
+      {serverChanged ? (
+        <button
+          type="button"
+          onClick={onChanges}
+          className="text-warn hover:text-ink"
+          title="The server's working copy has accepted changes; AI requests are refused until it is reset."
+        >
+          AI paused: server copy changed
+        </button>
+      ) : null}
       <span className="ml-auto flex items-center gap-4">
         {cursor && file ? (
           <span className="tabular font-mono">

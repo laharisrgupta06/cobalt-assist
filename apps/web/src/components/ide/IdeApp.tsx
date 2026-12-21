@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { GraphNode, ImpactResponse, Origin } from "../../api/types";
 import type { ProposalV1 } from "../../api/v1";
-import { ProposalReviewContext } from "../../chat/proposalReview";
+import { PolicyReviewContext, ProposalReviewContext } from "../../chat/proposalReview";
 import type { Selection } from "../../chat/reducer";
 import { useChat } from "../../chat/useChat";
 import { trimSelection } from "../../ide/selection";
@@ -16,6 +16,9 @@ import { useBuffers } from "../../ide/useBuffers";
 import { useEditorTabs } from "../../ide/useEditorTabs";
 import { useGlobalKeys } from "../../ide/useGlobalKeys";
 import { useIdeLayout } from "../../ide/useIdeLayout";
+import { usePolicyReview } from "../../ide/usePolicyReview";
+import { useReadiness } from "../../ide/useReadiness";
+import { useValidation } from "../../ide/useValidation";
 import { mapHighlight, seedIdFor } from "../../impactView";
 import { useDisplayPrefs } from "../../theme/prefs";
 import { useDictionary } from "../../useDictionary";
@@ -32,6 +35,7 @@ import { EditorArea } from "./EditorArea";
 import { FileTree } from "./FileTree";
 import { IdeColumns } from "./IdeColumns";
 import { IdeStatusBar } from "./IdeStatusBar";
+import { PolicyReviewView } from "./PolicyReviewView";
 import { SearchView } from "./SearchView";
 import { SettingsView } from "./SettingsView";
 import { Sidebar } from "./Sidebar";
@@ -81,6 +85,18 @@ export function IdeApp() {
     () => L.showActivity("dictionary"),
   );
   const local = useMemo(() => new Set(Object.keys(B.edits)), [B.edits]);
+  const V = useValidation(chat.status);
+  const R = useReadiness();
+  const PR = usePolicyReview(chat.status);
+  const policyOpener = useMemo(
+    () => ({
+      open: (c: Parameters<typeof PR.open>[0], r: Parameters<typeof PR.open>[1]) => {
+        PR.open(c, r);
+        T.show({ kind: "policy" });
+      },
+    }),
+    [PR, T],
+  );
   const { P, inline, review, banner, acceptKey } = useInlineEditing({
     receive,
     chat,
@@ -88,6 +104,13 @@ export function IdeApp() {
     read: B.value,
     load: B.load,
     write: B.edit,
+    reload: B.reload,
+    validation: V,
+    onValidated: () => {
+      L.setBottomOpen(true);
+      L.setBottomTab("validation");
+    },
+    onServerChange: () => void R.refresh(),
     localEdits: local,
     file,
     openFile: (p) => open(p),
@@ -155,7 +178,7 @@ export function IdeApp() {
 
   const selectionLines = range ? { start: range.startLine, end: range.endLine } : null;
   const buffers = { ...B, local };
-  const problems = problemsOf(W.repo, W.hazards);
+  const problems = problemsOf(W.repo, W.hazards, V.current);
   const firstTable = W.repo?.copybooks.flatMap((c) => c.tables)[0] ?? null;
 
   const sidebar = (
@@ -181,6 +204,12 @@ export function IdeApp() {
           applied={P.history}
           onUndo={P.undo}
           notice={P.pending ? null : P.notice}
+          serverChanged={R.serverChanged}
+          onResetServer={async () => {
+            await R.reset();
+            P.forgetServer();
+            await Promise.all([...B.modified].filter((f) => !local.has(f)).map((f) => B.reload(f)));
+          }}
         />
       }
       settings={
@@ -217,94 +246,113 @@ export function IdeApp() {
 
   return (
     <ProposalReviewContext.Provider value={review}>
-      <div className="flex h-full flex-col bg-paper text-ink">
-        <TitleBar
-          project={W.repo?.name ?? null}
-          ai={chat.status}
-          aiError={chat.statusError}
-          consented={!!chat.consent}
-          cobc={W.health?.cobc ?? null}
-          sidebarOpen={L.sidebarOpen}
-          bottomOpen={L.bottomOpen}
-          assistantOpen={L.assistantOpen}
-          onSidebar={() => L.setSidebar(!L.sidebarOpen)}
-          onBottom={() => L.setBottomOpen(!L.bottomOpen)}
-          onAssistant={() => L.setAssistant(!L.assistantOpen)}
-        />
-        <IdeColumns
-          layout={L}
-          activityBar={
-            <ActivityBar
-              active={L.activity}
-              sidebarOpen={L.sidebarOpen}
-              changes={B.modified.size}
-              onSelect={L.selectActivity}
-            />
-          }
-          sidebar={sidebar}
-          editor={
-            <EditorArea
-              tabs={T.tabs}
-              active={T.active}
-              onSelect={T.setActive}
-              onClose={T.close}
-              onCompare={(p) => T.show({ kind: "diff", path: p })}
-              buffers={buffers}
-              theme={theme}
-              largeText={prefs.largeText}
-              symbols={W.symbols}
-              hazards={W.hazards}
-              reveal={T.reveal}
-              onCursor={setCursor}
-              onRange={(r) => {
-                const lines = (B.value(file ?? "") ?? "").split("\n");
-                setRange(r && trimSelection(r, (n) => lines[n - 1]?.length ?? 0));
-              }}
-              onAction={onEditorAction}
-              graph={W.mapGraph}
-              highlight={mapHighlight(impact, highlightOn)}
-              onGraphNode={onGraphNode}
-              inline={inline}
-              banner={banner}
-              empty={
-                <StartPanel
-                  repo={W.repo}
-                  onOpen={(p) => open(p)}
-                  onGraph={() => T.show({ kind: "graph" })}
-                />
-              }
-            />
-          }
-          panel={
-            <BottomPanel
-              tab={L.bottomTab}
-              onTab={L.setBottomTab}
-              onClose={() => L.setBottomOpen(false)}
-              problems={problems}
-              onOpen={open}
-            />
-          }
-          assistant={
-            <ChatPanel
-              chat={chat}
-              files={fileList}
-              currentFile={file}
-              selection={range}
-              focusNonce={chatFocus}
-              prefill={prefill}
-              onCite={(c) => open(c.file, c.start, c.end)}
-            />
-          }
-        />
-        <IdeStatusBar
-          revision={chat.status?.revision ?? null}
-          modified={B.modified.size}
-          file={file}
-          language={file ? languageOf(file) : null}
-          cursor={cursor}
-          onChanges={() => L.showActivity("history")}
-        />
-      </div>
+      <PolicyReviewContext.Provider value={policyOpener}>
+        <div className="flex h-full flex-col bg-paper text-ink">
+          <TitleBar
+            project={W.repo?.name ?? null}
+            ai={chat.status}
+            aiError={chat.statusError}
+            consented={!!chat.consent}
+            cobc={W.health?.cobc ?? null}
+            sidebarOpen={L.sidebarOpen}
+            bottomOpen={L.bottomOpen}
+            assistantOpen={L.assistantOpen}
+            onSidebar={() => L.setSidebar(!L.sidebarOpen)}
+            onBottom={() => L.setBottomOpen(!L.bottomOpen)}
+            onAssistant={() => L.setAssistant(!L.assistantOpen)}
+          />
+          <IdeColumns
+            layout={L}
+            activityBar={
+              <ActivityBar
+                active={L.activity}
+                sidebarOpen={L.sidebarOpen}
+                changes={B.modified.size}
+                onSelect={L.selectActivity}
+              />
+            }
+            sidebar={sidebar}
+            editor={
+              <EditorArea
+                tabs={T.tabs}
+                active={T.active}
+                onSelect={T.setActive}
+                onClose={T.close}
+                onCompare={(p) => T.show({ kind: "diff", path: p })}
+                buffers={buffers}
+                theme={theme}
+                largeText={prefs.largeText}
+                symbols={W.symbols}
+                hazards={W.hazards}
+                reveal={T.reveal}
+                onCursor={setCursor}
+                onRange={(r) => {
+                  const lines = (B.value(file ?? "") ?? "").split("\n");
+                  setRange(r && trimSelection(r, (n) => lines[n - 1]?.length ?? 0));
+                }}
+                onAction={onEditorAction}
+                graph={W.mapGraph}
+                highlight={mapHighlight(impact, highlightOn)}
+                onGraphNode={onGraphNode}
+                inline={inline}
+                banner={banner}
+                policy={
+                  <PolicyReviewView
+                    policy={PR}
+                    files={fileList}
+                    theme={theme}
+                    busy={chat.busy}
+                    onOpen={(f, l) => open(f, l)}
+                    onSend={(t, ctx) => {
+                      L.setAssistant(true);
+                      chat.send(t, ctx);
+                    }}
+                  />
+                }
+                empty={
+                  <StartPanel
+                    repo={W.repo}
+                    onOpen={(p) => open(p)}
+                    onGraph={() => T.show({ kind: "graph" })}
+                  />
+                }
+              />
+            }
+            panel={
+              <BottomPanel
+                tab={L.bottomTab}
+                onTab={L.setBottomTab}
+                onClose={() => L.setBottomOpen(false)}
+                problems={problems}
+                onOpen={open}
+                run={V.current}
+              />
+            }
+            assistant={
+              <ChatPanel
+                chat={chat}
+                files={fileList}
+                currentFile={file}
+                selection={range}
+                focusNonce={chatFocus}
+                prefill={prefill}
+                unsynced={local}
+                onCite={(c) => open(c.file, c.start, c.end)}
+              />
+            }
+          />
+          <IdeStatusBar
+            revision={chat.status?.revision ?? null}
+            modified={B.modified.size}
+            file={file}
+            language={file ? languageOf(file) : null}
+            cursor={cursor}
+            onChanges={() => L.showActivity("history")}
+            unsynced={local.size}
+            serverChanged={R.serverChanged}
+          />
+        </div>
+      </PolicyReviewContext.Provider>
     </ProposalReviewContext.Provider>
   );
 }

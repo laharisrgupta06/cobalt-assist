@@ -6,6 +6,8 @@
 import { ChevronDown, CircleAlert, Info, TriangleAlert } from "lucide-react";
 import type { Hazard, RepoInfo } from "../../api/types";
 import type { BottomTab } from "../../ide/useIdeLayout";
+import type { ValidationRun } from "../../ide/useValidation";
+import { runOutput } from "./RunOutputs";
 import { IconButton } from "../../ui/IconButton";
 
 const TABS: { id: BottomTab; label: string; empty: string }[] = [
@@ -20,7 +22,12 @@ const TABS: { id: BottomTab; label: string; empty: string }[] = [
     label: "Execution",
     empty: "No execution output yet. It appears here when a validation runs the program.",
   },
-  { id: "tests", label: "Tests", empty: "No generated tests yet." },
+  {
+    id: "tests",
+    label: "Tests",
+    empty:
+      "No test run yet. Validating a proposal runs its sample and boundary inputs; they are listed here.",
+  },
   {
     id: "compare",
     label: "Comparison",
@@ -38,8 +45,20 @@ interface Problem {
   source: string;
 }
 
-export function problemsOf(repo: RepoInfo | null, hazards: Hazard[]): Problem[] {
+export function problemsOf(
+  repo: RepoInfo | null,
+  hazards: Hazard[],
+  run: ValidationRun | null = null,
+): Problem[] {
   const out: Problem[] = [];
+  for (const b of run?.assessment?.result.compile.candidate ?? [])
+    for (const d of b.diagnostics)
+      out.push({
+        severity: d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info",
+        message: d.message,
+        ...(d.file ? { file: d.file, line: d.line } : {}),
+        source: "cobc (proposed change)",
+      });
   for (const d of repo?.diagnostics ?? [])
     out.push({
       severity: d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info",
@@ -64,12 +83,14 @@ interface Props {
   onClose: () => void;
   problems: Problem[];
   onOpen: (file: string, line?: number) => void;
+  /** Latest validation run in this session, if any. */
+  run: ValidationRun | null;
 }
 
 const ICON = { error: CircleAlert, warning: TriangleAlert, info: Info };
 const TONE = { error: "text-hazard", warning: "text-warn", info: "text-accent" };
 
-export function BottomPanel({ tab, onTab, onClose, problems, onOpen }: Props) {
+export function BottomPanel({ tab, onTab, onClose, problems, onOpen, run }: Props) {
   const current = TABS.find((t) => t.id === tab) ?? TABS[0];
   return (
     <section aria-label="Panel" className="flex h-full min-h-0 flex-col bg-surface">
@@ -146,7 +167,9 @@ export function BottomPanel({ tab, onTab, onClose, problems, onOpen }: Props) {
             <p className="p-3 text-sm text-ink-3">No problems detected in the project.</p>
           )
         ) : (
-          <p className="p-3 text-sm text-ink-3">{current?.empty}</p>
+          (runOutput(tab, run, onOpen) ?? (
+            <p className="p-3 text-sm text-ink-3">{current?.empty}</p>
+          ))
         )}
       </div>
     </section>
