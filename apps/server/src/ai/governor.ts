@@ -90,8 +90,10 @@ export class Governor {
   }
 
   /** Pick the first model (in preference order) that can run now; otherwise the one that frees up soonest. */
-  plan(tokens: number, exclude: Set<string> = new Set()): Plan {
-    const candidates = this.models.filter((m) => !exclude.has(m) && !this.live(m).disabled);
+  plan(tokens: number, exclude: Set<string> = new Set(), preferred?: string): Plan {
+    const candidates = [...this.models]
+      .sort((a, b) => Number(b === preferred) - Number(a === preferred))
+      .filter((m) => !exclude.has(m) && !this.live(m).disabled);
     if (candidates.length === 0) return { model: undefined, reason: "no models available" };
     if (tokens > this.tpm)
       return {
@@ -109,8 +111,12 @@ export class Governor {
       : { model: undefined, reason: "no model has capacity" };
   }
 
-  reserve(m: string, tokens: number): void {
-    this.live(m).reservations.push({ at: this.now(), tokens });
+  reserve(m: string, tokens: number) {
+    const ticket = { at: this.now(), tokens };
+    this.live(m).reservations.push(ticket);
+    return (actual: number) => {
+      if (Number.isSafeInteger(actual) && actual > 0) ticket.tokens = actual;
+    };
   }
 
   observe(m: string, rate: RateInfo): void {

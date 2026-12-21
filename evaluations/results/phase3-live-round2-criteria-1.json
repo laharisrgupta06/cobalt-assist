@@ -1,0 +1,67 @@
+{
+  "intent": {
+    "description": "Add a 35% marginal tax slab for taxable income above Rs 30,00,000, keeping existing lower slabs unchanged. Compute the incremental annual tax (before cess) for each employee.",
+    "scope": [
+      {
+        "dataset": "PAYSLIPS",
+        "field": "PAY-TAXABLE-ANN",
+        "op": ">",
+        "value": "3000000"
+      }
+    ],
+    "expectChange": [
+      {
+        "dataset": "PAYSLIPS",
+        "fields": [
+          "PAY-TAX-ANN",
+          "PAY-CESS-ANN"
+        ]
+      },
+      {
+        "dataset": "FORM16OUT",
+        "fields": [
+          "F16-TAX-ON-INCOME",
+          "F16-CESS",
+          "F16-TOTAL-TAX"
+        ]
+      },
+      {
+        "dataset": "DEPTRPT",
+        "fields": [
+          "*"
+        ]
+      }
+    ],
+    "kind": "business_rule_change"
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "description": "Add a 35% marginal tax slab for taxable income above Rs 30,00,000, keeping existing lower slabs unchanged. Compute the incremental annual tax (before cess) for each employee.",
+      "dataset": "PAYSLIPS",
+      "field": "PAY-TAX-ANN",
+      "mode": "difference",
+      "op": "=",
+      "expression": [
+        "before:PAYSLIPS:PAY-TAXABLE-ANN",
+        "3000000",
+        "-",
+        "0",
+        "max",
+        "0.35",
+        "0.30",
+        "-",
+        "*"
+      ],
+      "when": [],
+      "tolerance": "0",
+      "scale": 2
+    }
+  ],
+  "assumptions": [
+    "Shared keys and two decimal places. Review baseline measure and rate units."
+  ],
+  "examples": [
+    "If PAY-TAXABLE-ANN = 3,500,000 then incremental tax = (3,500,000‑3,000,000)*0.05 = 25,000. PAY-TAX-ANN increases by 25,000; cess (4%) on the new tax adds 1,000, so PAY-CESS-ANN rises by 1,000. FORM16 fields F15, F17, F18 reflect the same increments and the year‑end report F10 shows the updated totals."
+  ]
+}

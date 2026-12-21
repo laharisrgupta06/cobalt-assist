@@ -1,0 +1,119 @@
+[
+  {
+    "id": "marginal",
+    "category": "business",
+    "operation": "assertions",
+    "instruction": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Derive one independent annual payslip tax difference before cess from baseline taxable income for all records. Include all affected output fields, year-end statement and summary report in intent.",
+    "source": "payroll",
+    "expectedFiles": [
+      "copybooks/TAXSLAB.cpy"
+    ],
+    "checks": "Correct and mutant compiled jobs and five independent probes",
+    "attempt": 1,
+    "mode": "live",
+    "ok": false,
+    "ms": 11455.7997,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 9.505999999999972,
+      "prompt": 0.3563000000000329,
+      "schema": 1.751299999999901,
+      "provider": 1605.2818999999995,
+      "generation": 0,
+      "parse": 0.12950000000000728,
+      "validation": 6.135000000000218,
+      "retries": 0,
+      "total": 1629.3056000000001,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "assertions",
+          "version": "assistant.v9",
+          "schema": "policy",
+          "mode": "strict",
+          "inputEstimate": 2887,
+          "maxCompletion": 1450,
+          "attempt": 1
+        }
+      ]
+    },
+    "providerMs": 1605.2818999999995,
+    "model": "openai/gpt-oss-120b",
+    "cached": false,
+    "usage": {
+      "inputTokens": 3511,
+      "outputTokens": 472
+    },
+    "structured": true,
+    "probes": {
+      "unrelated": true,
+      "below": true,
+      "at": true,
+      "above": true,
+      "high": true
+    },
+    "compiled": true,
+    "regression": "failed",
+    "coverage": [],
+    "correct": true,
+    "mutationRejected": true,
+    "behaviour": false,
+    "error": "Rule, scope or boundary mismatch",
+    "restored": true
+  },
+  {
+    "id": "bound",
+    "category": "refactor",
+    "operation": "refactor",
+    "instruction": "Replace the literal bound with TAX-SLAB-COUNT. Split before UNTIL. Preserve behaviour.",
+    "source": "payroll",
+    "expectedFiles": [
+      "src/FORM16.cbl"
+    ],
+    "checks": "Exact loop operation and equivalent outputs",
+    "attempt": 1,
+    "mode": "live",
+    "ok": true,
+    "ms": 4429.8387,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 4.207500000000437,
+      "prompt": 0.07929999999942083,
+      "schema": 0.5908999999992375,
+      "provider": 1123.0058000000008,
+      "generation": 0,
+      "parse": 0.10820000000057917,
+      "validation": 9.448099999999613,
+      "retries": 0,
+      "total": 1138.6581999999999,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "refactor",
+          "version": "assistant.v9",
+          "schema": "replacement",
+          "mode": "strict",
+          "inputEstimate": 1818,
+          "maxCompletion": 950,
+          "attempt": 1
+        }
+      ]
+    },
+    "providerMs": 1123.0058000000008,
+    "model": "openai/gpt-oss-120b",
+    "cached": false,
+    "usage": {
+      "inputTokens": 1993,
+      "outputTokens": 366
+    },
+    "structured": true,
+    "applicable": true,
+    "compiled": true,
+    "behaviour": true,
+    "restored": true
+  }
+]

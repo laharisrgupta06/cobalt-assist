@@ -1,0 +1,196 @@
+{
+  "mode": "live",
+  "ok": true,
+  "timings": {
+    "queue": 0,
+    "governor": 0,
+    "rateLimit": 0,
+    "retrieval": 10.473099999999931,
+    "prompt": 0.3686000000001286,
+    "schema": 1.662599999999884,
+    "provider": 832.6636,
+    "generation": 0,
+    "parse": 0.1090999999998985,
+    "validation": 6.496300000000019,
+    "retries": 0,
+    "total": 857.3335,
+    "attempts": [
+      {
+        "model": "openai/gpt-oss-120b",
+        "purpose": "assertions",
+        "version": "assistant.v12",
+        "schema": "policy",
+        "mode": "strict",
+        "inputEstimate": 1289,
+        "maxCompletion": 1450,
+        "attempt": 1
+      }
+    ]
+  },
+  "criteria": {
+    "intent": {
+      "description": "Add a flat 7 to the bill cost for records where units used exceed 100, preserving the bill identifier and recorded units.",
+      "scope": [
+        {
+          "dataset": "BILLS",
+          "field": "BILL-UNITS",
+          "op": ">",
+          "value": "100"
+        }
+      ],
+      "expectChange": [
+        {
+          "dataset": "BILLS",
+          "fields": [
+            "BILL-COST"
+          ]
+        }
+      ],
+      "kind": "business_rule_change"
+    },
+    "rules": [
+      {
+        "id": "R1",
+        "description": "Add a flat 7 to the bill cost for records where units used exceed 100, preserving the bill identifier and recorded units.",
+        "dataset": "BILLS",
+        "field": "BILL-COST",
+        "mode": "difference",
+        "op": "=",
+        "expression": [
+          "7"
+        ],
+        "when": [
+          {
+            "dataset": "BILLS",
+            "field": "BILL-UNITS",
+            "op": ">",
+            "value": "100"
+          }
+        ],
+        "tolerance": "0",
+        "scale": 2
+      }
+    ],
+    "assumptions": [
+      "Shared keys and two decimal places. Review baseline measure and rate units."
+    ],
+    "examples": [
+      "300 -> 307"
+    ]
+  },
+  "review": {
+    "status": "review_required",
+    "analysisComplete": false,
+    "proposedFields": [
+      "BILLS.BILL-COST"
+    ],
+    "mentionedFields": [],
+    "discovered": [
+      "BILLS.BILL-UNITS",
+      "BILLS.BILL-COST"
+    ],
+    "potentiallyMissingFields": [
+      "BILLS.BILL-UNITS"
+    ],
+    "dependencyEvidence": [
+      {
+        "id": "METER::BILL-REC.BILL-UNITS",
+        "dataset": "BILLS",
+        "field": "BILL-UNITS",
+        "path": [
+          "e0"
+        ],
+        "evidence": [
+          {
+            "id": "e0",
+            "source": "METER::UNITS-USED",
+            "target": "METER::BILL-REC.BILL-UNITS",
+            "operation": "MOVE",
+            "program": "METER",
+            "origin": {
+              "file": "src/METER.cbl",
+              "line": 24
+            },
+            "statement": "MOVE UNITS-USED TO BILL-UNITS",
+            "quality": "resolved"
+          }
+        ]
+      },
+      {
+        "id": "METER::BILL-REC.BILL-COST",
+        "dataset": "BILLS",
+        "field": "BILL-COST",
+        "path": [
+          "e2",
+          "e1"
+        ],
+        "evidence": [
+          {
+            "id": "e2",
+            "source": "METER::UNITS-USED",
+            "target": "METER::CHARGE",
+            "operation": "COMPUTE",
+            "program": "METER",
+            "origin": {
+              "file": "src/METER.cbl",
+              "line": 31
+            },
+            "statement": "COMPUTE CHARGE = UNITS-USED * 2",
+            "quality": "resolved"
+          },
+          {
+            "id": "e1",
+            "source": "METER::CHARGE",
+            "target": "METER::BILL-REC.BILL-COST",
+            "operation": "MOVE",
+            "program": "METER",
+            "origin": {
+              "file": "src/METER.cbl",
+              "line": 25
+            },
+            "statement": "MOVE CHARGE TO BILL-COST",
+            "quality": "resolved"
+          }
+        ]
+      }
+    ],
+    "unresolvedDependencies": [],
+    "protectedByDefault": [
+      "BILLS.BILL-ID",
+      "BILLS.BILL-UNITS"
+    ],
+    "rules": [
+      {
+        "id": "R1",
+        "description": "Add a flat 7 to the bill cost for records where units used exceed 100, preserving the bill identifier and recorded units.",
+        "dataset": "BILLS",
+        "field": "BILL-COST",
+        "mode": "difference",
+        "op": "=",
+        "expression": [
+          "7"
+        ],
+        "when": [
+          {
+            "dataset": "BILLS",
+            "field": "BILL-UNITS",
+            "op": ">",
+            "value": "100"
+          }
+        ],
+        "tolerance": "0",
+        "scale": 2
+      }
+    ],
+    "roots": [
+      "METER::UNITS-USED"
+    ]
+  },
+  "checks": [
+    [
+      "150",
+      "BILL-COST",
+      "passed"
+    ]
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "intent": {
+    "description": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Re‑calculate the annual tax (before cess) for each payslip record and update the corresponding fields in the PAYSLIPS dataset, the year‑end summary report (DEPTRPT), and the Form‑16 output. The new slab applies only to the portion of taxable income exceeding Rs 30,00,000.",
+    "scope": [
+      {
+        "dataset": "PAYSLIPS",
+        "field": "PAY-TAXABLE-ANN",
+        "op": ">=",
+        "value": "3000000.00"
+      }
+    ],
+    "expectChange": [
+      {
+        "dataset": "PAYSLIPS",
+        "fields": [
+          "PAY-TAXABLE-ANN",
+          "PAY-TAX-ANN",
+          "PAY-CESS-ANN"
+        ]
+      },
+      {
+        "dataset": "FORM16OUT",
+        "fields": [
+          "F16-TAX-ON-INCOME",
+          "F16-TOTAL-TAX"
+        ]
+      }
+    ],
+    "kind": "business_rule_change"
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "description": "Introduce a 35% marginal tax slab above Rs 30,00,000, preserving all existing lower slabs. Re‑calculate the annual tax (before cess) for each payslip record and update the corresponding fields in the PAYSLIPS dataset, the year‑end summary report (DEPTRPT), and the Form‑16 output. The new slab applies only to the portion of taxable income exceeding Rs 30,00,000.",
+      "dataset": "PAYSLIPS",
+      "field": "PAY-TAX-ANN",
+      "mode": "difference",
+      "op": "=",
+      "expression": [
+        "before:PAYSLIPS:PAY-TAXABLE-ANN",
+        "3000000.00",
+        "-",
+        "0",
+        "max",
+        "0.3500",
+        "0.3000",
+        "-",
+        "*"
+      ],
+      "when": [],
+      "tolerance": "0",
+      "scale": 2
+    }
+  ],
+  "assumptions": [
+    "Shared keys and two decimal places. Review baseline measure and rate units."
+  ],
+  "examples": [
+    "Example 1: Taxable income Rs 32,00,000. Existing tax up to 30,00,000 = 30,00,000×0.30=9,00,000. Excess 2,00,000 taxed at 35% = 70,000. New tax = 9,70,000. Cess 4% = 38,800. Form‑16 tax on income = 9,70,000, cess = 38,800, total = 1,00,800.",
+    "Example 2: Taxable income Rs 28,00,000. No change – tax remains 28,00,000×0.30=8,40,000, cess 33,600, total 8,73,600."
+  ]
+}

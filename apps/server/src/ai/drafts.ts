@@ -30,6 +30,7 @@ export const editsZ = z.strictObject({
     .max(40),
 });
 export interface ProposalV1 extends Draft {
+  targets?: MessageRequest["targets"];
   conversationId: string;
   criteria: Criteria;
   scope: string[];
@@ -119,10 +120,26 @@ export function draft(
       "Invalid continuation or NUL",
     );
     const actual = lines.slice(e.startLine - 1, e.endLine).join("\n");
+    const supplied = e.originalText.replace(/\r\n/g, "\n");
+    // Only normalize whitespace in ordinary code lines at the exact requested position.
+    const ordinary = (line: string) =>
+      /^ {7}/.test(line) && !line.includes("'") && !line.includes('"');
+    const expected = actual.split("\n"),
+      given = supplied.split("\n");
     requireValid(
-      actual.replace(/\r/g, "") === e.originalText.replace(/\r/g, ""),
-      "Anchor mismatch",
+      actual === supplied ||
+        (expected.length === given.length &&
+          expected.every(
+            (line, i) =>
+              line === given[i] ||
+              (ordinary(line) &&
+                /^ *[A-Za-z0-9]/.test(given[i]!) &&
+                line.trim() === given[i]!.trim()),
+          )),
+      "Anchor mismatch at " + e.file + " line " + e.startLine,
     );
+    e.originalText = actual;
+    e.replacement = e.replacement.replace(/\r\n/g, "\n");
     requireValid(
       lines.length * (lines.length + e.replacement.split("\n").length) < 12_000_000,
       "File too large for line diff",
@@ -156,6 +173,7 @@ export function draft(
   ]);
   return {
     ...limits,
+    targets: parent?.targets ?? m.targets,
     ...body,
     id: randomUUID(),
     workspaceId: s.repo.workspace.id,
@@ -190,12 +208,13 @@ export function failureEvidence(v: Assessment) {
     failures: v.assertions
       .filter((x) => x.status !== "passed")
       .slice(0, 3)
-      .map(({ id, key, field, expected, actual, status }) => ({
+      .map(({ id, key, field, expected, actual, difference, status }) => ({
         id,
         key,
         field,
         expected,
         actual,
+        difference,
         status,
       })),
     regression: r.characterization?.datasets.flatMap((d) =>
@@ -207,6 +226,7 @@ export function failureEvidence(v: Assessment) {
           key: x.key,
           classification: x.classification,
           fields: x.unexpectedFields,
+          values: x.diffs.slice(0, 2),
         })),
     ),
     safety: r.safety.slice(0, 5),
