@@ -1,0 +1,283 @@
+/**
+ * AI assistant state on the v1 API: provider status, consent, conversation list, the open conversation
+ * and its streaming turn (Stop, Retry). Context sent with a message is exactly what the user attached.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  failureCode,
+  streamMessage,
+  v1,
+  type AiStatus,
+  type Conversation,
+  type MessageRequest,
+  type ProposalV1,
+  type Target,
+} from "../api/v1";
+import { needsModel } from "./commands";
+import {
+  applyEvent,
+  interrupted,
+  itemsFrom,
+  pendingAssistant,
+  type AssistantItem,
+  type ChatItem,
+  type Selection,
+  type UserItem,
+} from "./reducer";
+
+export interface MessageContext {
+  filePath?: string;
+  selection?: Selection;
+  scope?: string[];
+  /** Set by editor actions (Ctrl+K, revise); chat text uses slash commands instead. */
+  action?: NonNullable<MessageRequest["action"]>;
+  proposalId?: string;
+  /** Explicit line ranges for a constrained edit (Phase 3), sent apart from selection. */
+  targets?: Target[];
+  /** A reviewed, confirmed business policy for an edit. */
+  criteriaId?: string;
+  /** Approved paths for new files (generation). */
+  newFiles?: string[];
+  repairMode?: "numeric_literal";
+}
+
+/** `/policy <change>` asks for a business change policy (action `assertions`); the server has no such
+ * slash command, so the prefix is removed and the action is set explicitly. */
+export function policyCommand(text: string): string | null {
+  const m = /^\/policy\b\s*/i.exec(text);
+  return m ? text.slice(m[0].length) : null;
+}
+
+export interface ChatOptions {
+  /** Called when an answer arrives with a change proposal. */
+  onProposal?: (p: ProposalV1) => void;
+}
+
+interface Consent {
+  provider: string;
+  destination: string;
+}
+
+const CONSENT_KEY = "cobalt.aiConsent";
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function readConsent(workspaceId: string): Consent | null {
+  try {
+    const all = JSON.parse(localStorage.getItem(CONSENT_KEY) ?? "{}") as Record<string, Consent>;
+    return all[workspaceId] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeConsent(workspaceId: string, c: Consent | null) {
+  let all: Record<string, Consent> = {};
+  try {
+    all = JSON.parse(localStorage.getItem(CONSENT_KEY) ?? "{}") as Record<string, Consent>;
+  } catch {
+    all = {};
+  }
+  if (c) all[workspaceId] = c;
+  else delete all[workspaceId];
+  localStorage.setItem(CONSENT_KEY, JSON.stringify(all));
+}
+
+let seq = 0;
+const nextId = () => `local-${Date.now()}-${++seq}`;
+
+export function useChat(options: ChatOptions = {}) {
+  const opts = useRef(options);
+  opts.current = options;
+  const [status, setStatus] = useState<AiStatus | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [current, setCurrent] = useState<string | null>(null);
+  const [items, setItems] = useState<ChatItem[]>([]);
+  const [consent, setConsent] = useState<Consent | null>(null);
+  const [asking, setAsking] = useState<{ text: string; ctx: MessageContext } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const s = await v1.status();
+      setStatus(s);
+      setStatusError(null);
+      setConsent(readConsent(s.workspaceId));
+      const list = await v1.conversations(s.workspaceId);
+      setConversations(list.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+    } catch (e) {
+      setStatusError(errText(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const consentValid =
+    !!status &&
+    !!consent &&
+    consent.provider === status.provider &&
+    consent.destination === status.destination;
+
+  const patchLast = (f: (a: AssistantItem) => AssistantItem) =>
+    setItems((xs) => {
+      const last = xs.at(-1);
+      return last?.kind === "assistant" ? [...xs.slice(0, -1), f(last)] : xs;
+    });
+
+  /** `granted`: the user consented in this same event, before React re-rendered with the new state. */
+  const run = async (text: string, ctx: MessageContext, bypassCache = false, granted = false) => {
+    if (!status || busy) return;
+    const policy = policyCommand(text);
+    if (policy !== null) {
+      if (!policy.trim()) return;
+      ctx = { ...ctx, action: "assertions" };
+    }
+    const withModel = ctx.action ? ctx.action !== "impact" : needsModel(text);
+    if (withModel && !consentValid && !granted) {
+      setAsking({ text, ctx });
+      return;
+    }
+    setBusy(true);
+    const user: UserItem = { kind: "user", id: nextId(), text, ...ctx };
+    setItems((xs) => [...xs, user, pendingAssistant(nextId())]);
+    const control = new AbortController();
+    abort.current = control;
+    let conversationId = current;
+    try {
+      if (!conversationId) {
+        const c = await v1.createConversation(
+          status.workspaceId,
+          status.revision,
+          text.slice(0, 80),
+        );
+        conversationId = c.id;
+        setCurrent(c.id);
+        setConversations((l) => [c, ...l]);
+      }
+      const body: MessageRequest = {
+        revision: status.revision,
+        instruction: policy ?? text,
+        ...(withModel ? { provider: status.provider } : {}),
+        ...(ctx.filePath ? { filePath: ctx.filePath } : {}),
+        ...(ctx.filePath && ctx.selection ? { selection: ctx.selection } : {}),
+        ...(ctx.scope?.length ? { scope: ctx.scope } : {}),
+        ...(ctx.action ? { action: ctx.action } : {}),
+        ...(ctx.proposalId ? { proposalId: ctx.proposalId } : {}),
+        ...(ctx.targets?.length ? { targets: ctx.targets } : {}),
+        ...(ctx.criteriaId ? { criteriaId: ctx.criteriaId } : {}),
+        ...(ctx.newFiles?.length ? { newFiles: ctx.newFiles } : {}),
+        ...(ctx.repairMode ? { repairMode: ctx.repairMode } : {}),
+        ...(bypassCache ? { bypassCache: true } : {}),
+      };
+      await streamMessage(
+        status.workspaceId,
+        conversationId,
+        body,
+        (e) => {
+          patchLast((a) => applyEvent(a, e));
+          if (e.event === "completed" && e.data.proposal)
+            opts.current.onProposal?.(e.data.proposal);
+        },
+        control.signal,
+      );
+      patchLast((a) => interrupted(a, "The connection closed before the answer finished."));
+    } catch (e) {
+      const code = failureCode(e) ?? (control.signal.aborted ? "cancelled" : "network");
+      patchLast((a) => ({
+        ...a,
+        phase: code === "cancelled" ? "cancelled" : "error",
+        text: "",
+        error: { code, error: errText(e) },
+      }));
+      if (code === "consent") {
+        writeConsent(status.workspaceId, null);
+        setConsent(null);
+      }
+    } finally {
+      abort.current = null;
+      setBusy(false);
+      v1.conversations(status.workspaceId)
+        .then((l) => setConversations(l.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))))
+        .catch(() => undefined);
+    }
+  };
+
+  const send = (text: string, ctx: MessageContext = {}) => void run(text.trim(), ctx);
+
+  const stop = () => {
+    abort.current?.abort();
+    if (status && current) void v1.cancel(status.workspaceId, current).catch(() => undefined);
+  };
+
+  /** Resend the last user message for a fresh (uncached) answer. */
+  const retry = () => {
+    const last = [...items].reverse().find((i): i is UserItem => i.kind === "user");
+    if (!last) return;
+    const { kind: _k, id: _i, text, ...ctx } = last;
+    void run(text, ctx, true);
+  };
+
+  const grant = () => {
+    if (!status) return;
+    const c = { provider: status.provider, destination: status.destination };
+    writeConsent(status.workspaceId, c);
+    setConsent(c);
+    const q = asking;
+    setAsking(null);
+    if (q) void run(q.text, q.ctx, false, true);
+  };
+
+  const revoke = () => {
+    if (!status) return;
+    writeConsent(status.workspaceId, null);
+    setConsent(null);
+  };
+
+  const open = async (id: string) => {
+    if (!status || busy) return;
+    try {
+      const c = await v1.conversation(status.workspaceId, id);
+      setCurrent(c.id);
+      setItems(itemsFrom(c));
+    } catch (e) {
+      setStatusError(errText(e));
+    }
+  };
+
+  const newChat = () => {
+    if (busy) return;
+    setCurrent(null);
+    setItems([]);
+  };
+
+  const remove = async (id: string) => {
+    if (!status) return;
+    await v1.deleteConversation(status.workspaceId, id).catch(() => undefined);
+    setConversations((l) => l.filter((c) => c.id !== id));
+    if (current === id) newChat();
+  };
+
+  return {
+    status,
+    statusError,
+    refresh,
+    conversations,
+    current,
+    items,
+    busy,
+    send,
+    stop,
+    retry,
+    open,
+    newChat,
+    remove,
+    consent: consentValid ? consent : null,
+    asking,
+    grant,
+    decline: () => setAsking(null),
+    revoke,
+  };
+}

@@ -8,6 +8,7 @@ import "./monaco/setup";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { IdeApp } from "./components/ide/IdeApp";
 import { bootDisplay } from "./theme/prefs";
 
 bootDisplay();
@@ -16,6 +17,7 @@ const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
 createRoot(root).render(
   <StrictMode>
-    <App />
+    {/* The earlier workbench stays reachable at ?legacy while the IDE replaces it. */}
+    {new URLSearchParams(location.search).has("legacy") ? <App /> : <IdeApp />}
   </StrictMode>,
 );

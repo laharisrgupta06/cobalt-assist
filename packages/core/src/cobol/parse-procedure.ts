@@ -182,10 +182,14 @@ export function parseProcedure(model: ProgramModel): ProcedureDivision {
       cur.endLine = Math.max(cur.endLine, t.origin.line);
     if (t.kind === "period") {
       flush();
+      const last = cur?.stmts.at(-1);
+      if (last) (last.closes ??= []).push(".");
       continue;
     }
     if (isSeparator(tokens, i)) {
       flush();
+      const last = cur?.stmts.at(-1);
+      if (last && t.upper.startsWith("END-")) (last.closes ??= []).push(t.upper);
       i = skipPhrase(tokens, i) - 1;
       continue;
     }

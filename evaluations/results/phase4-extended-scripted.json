@@ -1,0 +1,83 @@
+[
+  {
+    "id": "numerical-repair",
+    "mode": "scripted",
+    "ok": true,
+    "before": "failed",
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 8.043700000000172,
+      "prompt": 1.3060999999997875,
+      "schema": 1.4656000000004497,
+      "provider": 0.3654999999989741,
+      "generation": 0,
+      "parse": 0.1423000000004322,
+      "validation": 9.167900000000373,
+      "retries": 0,
+      "total": 25.542899999999463,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "repair",
+          "version": "assistant.v10",
+          "schema": "replacement",
+          "mode": "strict",
+          "inputEstimate": 3025,
+          "maxCompletion": 1600,
+          "attempt": 1
+        }
+      ]
+    },
+    "cached": false,
+    "model": "openai/gpt-oss-120b",
+    "changedTargets": [
+      [
+        "copybooks/TAXSLAB.cpy",
+        20
+      ]
+    ],
+    "scopeCheck": "allowed",
+    "compiled": true,
+    "business": "passed",
+    "regression": "passed",
+    "ms": 6443.8162
+  },
+  {
+    "id": "stock",
+    "mode": "scripted",
+    "ok": true,
+    "timings": {
+      "queue": 0,
+      "governor": 0,
+      "rateLimit": 0,
+      "retrieval": 0.7629000000006272,
+      "prompt": 0.05069999999977881,
+      "schema": 0.3195000000005166,
+      "provider": 0.06099999999969441,
+      "generation": 0,
+      "parse": 0.1283000000003085,
+      "validation": 1.2961999999997715,
+      "retries": 0,
+      "total": 3.0498999999999796,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "purpose": "refactor",
+          "version": "assistant.v10",
+          "schema": "replacement",
+          "mode": "strict",
+          "inputEstimate": 967,
+          "maxCompletion": 950,
+          "attempt": 1
+        }
+      ]
+    },
+    "cached": false,
+    "model": "openai/gpt-oss-120b",
+    "compiled": true,
+    "behaviour": true,
+    "ms": 319.04489999999987
+  }
+]

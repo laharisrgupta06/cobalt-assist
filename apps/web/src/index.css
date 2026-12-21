@@ -137,6 +137,27 @@ textarea {
   background: var(--c-reveal);
 }
 
+/* AI proposal preview: removed lines stay in place, struck through; added lines show in a zone below. */
+.deco-proposal-removed {
+  background: var(--c-hazard-tint);
+  text-decoration: line-through;
+  text-decoration-color: var(--c-hazard);
+}
+.deco-proposal-removed-bar {
+  background: var(--c-hazard);
+  width: 3px !important;
+  margin-left: 3px;
+}
+.cobalt-zone-added {
+  background: var(--c-ok-tint);
+  box-shadow: inset 3px 0 0 var(--c-ok);
+  white-space: pre;
+  overflow: hidden;
+}
+.cobalt-inline-widget {
+  z-index: 5;
+}
+
 /* Monaco hover cards */
 .monaco-hover table {
   border-collapse: collapse;

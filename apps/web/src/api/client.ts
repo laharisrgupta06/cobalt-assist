@@ -21,6 +21,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** Machine-readable failure code from the body (`{error, code}`), when the server sent one. */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -36,9 +38,8 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     body = undefined;
   }
   if (!res.ok) {
-    const msg =
-      (body as { error?: string } | undefined)?.error ?? `${res.status} ${res.statusText}`.trim();
-    throw new ApiError(msg, res.status);
+    const b = body as { error?: string; code?: string } | undefined;
+    throw new ApiError(b?.error ?? `${res.status} ${res.statusText}`.trim(), res.status, b?.code);
   }
   return body as T;
 }
@@ -64,6 +65,13 @@ export const api = {
   hazards: () => request<Hazard[]>("/hazards"),
   symbol: (id: string) => request<SymbolInfo>(`/symbol?id=${q(id)}`),
   aiStatus: () => request<AiStatus>("/ai/status"),
+  /** Discards the server's working copy back to the imported original. */
+  resetWorkspace: () =>
+    request<void>("/workspace/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: true }),
+    }),
 };
 
 export interface SseHandlers {
@@ -81,7 +89,17 @@ export async function postSse(path: string, body: unknown, h: SseHandlers): Prom
   });
   if (!res.ok || !res.body) {
     const text = await res.text().catch(() => "");
-    throw new ApiError(text || `${res.status} ${res.statusText}`, res.status);
+    let b: { error?: string; code?: string } | undefined;
+    try {
+      b = JSON.parse(text) as typeof b;
+    } catch {
+      b = undefined;
+    }
+    throw new ApiError(
+      b?.error ?? (text || `${res.status} ${res.statusText}`),
+      res.status,
+      b?.code,
+    );
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();

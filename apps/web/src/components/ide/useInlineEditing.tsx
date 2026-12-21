@@ -1,0 +1,140 @@
+/**
+ * Wires inline AI editing (Ctrl+K) and proposal review to the chat stream, the local working copies and
+ * the editor tabs. Returns what the editor, the proposal bar and the chat's proposal cards need.
+ */
+import type { MutableRefObject } from "react";
+import type { ProposalV1 } from "../../api/v1";
+import type { ProposalReview } from "../../chat/proposalReview";
+import { PHASE_LABEL, type Selection } from "../../chat/reducer";
+import type { useChat } from "../../chat/useChat";
+import { proposalFiles } from "../../ide/proposals";
+import { useProposals } from "../../ide/useProposals";
+import type { useValidation } from "../../ide/useValidation";
+import type { InlineAccess } from "./InlineLayer";
+import { ProposalBar } from "./ProposalBar";
+import { ProposalValidation } from "./ProposalValidation";
+
+interface Deps {
+  /** Set by this hook; the chat calls it when a completed answer carries a proposal. */
+  receive: MutableRefObject<(p: ProposalV1) => void>;
+  chat: ReturnType<typeof useChat>;
+  scope: string | null;
+  read: (path: string) => string | undefined;
+  load: (path: string) => Promise<void>;
+  write: (path: string, text: string) => void;
+  reload: (path: string) => Promise<void>;
+  validation: ReturnType<typeof useValidation>;
+  onValidated: () => void;
+  onServerChange: () => void;
+  localEdits: Set<string>;
+  file: string | null;
+  openFile: (path: string) => void;
+  showReview: (path: string) => void;
+  showAssistant: () => void;
+}
+
+export function useInlineEditing(d: Deps) {
+  const { chat } = d;
+  const P = useProposals({
+    scope: d.scope,
+    status: chat.status,
+    busy: chat.busy,
+    send: chat.send,
+    read: d.read,
+    load: d.load,
+    write: d.write,
+    reload: d.reload,
+    validation: d.validation,
+    onValidated: d.onValidated,
+    onServerChange: d.onServerChange,
+  });
+  d.receive.current = (p) => {
+    P.receive(p);
+    const f = p.filePath ?? proposalFiles(p)[0];
+    if (f) d.openFile(f);
+  };
+
+  const lastItem = chat.items.at(-1);
+  const lastAnswer = lastItem?.kind === "assistant" ? lastItem : null;
+  const running = chat.busy && P.inflight && lastAnswer ? PHASE_LABEL[lastAnswer.phase] : null;
+  // The consent dialog lives in the assistant panel; show it when the request will need it.
+  const needConsent = () => {
+    if (!chat.consent) d.showAssistant();
+  };
+
+  const inline: InlineAccess = {
+    prompt: P.prompt,
+    running: P.prompt ? running : null,
+    error: P.prompt?.failed
+      ? (lastAnswer?.error?.error ??
+        "The AI replied without proposing a change. Its reply is in the assistant panel.")
+      : null,
+    disabled: chat.status ? null : "The AI assistant is unavailable",
+    pending: P.pending,
+    conflicts: P.conflicts,
+    localEdits: d.localEdits,
+    onPrompt: P.open,
+    onTests: (filePath: string, selection: Selection) => {
+      d.showAssistant();
+      chat.send("/test Design tests for the selected code.", { filePath, selection });
+    },
+    onSubmit: (text) => {
+      needConsent();
+      P.submit(text);
+    },
+    onStop: chat.stop,
+    onClose: P.close,
+    onAccept: P.accept,
+    onReject: P.reject,
+  };
+
+  const review: ProposalReview = {
+    stateOf: (id) =>
+      P.pending?.id === id ? "reviewing" : P.history.some((h) => h.id === id) ? "applied" : null,
+    review: (p) => d.receive.current(p),
+  };
+
+  const banner = P.pending ? (
+    <ProposalBar
+      proposal={P.pending}
+      file={d.file}
+      loading={P.loading}
+      conflicts={P.conflicts}
+      notice={P.notice}
+      revising={P.prompt ? null : running}
+      onAccept={P.accept}
+      onReject={P.reject}
+      onRevise={(t) => {
+        needConsent();
+        P.revise(t);
+      }}
+      onOpen={d.openFile}
+      onDiff={d.showReview}
+      validation={
+        <ProposalValidation
+          run={P.run}
+          block={P.validateBlock}
+          canAccept={P.canAcceptValidated}
+          accepting={P.accepting}
+          busy={chat.busy}
+          onValidate={() => void P.validate()}
+          onRepair={(n) => {
+            needConsent();
+            P.repair(n);
+          }}
+          onAccept={() => void P.acceptValidated()}
+          onResults={d.onValidated}
+        />
+      }
+    />
+  ) : null;
+
+  /** Alt+Enter outside the editor: accept the pending proposal, if there is one. */
+  const acceptKey = () => {
+    if (!P.pending) return false;
+    P.accept();
+    return true;
+  };
+
+  return { P, inline, review, banner, acceptKey };
+}

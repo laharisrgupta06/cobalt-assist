@@ -1,0 +1,217 @@
+/**
+ * One chat item. User messages show the context they carried; assistant messages show progress while
+ * streaming, then the server's final text with checked citations, structured parts, warnings and model
+ * provenance (cached answers say so, with the time).
+ */
+import { CircleAlert, FileCode2, RotateCw, Square, TextSelect } from "lucide-react";
+import type { Citation } from "../Markdown";
+import { Markdown } from "../Markdown";
+import {
+  citationState,
+  isBusy,
+  PHASE_LABEL,
+  type AssistantItem,
+  type UserItem,
+} from "../../chat/reducer";
+import { Button } from "../../ui/Button";
+import { Spinner } from "../../ui/Feedback";
+import type { MessageContext } from "../../chat/useChat";
+import { CriteriaCard, ImpactCard, ProposalCard } from "./AnswerParts";
+import {
+  Clarification,
+  RateLimitWait,
+  ScopeExpansion,
+  timingsText,
+  VerificationBadge,
+} from "./AnswerExtras";
+
+const ERRORS: Record<string, string> = {
+  stale: "The workspace changed since this conversation started.",
+  consent: "The AI provider needs your consent before code is shared.",
+  busy: "Another answer is still being generated in this conversation.",
+  unavailable: "The AI model is unavailable right now.",
+  cancelled: "Stopped.",
+  network: "The connection to the server was lost.",
+  invalid_output:
+    "The AI's answer failed the server's checks, so it was not turned into a proposal. Your selection is kept: retry or rephrase.",
+  invalid: "The server rejected the request as invalid.",
+  inactive: "That proposal is no longer pending.",
+};
+
+export function UserMessage({ item }: { item: UserItem }) {
+  return (
+    <div className="ml-6 rounded-sm bg-accent-tint px-3 py-2 text-sm text-ink">
+      <p className="break-words whitespace-pre-wrap">{item.text}</p>
+      {item.filePath || item.scope?.length ? (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {item.filePath ? (
+            <ContextTag icon={item.selection ? TextSelect : FileCode2}>
+              {item.filePath.split("/").pop()}
+              {item.selection ? `:${item.selection.startLine}-${item.selection.endLine}` : ""}
+            </ContextTag>
+          ) : null}
+          {item.scope
+            ?.filter((s) => s !== item.filePath)
+            .map((s) => (
+              <ContextTag key={s} icon={FileCode2}>
+                {s.split("/").pop()}
+              </ContextTag>
+            ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function ContextTag({
+  icon: Icon,
+  children,
+}: {
+  icon: typeof FileCode2;
+  children: React.ReactNode;
+}) {
+  return (
+    <span className="inline-flex h-5 items-center gap-1 rounded-sm border border-rule bg-surface px-1.5 font-mono text-[11px] text-ink-2">
+      <Icon size={11} strokeWidth={1.75} aria-hidden />
+      {children}
+    </span>
+  );
+}
+
+interface Props {
+  item: AssistantItem;
+  last: boolean;
+  /** The user message this answers, for follow-ups such as a wider scope. */
+  asked?: UserItem | undefined;
+  busy: boolean;
+  onCite: (c: Citation) => void;
+  onStop: () => void;
+  onRetry: () => void;
+  onSend: (text: string, ctx: MessageContext) => void;
+}
+
+export function AssistantMessage({
+  item,
+  last,
+  asked,
+  busy: chatBusy,
+  onCite,
+  onStop,
+  onRetry,
+  onSend,
+}: Props) {
+  const a = item.answer;
+  const busy = isBusy(item);
+  if (item.error)
+    return (
+      <div
+        role="alert"
+        className="flex items-start gap-2 rounded-sm border border-hazard/40 bg-hazard-tint px-3 py-2 text-sm"
+      >
+        <CircleAlert
+          size={16}
+          strokeWidth={1.75}
+          aria-hidden
+          className="mt-0.5 shrink-0 text-hazard"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="text-ink">{ERRORS[item.error.code] ?? "The request failed."}</p>
+          <p className="mt-0.5 text-xs break-words text-ink-2">{item.error.error}</p>
+        </div>
+        {last ? (
+          <Button size="sm" icon={RotateCw} onClick={onRetry}>
+            Retry
+          </Button>
+        ) : null}
+      </div>
+    );
+  return (
+    <div className="space-y-3">
+      {busy ? (
+        <div className="flex items-center gap-2 text-xs text-ink-3" role="status">
+          <Spinner />
+          <span>{PHASE_LABEL[item.phase]}…</span>
+          {item.phase === "waiting" && item.wait ? <RateLimitWait wait={item.wait} /> : null}
+          {item.context && item.phase !== "waiting" ? (
+            <span>
+              · {item.context.refs.length} references, {item.context.tokens} tokens
+            </span>
+          ) : null}
+          <button
+            type="button"
+            onClick={onStop}
+            className="ml-auto inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-ink-2 hover:bg-accent-tint"
+          >
+            <Square size={11} strokeWidth={2} aria-hidden /> Stop
+          </button>
+        </div>
+      ) : null}
+      {item.text ? (
+        <Markdown text={item.text} citeStatus={(c) => citationState(item, c)} onCite={onCite} />
+      ) : null}
+      {a?.clarification ? <Clarification text={a.clarification} /> : null}
+      {a?.scopeExpansionRequired ? (
+        <ScopeExpansion answer={a} asked={asked} busy={chatBusy} onCite={onCite} onSend={onSend} />
+      ) : null}
+      {a?.proposal ? (
+        <ProposalCard p={a.proposal} {...(item.checks ? { checks: item.checks } : {})} />
+      ) : null}
+      {a?.criteria ? <CriteriaCard c={a.criteria} review={a.policyReview} /> : null}
+      {a?.impact ? <ImpactCard i={a.impact} /> : null}
+      {a?.warnings.length ? (
+        <ul className="space-y-0.5 text-xs text-warn">
+          {a.warnings.map((w, i) => (
+            <li key={i}>⚠ {w}</li>
+          ))}
+        </ul>
+      ) : null}
+      {a ? <Provenance a={a} last={last} onRetry={onRetry} /> : null}
+    </div>
+  );
+}
+
+function Provenance({
+  a,
+  last,
+  onRetry,
+}: {
+  a: NonNullable<AssistantItem["answer"]>;
+  last: boolean;
+  onRetry: () => void;
+}) {
+  const m = a.meta;
+  const cachedAt = m?.cachedAt ? new Date(m.cachedAt).toLocaleString() : null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-3">
+      <span className="font-mono">{a.action}</span>
+      {m ? (
+        <>
+          <span>· {m.model}</span>
+          {m.cached ? (
+            <span className="rounded-sm border border-warn/50 px-1 text-warn">
+              cached{cachedAt ? ` ${cachedAt}` : ""}
+            </span>
+          ) : (
+            <span>· live</span>
+          )}
+          {!m.cached && !a.timings ? <span>· {(m.durationMs / 1000).toFixed(1)} s</span> : null}
+        </>
+      ) : (
+        <span>· analyser only (no AI)</span>
+      )}
+      {a.context ? <span>· {a.context.refs.length} references</span> : null}
+      {a.timings ? <span>· {timingsText(a.timings)}</span> : null}
+      {a.verification ? <VerificationBadge v={a.verification} /> : null}
+      {last && m ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="ml-auto inline-flex items-center gap-1 rounded-sm px-1 hover:bg-accent-tint hover:text-ink"
+          title="Ask again without the cache"
+        >
+          <RotateCw size={11} strokeWidth={2} aria-hidden /> Regenerate
+        </button>
+      ) : null}
+    </div>
+  );
+}
