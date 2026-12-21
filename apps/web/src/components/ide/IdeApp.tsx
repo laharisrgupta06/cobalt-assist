@@ -31,6 +31,9 @@ import type { Cursor } from "../StatusBar";
 import { ActivityBar } from "./ActivityBar";
 import { BottomPanel, problemsOf } from "./BottomPanel";
 import { ChangesView } from "./ChangesView";
+import { IdeGraph } from "./IdeGraph";
+import { runDiagnostics } from "../../ide/diagnostics";
+import { QuickOpen, ShortcutSheet, type Overlay } from "./Overlays";
 import { EditorArea } from "./EditorArea";
 import { FileTree } from "./FileTree";
 import { IdeColumns } from "./IdeColumns";
@@ -117,6 +120,11 @@ export function IdeApp() {
     showReview: (p) => T.show({ kind: "review", path: p }),
     showAssistant: () => L.setAssistant(true),
   });
+  const [overlay, setOverlay] = useState<Overlay>(null);
+  const highlight = useMemo(
+    () => mapHighlight(impact, highlightOn, W.mapGraph),
+    [impact, highlightOn, W.mapGraph],
+  );
   const fileList = useMemo(() => W.files.map((f) => f.path), [W.files]);
 
   const focusChat = () => {
@@ -172,6 +180,8 @@ export function IdeApp() {
       setSearchFocus(Date.now());
     },
     accept: acceptKey,
+    quickOpen: () => setOverlay("quick"),
+    shortcuts: () => setOverlay("keys"),
   });
 
   if (W.loadError) return <LoadError message={W.loadError} onRetry={() => void W.reload()} />;
@@ -291,11 +301,22 @@ export function IdeApp() {
                   setRange(r && trimSelection(r, (n) => lines[n - 1]?.length ?? 0));
                 }}
                 onAction={onEditorAction}
-                graph={W.mapGraph}
-                highlight={mapHighlight(impact, highlightOn)}
-                onGraphNode={onGraphNode}
+                graph={
+                  <IdeGraph
+                    graph={W.mapGraph}
+                    highlight={highlight}
+                    hazards={W.hazards}
+                    theme={theme}
+                    largeText={prefs.largeText}
+                    status={chat.status}
+                    onNode={onGraphNode}
+                    onImpact={(label, seeds) => runImpact(label, { seeds })}
+                    onOpen={(f, l) => open(f, l)}
+                  />
+                }
                 inline={inline}
                 banner={banner}
+                diagnostics={(f, v) => runDiagnostics(V.current, f, v, local.has(f))}
                 policy={
                   <PolicyReviewView
                     policy={PR}
@@ -352,6 +373,16 @@ export function IdeApp() {
             serverChanged={R.serverChanged}
           />
         </div>
+        {overlay === "quick" ? (
+          <QuickOpen
+            files={fileList}
+            modified={B.modified}
+            onOpen={(p) => open(p)}
+            onClose={() => setOverlay(null)}
+          />
+        ) : overlay === "keys" ? (
+          <ShortcutSheet onClose={() => setOverlay(null)} />
+        ) : null}
       </PolicyReviewContext.Provider>
     </ProposalReviewContext.Provider>
   );

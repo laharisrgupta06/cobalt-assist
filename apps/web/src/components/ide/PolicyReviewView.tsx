@@ -11,7 +11,7 @@ import { policyDiff, type usePolicyReview } from "../../ide/usePolicyReview";
 import type { Theme } from "../../theme/palette";
 import { Button } from "../../ui/Button";
 import { Spinner } from "../../ui/Feedback";
-import { LineageGraph } from "./LineageGraph";
+import { FieldLineageView } from "./FieldLineageView";
 import { PolicyFields, SourceTag } from "./PolicyFields";
 
 interface Props {
@@ -45,7 +45,6 @@ export function PolicyReviewView({
   const [instruction, setInstruction] = useState("Implement the reviewed policy");
   const [scope, setScope] = useState<Set<string>>(new Set());
   const [traceFile, setTraceFile] = useState("");
-  const [side, setSide] = useState<"both" | "up" | "down">("both");
   if (!s)
     return (
       <div className="p-6 text-sm text-ink-3">
@@ -186,49 +185,13 @@ export function PolicyReviewView({
           {insp.error ? (
             <p className="text-xs text-hazard">{insp.error}</p>
           ) : insp.upstream && insp.downstream ? (
-            <>
-              <div
-                className="mb-1.5 flex items-center gap-1 text-xs"
-                role="group"
-                aria-label="Direction"
-              >
-                {(
-                  [
-                    ["both", "Both"],
-                    ["up", `Where it comes from (${insp.upstream.nodes.length - 1})`],
-                    ["down", `Where it goes (${insp.downstream.nodes.length - 1})`],
-                  ] as const
-                ).map(([k, label]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    aria-pressed={side === k}
-                    onClick={() => setSide(k)}
-                    className={`rounded-sm border px-1.5 py-0.5 ${side === k ? "border-accent bg-accent-tint text-ink" : "border-rule-strong text-ink-2"}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-                <span className="ml-2 text-ink-3">
-                  Click a field or an arrow to open its source. Dashed arrows are conservative.
-                </span>
-              </div>
-              <div className="h-[28rem] border border-rule">
-                <LineageGraph
-                  key={`${insp.id}:${side}`}
-                  impacts={
-                    side === "up"
-                      ? [insp.upstream]
-                      : side === "down"
-                        ? [insp.downstream]
-                        : [insp.upstream, insp.downstream]
-                  }
-                  focus={insp.id}
-                  theme={theme}
-                  onOpen={(o) => onOpen(o.file, o.line)}
-                />
-              </div>
-            </>
+            <FieldLineageView
+              upstream={insp.upstream}
+              downstream={insp.downstream}
+              focus={insp.id}
+              theme={theme}
+              onOpen={onOpen}
+            />
           ) : (
             <p className="flex items-center gap-1.5 text-xs text-ink-3">
               <Spinner /> Tracing upstream and downstream…

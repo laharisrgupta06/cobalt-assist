@@ -1,8 +1,9 @@
 /**
  * Pure projections of an impact result onto the editor and the map (unit-tested in test/ui.test.ts).
  */
-import type { Hazard, ImpactResponse, RepoInfo } from "./api/types";
+import type { GraphData, Hazard, ImpactResponse, LabelledStep, RepoInfo } from "./api/types";
 import type { MapHighlight } from "./components/GraphView";
+import { directIds } from "./components/map/graphModel";
 
 /** Graph id of the program or copybook whose source file is open. */
 export function seedIdFor(repo: RepoInfo | null, file: string | null): string | null {
@@ -28,14 +29,27 @@ export function hazardsIn(hazards: Hazard[], file: string | null): Hazard[] {
   return file ? hazards.filter((h) => h.origin.file === file) : [];
 }
 
-export function mapHighlight(impact: ImpactResponse | null, on: boolean): MapHighlight | null {
+export function mapHighlight(
+  impact: ImpactResponse | null,
+  on: boolean,
+  graph?: GraphData | null,
+): MapHighlight | null {
   if (!impact || !on) return null;
   const affected = new Set<string>();
-  for (const list of Object.values(impact.affected)) for (const e of list ?? []) affected.add(e.id);
+  const why = new Map<string, LabelledStep[]>();
+  for (const list of Object.values(impact.affected))
+    for (const e of list ?? []) {
+      affected.add(e.id);
+      why.set(e.id, e.why);
+    }
+  const seeds = new Set(impact.seeds);
+  const mapIds = new Set((graph?.nodes ?? []).map((n) => n.id));
   return {
     affected,
-    seeds: new Set(impact.seeds),
+    seeds,
     hazards: new Set(impact.hazards.map((h) => `program:${h.program}`)),
+    why,
+    direct: directIds(mapIds, seeds, why),
   };
 }
 

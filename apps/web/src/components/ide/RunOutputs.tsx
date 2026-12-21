@@ -6,7 +6,7 @@
 import type { ReactNode } from "react";
 import type { Assessment } from "../../api/v1";
 import type { ValidationRun } from "../../ide/useValidation";
-import { CheckBadge, VERDICT } from "./ProposalValidation";
+import { ValidationLog } from "./ValidationLog";
 
 type Result = Assessment["result"];
 type Open = (file: string, line?: number) => void;
@@ -237,138 +237,6 @@ export function ComparisonOutput({ r }: { r: Result }) {
         );
       })}
     </div>
-  );
-}
-
-export function ValidationLog({ run, onOpen }: { run: ValidationRun; onOpen: Open }) {
-  const a = run.assessment;
-  if (run.status === "running")
-    return <p className="p-3 text-sm text-ink-3">Validation is running on the server…</p>;
-  if (!a)
-    return (
-      <p role="alert" className="p-3 text-sm text-hazard">
-        Validation request failed: {run.error ?? "no result returned"}
-      </p>
-    );
-  const r = a.result;
-  return (
-    <div className="space-y-3 p-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={`font-semibold ${a.verdict === "pass" ? "text-ok" : "text-hazard"}`}>
-          {VERDICT[a.verdict]}
-        </span>
-        <CheckBadge label="compiler" value={a.verification?.compiler} />
-        <CheckBadge label="regression" value={a.verification?.regression} />
-        <CheckBadge label="business rules" value={a.verification?.business} />
-        <span className="text-xs text-ink-3">
-          compiled: {String(a.compiled)} · executed: {String(a.executed)} · {r.changedFiles.length}{" "}
-          file
-          {r.changedFiles.length === 1 ? "" : "s"} changed
-        </span>
-      </div>
-      <p className="text-xs text-ink-3">
-        A successful compile and regression run cover only the inputs above; they say nothing about
-        untested inputs.
-      </p>
-      {r.safety.length ? (
-        <List title="Safety check">
-          {r.safety.map((f, i) => (
-            <li key={i} className="text-hazard">
-              {f.origin.file}:{f.origin.line} {f.message}
-            </li>
-          ))}
-        </List>
-      ) : null}
-      {a.assertions.length ? (
-        <section>
-          <h4 className="text-xs font-semibold text-ink-2">Business rule checks</h4>
-          <table className="mt-1 w-full text-xs">
-            <thead>
-              <tr className="text-left text-ink-3">
-                {[
-                  "Rule",
-                  "Record",
-                  "Field",
-                  "Baseline",
-                  "Expected",
-                  "Actual",
-                  "Difference",
-                  "Result",
-                ].map((h) => (
-                  <th key={h} className="pr-2 font-normal">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {a.assertions.map((x, i) => (
-                <tr key={i} className="border-t border-rule align-top" title={x.explanation}>
-                  <td className="py-0.5 pr-2">{x.description || x.id}</td>
-                  <td className="py-0.5 pr-2 font-mono">{x.key}</td>
-                  <td className="py-0.5 pr-2 font-mono">
-                    {x.source ? (
-                      <button
-                        type="button"
-                        className="text-accent hover:underline"
-                        onClick={() => onOpen(x.source!.file, x.source!.line)}
-                      >
-                        {x.dataset}.{x.field}
-                      </button>
-                    ) : (
-                      `${x.dataset}.${x.field}`
-                    )}
-                  </td>
-                  <td className="py-0.5 pr-2 font-mono">{x.baseline ?? "—"}</td>
-                  <td className="py-0.5 pr-2 font-mono">{x.expected ?? "—"}</td>
-                  <td className="py-0.5 pr-2 font-mono">{x.actual ?? "—"}</td>
-                  <td className="py-0.5 pr-2 font-mono">{x.difference ?? "—"}</td>
-                  <td
-                    className={`py-0.5 ${x.status === "passed" ? "text-ok" : x.status === "failed" ? "text-hazard" : "text-warn"}`}
-                  >
-                    {x.status}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      ) : (
-        <p className="text-xs text-ink-3">No business rule checks were part of this run.</p>
-      )}
-      {a.coverage.length ? (
-        <List title="Coverage gaps">
-          {a.coverage.map((c, i) => (
-            <li key={i} className="text-warn">
-              {c}
-            </li>
-          ))}
-        </List>
-      ) : null}
-      <List title="Stages">
-        {r.stages.map((s, i) => (
-          <li
-            key={i}
-            className={
-              s.status === "fail" ? "text-hazard" : s.status === "ok" ? "text-ink" : "text-ink-3"
-            }
-          >
-            {s.stage} · {s.status}
-            {s.durationMs !== undefined ? ` · ${ms(s.durationMs)}` : ""}
-            {s.message ? ` · ${s.message}` : ""}
-          </li>
-        ))}
-      </List>
-    </div>
-  );
-}
-
-function List({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section>
-      <h4 className="text-xs font-semibold text-ink-2">{title}</h4>
-      <ul className="mt-1 space-y-0.5 text-xs">{children}</ul>
-    </section>
   );
 }
 
