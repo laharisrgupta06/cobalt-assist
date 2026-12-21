@@ -18,11 +18,19 @@ interface Props {
   onImpact: (id: string, label: string) => void;
   /** Looks a data name up in the index and pins it here (the empty state's action). */
   onLookup: (name: string) => void;
+  /** A data name from the open project to offer in the empty state; none shows no button. */
+  example?: string | null;
 }
 
-const EXAMPLE = "TAX-SLAB";
-
-export function DataDictionary({ info, loading, error, onJump, onImpact, onLookup }: Props) {
+export function DataDictionary({
+  info,
+  loading,
+  error,
+  onJump,
+  onImpact,
+  onLookup,
+  example = "TAX-SLAB",
+}: Props) {
   if (loading)
     return (
       <div className="p-4">
@@ -36,9 +44,11 @@ export function DataDictionary({ info, loading, error, onJump, onImpact, onLooku
           icon={BookOpenText}
           title={error ? "No entry for that word" : "Data dictionary"}
           actions={
-            <Button variant="primary" icon={Search} onClick={() => onLookup(EXAMPLE)}>
-              Look up {EXAMPLE}
-            </Button>
+            example ? (
+              <Button variant="primary" icon={Search} onClick={() => onLookup(example)}>
+                Look up {example}
+              </Button>
+            ) : undefined
           }
         >
           <p>

@@ -34,10 +34,16 @@ export const messageZ = revisionZ.extend({
   selection: z
     .strictObject({ startLine: line, endLine: line, startColumn: line, endColumn: line })
     .optional(),
+  targets: z
+    .array(z.strictObject({ file: z.string(), start: line, end: line }))
+    .min(1)
+    .max(12)
+    .optional(),
   scope: z.array(z.string()).max(12).optional(),
   newFiles: z.array(z.string()).max(6).optional(),
   proposalId: z.string().optional(),
   criteriaId: z.string().optional(),
+  repairMode: z.literal("numeric_literal").optional(),
   bypassCache: z.boolean().optional(),
 });
 export type MessageRequest = z.infer<typeof messageZ>;
@@ -62,6 +68,7 @@ export interface StreamPayloads {
   request_started: { conversationId: string };
   retrieving_context: { action: Action };
   context_ready: ContextInfo;
+  waiting_for_rate_limit: { model: string; waitMs: number };
   generating: { action: Action };
   token: { text: string };
   citation: Citation;
@@ -85,6 +92,7 @@ export interface ContextInfo {
   dropped: number;
 }
 export interface Turn {
+  verification?: { source: "verified" | "unverified"; interpretation: boolean };
   role: "user" | "assistant";
   text: string;
   action: Action;

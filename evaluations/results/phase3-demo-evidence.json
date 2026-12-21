@@ -1,0 +1,45 @@
+{
+  "criteriaSource": "scripted",
+  "candidateSource": "test fixtures",
+  "wrongRate": {
+    "runId": "2026-12-21T11-01-29-914Z-16bdaaa6",
+    "compiled": true,
+    "regression": "passed",
+    "business": "failed",
+    "verdict": "needs-review",
+    "failures": [
+      {
+        "key": "E10016",
+        "expected": "663750.00",
+        "actual": "669000.00",
+        "difference": "5250.00"
+      },
+      {
+        "key": "E10017",
+        "expected": "1167750.00",
+        "actual": "1187400.00",
+        "difference": "19650.00"
+      },
+      {
+        "key": "E10018",
+        "expected": "2133750.00",
+        "actual": "2181000.00",
+        "difference": "47250.00"
+      },
+      {
+        "key": "B00024",
+        "expected": "480420.00",
+        "actual": "480432.00",
+        "difference": "12.00"
+      }
+    ]
+  },
+  "corrected": {
+    "runId": "2026-12-21T11-01-35-372Z-3eae5f5b",
+    "compiled": true,
+    "regression": "passed",
+    "business": "passed",
+    "verdict": "pass",
+    "failures": []
+  }
+}

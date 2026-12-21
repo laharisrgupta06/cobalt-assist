@@ -85,7 +85,8 @@ export function App() {
       const lines = Array.from({ length: n }, (_, i) => a.range.start + i);
       const name = a.file.split("/").pop();
       runImpact(`${name}:${a.range.start}-${a.range.end}`, { file: a.file, lines });
-    } else showSymbol(a.id);
+    } else if (a.kind === "symbol") showSymbol(a.id);
+    else void open(a.file, a.line);
   };
 
   const onMapNode = (n: GraphNode) => {
@@ -112,7 +113,10 @@ export function App() {
   const currentSeedId = useMemo(() => seedIdFor(repo, current), [repo, current]);
   const fileHazards = useMemo(() => hazardsIn(hazards, current), [hazards, current]);
   const lines = useMemo(() => impactLines(impact, current), [impact, current]);
-  const highlight = useMemo(() => mapHighlight(impact, highlightOn), [impact, highlightOn]);
+  const highlight = useMemo(
+    () => mapHighlight(impact, highlightOn, mapGraph),
+    [impact, highlightOn, mapGraph],
+  );
 
   if (loadError) return <LoadError message={loadError} onRetry={() => void reload()} />;
 
