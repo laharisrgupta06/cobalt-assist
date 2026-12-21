@@ -1,12 +1,14 @@
 /**
  * Review bar for the AI proposal under review, above the editor: what it changes, Apply locally
- * (Alt+Enter), Reject (Esc in the editor), Revise with a follow-up instruction, the full diff, other files,
+ * (Alt+Enter), Reject (Esc in the editor), Revise with a follow-up instruction, the full diff, other files
+ * with a preview of their changed lines,
  * and the validation row (validate, results, repair, server accept).
  */
 import { Check, CircleAlert, GitCompareArrows, RotateCcw, Sparkles, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { ProposalV1 } from "../../api/v1";
 import { hunksFor, lineStats, proposalFiles } from "../../ide/proposals";
+import { ProposalOtherFiles } from "./ProposalOtherFiles";
 import { Button } from "../../ui/Button";
 import { Kbd, Spinner } from "../../ui/Feedback";
 
@@ -90,23 +92,13 @@ export function ProposalBar(p: Props) {
         </div>
       </div>
       {p.proposal.summary ? <p className="mt-1 text-ink-2">{p.proposal.summary}</p> : null}
-      {others.length ? (
-        <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-ink-2">
-          {here
-            ? `Also changes ${others.length} other file${others.length > 1 ? "s" : ""}:`
-            : "Open to review:"}
-          {others.map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => p.onOpen(f)}
-              className="rounded-sm border border-rule bg-surface px-1.5 font-mono text-ink hover:border-accent"
-            >
-              {name(f)}
-            </button>
-          ))}
-        </p>
-      ) : null}
+      <ProposalOtherFiles
+        proposal={p.proposal}
+        files={here ? others : files}
+        others={here}
+        onOpen={p.onOpen}
+        onDiff={p.onDiff}
+      />
       {p.proposal.warnings.length ? (
         <ul className="mt-1 space-y-0.5 text-xs text-warn">
           {p.proposal.warnings.map((w, i) => (

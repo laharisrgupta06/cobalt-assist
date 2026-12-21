@@ -101,6 +101,11 @@ export function useBuffers(scope: string | null) {
     [setEdits],
   );
 
+  /** Drops the stored local edits for this scope (after the server saved them). */
+  const forget = useCallback(() => {
+    if (store.scope) localStorage.removeItem(storageKey(store.scope));
+  }, [store.scope]);
+
   const modified = useMemo(() => {
     const out = new Set(Object.keys(edits));
     for (const [p, f] of Object.entries(loaded)) if (f.base !== f.original) out.add(p);
@@ -112,6 +117,7 @@ export function useBuffers(scope: string | null) {
     reload,
     edit,
     revert,
+    forget,
     modified,
     /** Current text of a loaded file (local edit, else the server's working copy). */
     value: (path: string): string | undefined => edits[path] ?? loaded[path]?.base,

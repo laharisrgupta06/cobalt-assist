@@ -69,14 +69,19 @@ export function useInlineEditing(d: Deps) {
       ? (lastAnswer?.error?.error ??
         "The AI replied without proposing a change. Its reply is in the assistant panel.")
       : null,
-    disabled: chat.status ? null : "The AI assistant is unavailable",
+    disabled: !chat.status
+      ? "The AI assistant is unavailable"
+      : d.localEdits.size
+        ? "Save all (Ctrl+S) first: the AI works on the saved revision"
+        : null,
     pending: P.pending,
     conflicts: P.conflicts,
     localEdits: d.localEdits,
     onPrompt: P.open,
     onTests: (filePath: string, selection: Selection) => {
       d.showAssistant();
-      chat.send("/test Design tests for the selected code.", { filePath, selection });
+      if (!d.localEdits.size)
+        chat.send("/test Design tests for the selected code.", { filePath, selection });
     },
     onSubmit: (text) => {
       needConsent();

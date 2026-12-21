@@ -1,17 +1,19 @@
 /**
- * Changes view: files whose working copy differs from the imported original, with compare and revert.
- * Local edits stay in this browser until they are validated; the original is never modified.
+ * Changes view: files that differ from the protected original, with compare and revert. Unsaved edits
+ * live in this browser until Save all commits them as a new revision; Restore original discards every
+ * saved change. The original itself is never modified.
  */
-import { GitCompareArrows, RotateCcw, Sparkles, Undo2 } from "lucide-react";
+import { GitCompareArrows, RotateCcw, Save, Sparkles, Undo2 } from "lucide-react";
 import { useState } from "react";
 import type { AppliedProposal } from "../../ide/proposals";
+import type { WorkspaceSave } from "../../ide/useWorkspaceSave";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { SidebarHeading } from "./FileTree";
 
 interface Props {
   modified: ReadonlySet<string>;
-  /** Files with local (browser) edits; others differ on the server's working copy. */
+  /** Files with unsaved (browser) edits; others differ in the saved revision. */
   local: ReadonlySet<string>;
   onOpen: (path: string) => void;
   onCompare: (path: string) => void;
@@ -20,9 +22,7 @@ interface Props {
   applied: readonly AppliedProposal[];
   onUndo: (id: string) => void;
   notice: string | null;
-  /** The server's working copy differs from the original (accepted changes). */
-  serverChanged: boolean;
-  onResetServer: () => Promise<void>;
+  workspace: WorkspaceSave;
 }
 
 export function ChangesView({
@@ -34,12 +34,10 @@ export function ChangesView({
   applied,
   onUndo,
   notice,
-  serverChanged,
-  onResetServer,
+  workspace: w,
 }: Props) {
   const list = [...modified].sort();
   const [confirmReset, setConfirmReset] = useState(false);
-  const [resetError, setResetError] = useState<string | null>(null);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <SidebarHeading>Changes</SidebarHeading>
@@ -64,11 +62,11 @@ export function ChangesView({
                 className={`text-xs ${local.has(p) ? "text-warn" : "text-ink-3"}`}
                 title={
                   local.has(p)
-                    ? "Edited in this browser only. The AI and validation do not see these edits."
-                    : "Changed on the server's working copy (an accepted, validated change)."
+                    ? "Edited in this browser only. Save all (Ctrl+S) before using the AI or validating."
+                    : "Saved in the current revision; differs from the original."
                 }
               >
-                {local.has(p) ? "unsynced" : "server"}
+                {local.has(p) ? "unsaved" : "saved"}
               </span>
               <IconButton
                 label={`Compare ${p} with the original`}
@@ -145,30 +143,38 @@ export function ChangesView({
           ) : null}
         </section>
       ) : null}
-      {serverChanged ? (
-        <section className="space-y-1.5 border-t border-rule px-3 py-2 text-xs">
-          <p className="text-warn">
-            The server&apos;s working copy has accepted changes. The AI refuses new requests until
-            the workspace can be re-indexed (a backend change) or the server copy is reset.
-          </p>
-          {confirmReset ? (
+      <section className="space-y-2 border-t border-rule px-3 py-2 text-xs">
+        {w.count ? (
+          <Button
+            size="sm"
+            variant="primary"
+            icon={Save}
+            loading={w.state.kind === "saving"}
+            disabled={!w.canSave}
+            onClick={w.save}
+            title="Commit every unsaved file as one new revision (Ctrl+S)"
+          >
+            Save all ({w.count})
+          </Button>
+        ) : null}
+        {w.modified ? (
+          confirmReset ? (
             <div className="space-y-1">
               <p className="text-ink">
-                Reset discards the accepted changes on the server. Unsynced edits in this browser
-                are kept.
+                Restore the original project? Every saved change is discarded and approvals are
+                cleared. This reloads the IDE.
               </p>
               <div className="flex gap-2">
                 <Button
                   size="sm"
                   variant="primary"
+                  loading={w.state.kind === "restoring"}
                   onClick={() => {
                     setConfirmReset(false);
-                    onResetServer().catch((e) =>
-                      setResetError(e instanceof Error ? e.message : String(e)),
-                    );
+                    w.restore();
                   }}
                 >
-                  Reset server copy
+                  Restore original
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setConfirmReset(false)}>
                   Cancel
@@ -180,18 +186,19 @@ export function ChangesView({
               size="sm"
               variant="ghost"
               icon={RotateCcw}
+              disabled={!w.canRestore}
+              title={w.count ? "Save or discard unsaved edits first" : undefined}
               onClick={() => setConfirmReset(true)}
             >
-              Reset server working copy…
+              Restore original…
             </Button>
-          )}
-          {resetError ? <p className="text-hazard">{resetError}</p> : null}
-        </section>
-      ) : null}
-      <p className="border-t border-rule px-3 py-2 text-xs text-ink-3">
-        The imported project is read-only. Unsynced edits stay in this browser: the AI and
-        validation use the server&apos;s copy until a file-sync service exists.
-      </p>
+          )
+        ) : null}
+        <p className="text-ink-3">
+          The original project is read-only. Unsaved edits stay in this browser; the AI and
+          validation use the saved revision, so save before asking.
+        </p>
+      </section>
     </div>
   );
 }

@@ -14,9 +14,8 @@ interface Props {
   language: string | null;
   cursor: Cursor | null;
   onChanges: () => void;
-  /** Files edited only in this browser. */
-  unsynced: number;
-  serverChanged: boolean;
+  /** Files edited only in this browser (not saved to the server). */
+  unsaved: number;
 }
 
 export function IdeStatusBar({
@@ -26,8 +25,7 @@ export function IdeStatusBar({
   language,
   cursor,
   onChanges,
-  unsynced,
-  serverChanged,
+  unsaved,
 }: Props) {
   const zone = cursor && language === "cobol" ? columnZone(cursor.column) : null;
   return (
@@ -39,24 +37,14 @@ export function IdeStatusBar({
       <button type="button" onClick={onChanges} className="hover:text-ink">
         {modified ? `${modified} modified` : "No changes"}
       </button>
-      {unsynced ? (
+      {unsaved ? (
         <button
           type="button"
           onClick={onChanges}
           className="text-warn hover:text-ink"
-          title="Edited in this browser only. The AI and validation still use the server's copy of these files."
+          title="Edited in this browser only. Save all (Ctrl+S) before using the AI or validating."
         >
-          ● {unsynced} unsynced
-        </button>
-      ) : null}
-      {serverChanged ? (
-        <button
-          type="button"
-          onClick={onChanges}
-          className="text-warn hover:text-ink"
-          title="The server's working copy has accepted changes; AI requests are refused until it is reset."
-        >
-          AI paused: server copy changed
+          ● {unsaved} unsaved
         </button>
       ) : null}
       <span className="ml-auto flex items-center gap-4">
