@@ -17,6 +17,36 @@ import type {
   SymbolInfo,
 } from "./types";
 
+// Keep each tab on its own project. Without a project, preserve the original API.
+const selected =
+  typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("project");
+const base =
+  selected && /^(payroll|banking|[a-f0-9-]{36})$/.test(selected)
+    ? "/api/projects/" + selected
+    : "/api";
+
+/** The project this tab is on (`?project=`), or null for the default payroll sample. */
+export const currentProject = base === "/api" || selected === "payroll" ? null : selected;
+
+export const projectMode =
+  base === "/api" || selected === "payroll"
+    ? "payroll"
+    : selected === "banking"
+      ? "banking"
+      : "analysis";
+
+let dirty = false;
+export function setDirty(value: boolean) {
+  dirty = value;
+}
+function checkSynced(path: string) {
+  if (
+    dirty &&
+    /\/(messages(?:\/stream)?|validate|accept|lineage(?:\/review)?|criteria)$/.test(path)
+  )
+    throw new ApiError("Save all local edits before using AI or validating changes.", 0, "unsaved");
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -29,7 +59,8 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, init);
+  checkSynced(path);
+  const res = await fetch(`${base}${path}`, init);
   const text = await res.text();
   let body: unknown;
   try {
@@ -65,14 +96,57 @@ export const api = {
   hazards: () => request<Hazard[]>("/hazards"),
   symbol: (id: string) => request<SymbolInfo>(`/symbol?id=${q(id)}`),
   aiStatus: () => request<AiStatus>("/ai/status"),
-  /** Discards the server's working copy back to the imported original. */
-  resetWorkspace: () =>
+  /** Discards saved changes: the protected original under a fresh revision. */
+  resetWorkspace: (revision?: string) =>
     request<void>("/workspace/reset", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirm: true }),
+      body: JSON.stringify(revision ? { confirm: true, revision } : { confirm: true }),
     }),
+  workspace: () => request<WorkspaceInfo>("/workspace"),
+  /** Saves complete file texts as one new revision; 409 `stale` if another save came first. */
+  saveFiles: (revision: string, changes: Record<string, string>) =>
+    request<SaveResult>("/workspace/files", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ revision, changes }),
+    }),
+  projects: () => fetch("/api/projects").then(json<string[]>),
+  /** Imports a folder (relative path → text) or a ZIP for analysis; returns the new project id. */
+  importProject: (body: Record<string, string> | Blob) =>
+    fetch("/api/projects", {
+      method: "POST",
+      headers: {
+        "Content-Type": body instanceof Blob ? "application/zip" : "application/json",
+      },
+      body: body instanceof Blob ? body : JSON.stringify({ files: body }),
+    }).then(json<{ id: string; mode: string }>),
 };
+
+export interface WorkspaceInfo {
+  workspaceId: string;
+  revision: string;
+  /** Saved changes differ from the protected original. */
+  modified: boolean;
+}
+
+export interface SaveResult {
+  workspaceId: string;
+  revision: string;
+  diagnostics: unknown[];
+}
+
+async function json<T>(res: Response): Promise<T> {
+  const body = (await res.json().catch(() => undefined)) as
+    (T & { error?: string; code?: string }) | undefined;
+  if (!res.ok)
+    throw new ApiError(
+      body?.error ?? `${res.status} ${res.statusText}`.trim(),
+      res.status,
+      body?.code,
+    );
+  return body as T;
+}
 
 export interface SseHandlers {
   onEvent: (event: string, data: unknown) => void;
@@ -81,7 +155,8 @@ export interface SseHandlers {
 
 /** POST a JSON body and dispatch each Server-Sent Event as it arrives. */
 export async function postSse(path: string, body: unknown, h: SseHandlers): Promise<void> {
-  const res = await fetch(`/api${path}`, {
+  checkSynced(path);
+  const res = await fetch(`${base}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify(body),

@@ -4,6 +4,7 @@
  * and a failed request is shown as a failure, never as a result.
  */
 import { useCallback, useState } from "react";
+import { ApiError } from "../api/client";
 import { v1, type AiStatus, type Assessment, type ProposalV1 } from "../api/v1";
 
 export interface ValidationRun {
@@ -44,7 +45,7 @@ export function useValidation(status: AiStatus | null) {
         patch({ status: "done", assessment });
         return assessment;
       } catch (e) {
-        patch({ status: "error", error: e instanceof Error ? e.message : String(e) });
+        patch({ status: "error", error: validationError(e) });
         return null;
       }
     },
@@ -62,4 +63,14 @@ export function passingRun(run: ValidationRun | undefined): string | null {
   return run?.status === "done" && run.assessment?.verdict === "pass"
     ? run.assessment.result.runId
     : null;
+}
+
+/** Plain wording for the server's refusals; nothing was compiled or run in either case. */
+export function validationError(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  if (e instanceof ApiError && e.code === "restricted")
+    return `Not run: this server compiles only the bundled, reviewed sample patches until an isolated runner exists, so AI proposals cannot be compiled or executed here yet. Nothing was compiled. (Server: ${text})`;
+  if (e instanceof ApiError && e.code === "unsaved")
+    return "Not run: save all local edits first (Ctrl+S). Validation runs against the saved revision.";
+  return text;
 }

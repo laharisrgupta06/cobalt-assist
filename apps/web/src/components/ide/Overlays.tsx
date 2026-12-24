@@ -8,9 +8,9 @@ import { rankFiles, SHORTCUTS } from "../../ide/shortcuts";
 import { Kbd } from "../../ui/Feedback";
 import { useOverlayFocus } from "../../ui/useOverlayFocus";
 
-export type Overlay = "quick" | "keys" | null;
+export type Overlay = "quick" | "keys" | "projects" | null;
 
-function Modal(p: { label: string; onClose: () => void; children: ReactNode }) {
+export function Modal(p: { label: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useOverlayFocus(ref, true, p.onClose);
   return (

@@ -2,8 +2,9 @@
  * Title bar: brand, project, panel toggles and live status of the AI provider and the compiler. Status
  * chips state facts from the server (configured provider, compiler version), never assumed values.
  */
-import { Bot, Cpu, PanelBottom, PanelLeft, PanelRight } from "lucide-react";
+import { Bot, ChevronDown, Cpu, PanelBottom, PanelLeft, PanelRight, Save } from "lucide-react";
 import type { AiStatus } from "../../api/v1";
+import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { Tooltip } from "../../ui/Tooltip";
 
@@ -19,6 +20,12 @@ interface Props {
   onSidebar: () => void;
   onBottom: () => void;
   onAssistant: () => void;
+  onProjects: () => void;
+  /** Unsaved files; Save all appears while there are any. */
+  unsaved: number;
+  canSave: boolean;
+  saving: boolean;
+  onSave: () => void;
 }
 
 export function BrandMark({ className = "size-5" }: { className?: string }) {
@@ -68,13 +75,32 @@ export function TitleBar(p: Props) {
         <BrandMark />
         CobaltAssist
       </span>
-      {p.project ? (
-        <span className="truncate text-sm text-ink-3">
-          <span aria-hidden className="px-1">
-            /
-          </span>
-          {p.project}
-        </span>
+      <span aria-hidden className="text-sm text-ink-3">
+        /
+      </span>
+      <Tooltip label="Open another project">
+        <button
+          type="button"
+          onClick={p.onProjects}
+          className="flex h-7 min-w-0 items-center gap-1 rounded-sm px-1.5 text-sm text-ink-2 hover:bg-accent-tint hover:text-ink"
+        >
+          <span className="truncate">{p.project ?? "Open project"}</span>
+          <ChevronDown size={13} strokeWidth={1.75} aria-hidden />
+        </button>
+      </Tooltip>
+      {p.unsaved ? (
+        <Tooltip label="Commit every unsaved file as one new revision" kbd="Ctrl+S">
+          <Button
+            size="sm"
+            variant="primary"
+            icon={Save}
+            loading={p.saving}
+            disabled={!p.canSave}
+            onClick={p.onSave}
+          >
+            Save all ({p.unsaved})
+          </Button>
+        </Tooltip>
       ) : null}
       <div className="ml-auto flex items-center gap-1">
         <Chip

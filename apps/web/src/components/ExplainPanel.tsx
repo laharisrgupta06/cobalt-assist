@@ -1,3 +1,4 @@
+import { projectMode } from "../api/client";
 /**
  * Explain panel: ask a question (or explain the selection); the answer streams in and every citation is
  * checked by the server against the context pack before it reads "confirmed".
@@ -30,14 +31,25 @@ interface Props {
   onCite: (c: Citation) => void;
 }
 
-export const SUGGESTIONS = [
-  "How is monthly TDS computed?",
-  "Which programs use the tax slab table?",
-  "What does FORM16 produce and from which inputs?",
-];
+export const SUGGESTIONS =
+  projectMode === "banking"
+    ? [
+        "How does WITHDRAW check available funds?",
+        "Which programs share ACCOUNT?",
+        "How is interest calculated?",
+      ]
+    : [
+        "How is monthly TDS computed?",
+        "Which programs use the tax slab table?",
+        "What does FORM16 produce and from which inputs?",
+      ];
 
 export function ExplainPanel(p: Props) {
-  const [question, setQuestion] = usePersistentState("cobalt.explainDraft", "", isString);
+  const [question, setQuestion] = usePersistentState(
+    "cobalt.explainDraft." + projectMode,
+    "",
+    isString,
+  );
   const [note, setNote] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [asked, setAsked] = useState<{ text: string; req: ExplainRequest } | null>(null);
@@ -128,6 +140,12 @@ export function ExplainPanel(p: Props) {
       ? { file: p.currentFile, startLine: p.selection.start, endLine: p.selection.end }
       : null;
 
+  if (projectMode === "analysis")
+    return (
+      <p className="p-4">
+        AI is disabled for imported code. Use Impact or Data dictionary to explore locally.
+      </p>
+    );
   return (
     <div className="flex h-full flex-col">
       <div className="space-y-3 border-b border-rule p-4">
@@ -159,7 +177,7 @@ export function ExplainPanel(p: Props) {
               }
             }}
             rows={2}
-            placeholder="How is monthly TDS computed?"
+            placeholder={SUGGESTIONS[0]}
             className={`${inputClass} resize-none`}
           />
         </Field>
