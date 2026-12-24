@@ -1,12 +1,41 @@
-"""Exercise only the file protocol. No Docker or code execution required."""
+"""File protocol and simulated network probe checks. No Docker required."""
+import errno
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import bridge
 
 BRIDGE = Path(__file__).resolve().with_name("bridge.py")
+
+
+class NetworkTest(unittest.TestCase):
+    def test_unknown_interfaces_block_before_compilation(self):
+        for sysfs, namespace in [(["lo", "extra"], ["lo"]), (["lo"], ["lo", "extra"]), ([], [])]:
+            with patch.object(bridge.os, "listdir", return_value=sysfs), \
+                 patch.object(bridge.socket, "if_nameindex", return_value=list(enumerate(namespace))):
+                with self.assertRaisesRegex(ValueError, "sysfs=.*namespace="):
+                    bridge.verify_network()
+
+    @patch.object(bridge.os, "listdir", return_value=["lo"])
+    @patch.object(bridge.socket, "if_nameindex", return_value=[(1, "lo")])
+    @patch.object(bridge.socket, "socket")
+    def test_route_lookup_fails_closed(self, factory, _names, _sysfs):
+        connect = factory.return_value.connect
+        blocked = OSError(errno.ENETUNREACH, "no route")
+        connect.side_effect = [blocked, blocked]
+        bridge.verify_network()
+        for results in [[None], [blocked, None]]:
+            connect.side_effect = results
+            with self.assertRaisesRegex(ValueError, "external route"):
+                bridge.verify_network()
+        connect.side_effect = OSError(errno.EIO, "ambiguous")
+        with self.assertRaises(OSError):
+            bridge.verify_network()
 
 
 class BridgeTest(unittest.TestCase):
