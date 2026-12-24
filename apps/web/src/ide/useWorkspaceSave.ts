@@ -29,6 +29,8 @@ export function useWorkspaceSave({ revision, edits, busy, forget }: Options) {
   /** Saved changes differ from the protected original (from GET /workspace). */
   const [modified, setModified] = useState(false);
   const [newer, setNewer] = useState(false);
+  /** The project server answered GET /workspace. */
+  const [connected, setConnected] = useState(false);
   const count = Object.keys(edits).length;
 
   useEffect(() => {
@@ -37,6 +39,7 @@ export function useWorkspaceSave({ revision, edits, busy, forget }: Options) {
       .workspace()
       .then((w) => {
         setModified(w.modified);
+        setConnected(true);
         setNewer(w.revision !== revision);
       })
       .catch(() => undefined);
@@ -95,6 +98,7 @@ export function useWorkspaceSave({ revision, edits, busy, forget }: Options) {
     state,
     count,
     modified,
+    connected,
     /** The server already moved past the revision this tab loaded. */
     newer,
     working,

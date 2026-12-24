@@ -2,7 +2,7 @@
  * Left sidebar: the view for the active activity. Graph and dictionary reuse the analyser panels; test
  * suites wait for the test backend and say so rather than showing placeholders as data.
  */
-import { FlaskConical, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import type { Activity } from "../../ide/useIdeLayout";
 import { Button } from "../../ui/Button";
@@ -16,6 +16,8 @@ interface Props {
   search: ReactNode;
   changes: ReactNode;
   settings: ReactNode;
+  /** What the server can run, and the reviewed sample change. */
+  tests: ReactNode;
   impact: Parameters<typeof ImpactPanel>[0];
   dictionary: Parameters<typeof DataDictionary>[0];
   onOpenGraph: () => void;
@@ -53,13 +55,12 @@ export function Sidebar(p: Props) {
       {view(
         "tests",
         <>
-          <SidebarHeading>Test suites</SidebarHeading>
-          <div className="space-y-2 px-3 text-sm text-ink-3">
-            <FlaskConical size={20} strokeWidth={1.5} aria-hidden />
-            <p>No test suites yet.</p>
-            <p className="text-xs">
-              Generated tests for a program or paragraph will be listed here once the test
-              generation service is connected.
+          <SidebarHeading>Execution and tests</SidebarHeading>
+          <div className="min-h-0 flex-1 overflow-auto">
+            {p.tests}
+            <p className="border-t border-rule px-3 py-3 text-xs text-ink-3">
+              Generated test suites will be listed here once the test generation service is
+              connected.
             </p>
           </div>
         </>,

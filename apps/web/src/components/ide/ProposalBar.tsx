@@ -7,7 +7,7 @@
 import { Check, CircleAlert, GitCompareArrows, RotateCcw, Sparkles, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { ProposalV1 } from "../../api/v1";
-import { hunksFor, lineStats, proposalFiles } from "../../ide/proposals";
+import { hunksFor, lineStats, proposalFiles, untouched } from "../../ide/proposals";
 import { ProposalOtherFiles } from "./ProposalOtherFiles";
 import { Button } from "../../ui/Button";
 import { Kbd, Spinner } from "../../ui/Feedback";
@@ -36,6 +36,7 @@ export function ProposalBar(p: Props) {
   const here = p.file !== null && files.includes(p.file);
   const others = files.filter((f) => f !== p.file);
   const stats = p.file && here ? lineStats(hunksFor(p.proposal, p.file)) : null;
+  const left = untouched(p.proposal);
   const ready = !p.loading.length && !p.revising;
 
   return (
@@ -99,6 +100,12 @@ export function ProposalBar(p: Props) {
         onOpen={p.onOpen}
         onDiff={p.onDiff}
       />
+      {left.length ? (
+        <p className="mt-1 text-xs text-warn">
+          Not changed, although the request included {left.length > 1 ? "them" : "it"}:{" "}
+          {left.map(name).join(", ")}. Check that the change is complete.
+        </p>
+      ) : null}
       {p.proposal.warnings.length ? (
         <ul className="mt-1 space-y-0.5 text-xs text-warn">
           {p.proposal.warnings.map((w, i) => (

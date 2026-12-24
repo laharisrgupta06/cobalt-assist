@@ -42,6 +42,10 @@ export interface AssistantItem {
   /** Set while the server waits for the provider's rate-limit window (`waiting_for_rate_limit`). */
   wait?: { model: string; waitMs: number; since: number };
   error?: { code: string; error: string };
+  /** From a saved conversation rather than this session's stream. */
+  restored?: boolean;
+  /** The server no longer holds this turn's proposal, or could not be asked about it. */
+  proposalIssue?: { kind: "gone" } | { kind: "failed"; message: string };
 }
 
 export type ChatItem = UserItem | AssistantItem;
@@ -109,12 +113,38 @@ export function interrupted(a: AssistantItem, message: string): AssistantItem {
     : a;
 }
 
-/** Items for a saved conversation. Past assistant turns carry text, citations and meta only. */
+/** The latest proposal before turn `i`: the one a revision or repair was about (not stored on the turn). */
+function parentOf(c: Conversation, i: number): { proposalId?: string } {
+  const id = c.messages
+    .slice(0, i)
+    .reverse()
+    .find((t) => t.proposalId)?.proposalId;
+  return id ? { proposalId: id } : {};
+}
+
+/**
+ * Items for a saved conversation. A turn keeps whatever the server stored: always text, citations and
+ * meta, and the policy, its review and the proposal when present.
+ */
 export function itemsFrom(c: Conversation): ChatItem[] {
   return c.messages.map((t, i): ChatItem =>
     t.role === "user"
-      ? { kind: "user", id: `${c.id}:${i}`, text: t.text }
-      : { kind: "assistant", id: `${c.id}:${i}`, phase: "done", text: t.text, answer: t },
+      ? {
+          kind: "user",
+          id: `${c.id}:${i}`,
+          text: t.text,
+          // Kept so Retry and the wider-scope form resend the turn as what it was.
+          action: t.action,
+          ...(t.action === "revise" || t.action === "repair" ? parentOf(c, i) : {}),
+        }
+      : {
+          kind: "assistant",
+          id: `${c.id}:${i}`,
+          phase: "done",
+          text: t.text,
+          answer: t,
+          restored: true,
+        },
   );
 }
 

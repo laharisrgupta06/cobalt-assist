@@ -52,6 +52,9 @@ export function ChatPanel({
   const [local, setLocal] = useState<{ text: string; nonce: number } | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const last = chat.items.at(-1);
+  const proposals = chat.items.flatMap((i) =>
+    i.kind === "assistant" && i.answer?.proposal ? [i.answer.proposal] : [],
+  );
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [chat.items.length, last?.kind === "assistant" ? last.text.length : 0]);
@@ -164,6 +167,7 @@ export function ChatPanel({
                     .slice(0, i)
                     .reverse()
                     .find((x): x is UserItem => x.kind === "user")}
+                  proposals={proposals}
                   busy={chat.busy}
                   onCite={onCite}
                   onStop={chat.stop}

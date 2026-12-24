@@ -87,7 +87,9 @@ export function ChangesView({
         </ul>
       ) : (
         <p className="px-3 text-sm text-ink-3">
-          No changes. Edits you make in the editor appear here, compared with the original project.
+          {w.modified
+            ? "This revision has saved changes. Open a file to compare it with the original."
+            : "No changes. Edits you make in the editor appear here, compared with the original project."}
         </p>
       )}
       {applied.length ? (

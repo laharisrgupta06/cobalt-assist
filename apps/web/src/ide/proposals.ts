@@ -15,6 +15,10 @@ export function proposalFiles(p: Pick<ProposalV1, "changes" | "filePath">): stri
   return [...focus, ...files.filter((f) => f !== p.filePath)];
 }
 
+/** Files the request allowed the AI to change that this proposal leaves as they are. */
+export const untouched = (p: Pick<ProposalV1, "changes" | "scope">): string[] =>
+  p.scope.filter((f) => !(f in p.changes));
+
 /** Files whose working copy no longer matches what the model was given (they changed since). */
 export function conflicts(p: Pick<ProposalV1, "changes" | "originals">, read: ReadFile): string[] {
   return Object.keys(p.changes).filter((f) => {

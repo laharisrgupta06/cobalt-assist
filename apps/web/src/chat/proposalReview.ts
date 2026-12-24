@@ -10,6 +10,10 @@ export type ReviewState = "reviewing" | "applied" | null;
 export interface ProposalReview {
   stateOf: (id: string) => ReviewState;
   review: (p: ProposalV1) => void;
+  /** Shows the validation evidence saved with a proposal in the bottom panel. */
+  evidence: (p: ProposalV1) => void;
+  /** The revision now loaded; proposals written for another one are out of date. */
+  revision: string | null;
 }
 
 export const ProposalReviewContext = createContext<ProposalReview | null>(null);

@@ -6,6 +6,7 @@
 import { ChevronDown, CircleAlert, Info, TriangleAlert } from "lucide-react";
 import type { Hazard, RepoInfo } from "../../api/types";
 import type { BottomTab } from "../../ide/useIdeLayout";
+import { resultOf } from "../../ide/execution";
 import type { ValidationRun } from "../../ide/useValidation";
 import { runOutput } from "./RunOutputs";
 import { IconButton } from "../../ui/IconButton";
@@ -51,7 +52,7 @@ export function problemsOf(
   run: ValidationRun | null = null,
 ): Problem[] {
   const out: Problem[] = [];
-  for (const b of run?.assessment?.result.compile.candidate ?? [])
+  for (const b of resultOf(run)?.compile.candidate ?? [])
     for (const d of b.diagnostics)
       out.push({
         severity: d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info",

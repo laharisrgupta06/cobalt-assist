@@ -28,17 +28,20 @@ const CHIP: Record<CiteStatus, string> = {
   pending: "border-rule-strong bg-pending-tint text-ink-2 hover:bg-surface",
 };
 
-const INLINE = /(\[\[([^\]:]+):(\d+)(?:-(\d+))?\]\]|\*\*[^*]+\*\*|`[^`]+`)/g;
+const INLINE =
+  /(\[\[([^\]:]+):(\d+)(?:-(\d+))?\]\]|\*\*[^*]+\*\*|`[^`]+`|(?<![\w*])\*[^\s*](?:[^*]*[^\s*])?\*(?![\w*]))/g;
 
 export function Markdown({ text, citeStatus, onCite }: Props) {
   const blocks: ReactNode[] = [];
-  let list: { ordered: boolean; items: ReactNode[] } | null = null;
+  let list: { ordered: boolean; start: number; items: ReactNode[] } | null = null;
   const flush = () => {
     if (!list) return;
     const Tag = list.ordered ? "ol" : "ul";
     blocks.push(
       <Tag
         key={blocks.length}
+        // Steps separated by paragraphs are separate lists; keep the numbers the text gave them.
+        {...(list.ordered && list.start !== 1 ? { start: list.start } : {})}
         className={`${list.ordered ? "list-decimal" : "list-disc"} ml-5 space-y-1`}
       >
         {list.items.map((it, i) => (
@@ -89,6 +92,7 @@ export function Markdown({ text, citeStatus, onCite }: Props) {
           </Tooltip>,
         );
       } else if (tok.startsWith("**")) out.push(<strong key={i}>{tok.slice(2, -2)}</strong>);
+      else if (tok.startsWith("*")) out.push(<em key={i}>{inline(tok.slice(1, -1))}</em>);
       else
         out.push(
           <code key={i} className="bg-sunken px-1 font-mono text-[0.9em]">
@@ -189,14 +193,14 @@ export function Markdown({ text, citeStatus, onCite }: Props) {
       continue;
     }
     const bullet = /^\s*[-*•]\s+(.*)$/.exec(line);
-    const num = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+    const num = /^\s*(\d+)[.)]\s+(.*)$/.exec(line);
     const head = /^(#{1,4})\s+(.*)$/.exec(line);
     if (bullet || num) {
       flushPara();
       const ordered = Boolean(num);
       if (list && list.ordered !== ordered) flush();
-      list ??= { ordered, items: [] };
-      list.items.push(<Fragment>{inline((bullet?.[1] ?? num?.[1]) || "")}</Fragment>);
+      list ??= { ordered, start: Number(num?.[1] ?? 1), items: [] };
+      list.items.push(<Fragment>{inline((bullet?.[1] ?? num?.[2]) || "")}</Fragment>);
     } else if (head) {
       flushPara();
       flush();

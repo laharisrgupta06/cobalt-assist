@@ -4,6 +4,7 @@
  */
 import { Bot, ChevronDown, Cpu, PanelBottom, PanelLeft, PanelRight, Save } from "lucide-react";
 import type { AiStatus } from "../../api/v1";
+import type { Execution } from "../../ide/execution";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { Tooltip } from "../../ui/Tooltip";
@@ -14,6 +15,8 @@ interface Props {
   aiError: string | null;
   consented: boolean;
   cobc: string | null;
+  execution: Execution;
+  onExecution: () => void;
   sidebarOpen: boolean;
   bottomOpen: boolean;
   assistantOpen: boolean;
@@ -65,6 +68,13 @@ function Chip({
     </Tooltip>
   );
 }
+
+const DOT: Record<Execution["tone"], string> = {
+  ok: "bg-ok",
+  warn: "bg-warn",
+  hazard: "bg-hazard",
+  muted: "bg-ink-3",
+};
 
 export function TitleBar(p: Props) {
   const cobcOk = p.cobc === null ? null : !/not found/i.test(p.cobc);
@@ -131,6 +141,16 @@ export function TitleBar(p: Props) {
           }
           detail={p.cobc ?? "Checking the compiler"}
         />
+        <Tooltip label="What this server can compile and run">
+          <button
+            type="button"
+            onClick={p.onExecution}
+            className="flex h-6 items-center gap-1.5 rounded-sm px-2 text-xs text-ink-2 hover:bg-accent-tint"
+          >
+            <span aria-hidden className={`size-1.5 rounded-full ${DOT[p.execution.tone]}`} />
+            {p.execution.label}
+          </button>
+        </Tooltip>
         <span aria-hidden className="mx-1 h-5 w-px bg-rule" />
         <IconButton
           label={p.sidebarOpen ? "Hide sidebar" : "Show sidebar"}
