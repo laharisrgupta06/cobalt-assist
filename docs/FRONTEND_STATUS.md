@@ -2,7 +2,8 @@
 
 Branch `feat/web-ide` (Sushant). It includes `feat/ai-intelligence` at `bf5ded0` and Chethana's
 `feat/workspace-execution` at `5ebf5e7` (revisions, save contract, projects; see
-[workspace integration](WORKSPACE_INTEGRATION.md)), both merged locally with no conflicts. The UI uses only
+[workspace integration](WORKSPACE_INTEGRATION.md)), and is built on `integration/phase5c` at `d0d87da`. All merged
+with no conflicts. The UI uses only
 the documented routes; no backend, core or shared validation code was changed by the frontend.
 
 ## What works now
@@ -118,10 +119,10 @@ No backend, core or shared validation code was changed. The server's execution r
 - **Execution states.** The title bar and the **Execution and tests** view say what this server can run, why,
   and what still works: isolated execution, reviewed samples only, analysis-only import, compiler unavailable,
   Docker unavailable, or unknown.
-  - "Isolated" and "Docker unavailable" need a server signal that does not exist yet, so they are unit-tested
-    only. **Proposed field** on `GET /ai/v1/readiness`:
-    `execution?: { mode: "isolated" | "reviewed" | "none"; docker?: "available" | "unavailable"; reason?: string }`.
-    Without it the UI assumes the current reviewed-samples-only rule.
+  - "Isolated" and "Docker unavailable" come from the fields that `feat/workspace-execution` adds to
+    `GET /ai/v1/readiness` (`mode`, `dockerAvailable`, `isolatedRunnerOperational`, `reason`, ...). That branch is
+    not in `integration/phase5c`, so these states are unit-tested only. Without the fields the UI assumes the
+    current reviewed-samples-only rule.
 - **Refused is never success.** A refused run shows **Not validated**, the reason and the server's message, with
   no verdict or check badges. Tested live: an AI proposal got 403 `restricted`.
 - **Reviewed sample change.** The Payroll sample can be loaded, validated and approved, labelled as a bundled
@@ -130,8 +131,7 @@ No backend, core or shared validation code was changed. The server's execution r
   Approval stays locked until the findings are acknowledged. The original was restored afterwards.
 - **Restored conversations.** Reopening a conversation loads its proposals by `proposalId` and shows each as
   waiting, accepted, rejected, replaced, stale or expired. Tested live: a restored proposal was reopened and
-  rejected, and its card updated. Criteria, policy reviews and evidence show "not kept" until the server
-  stores them.
+  rejected, and its card updated.
 - **Automatic `/policy` scope.** Known files that are attached, `@`-mentioned, named in the text or copied by the
   selection are sent as `scope`. Tested live: naming TAXSLAB sent `copybooks/TAXSLAB.cpy`, and the review came back
   with roots and 5 possibly missing fields, with no manual scope.
@@ -154,6 +154,31 @@ No backend, core or shared validation code was changed. The server's execution r
 
 Not run live: repair, `invalid_output`, and validating or accepting an AI proposal (refused by design).
 
+### Safeguards and recovery on Phase 5C (24 Dec, evening)
+
+Tested in the browser against the real Phase 5C server with a **scripted provider** and a temporary data folder:
+no AI credits were used, and the answers below are fixtures, not AI output. No backend file was changed.
+
+| Check                     | Result                                                                                                                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Discard confirmation      | Names the file and focuses **Keep edits**. Keep and Esc leave the edit; only **Discard edits** removes it                                                                                                                |
+| Unsaved edits             | The assistant is disabled and offers **Save all**. The client also refuses AI, lineage, criteria, validate, accept and the legacy `change/*` requests (unit-tested per route)                                            |
+| Save all                  | One new revision; the page reloads on it                                                                                                                                                                                 |
+| Conflict between two tabs | The second save got 409, was not resubmitted, and the edits survived the reload as a notice with Download and Discard. **Bug fixed:** saving in one tab used to delete the other tab's stored edits on the same revision |
+| Consent continuation      | The question waits, then continues after **Allow**. Cancelling during Revise leaves the proposal unchanged with no false error                                                                                           |
+| Proposal recovery         | The proposal under review came back after a page reload and after a server restart, with "Nothing was applied; validate it again". One whose message had left the 16-message history was restored and rejected           |
+| Revise after recovery     | From another conversation, the UI opens the proposal's own one and asks to send again; the revision then replaced it                                                                                                     |
+| Repeated revision         | The server answered 422 `invalid_output`; shown with Retry, proposal unchanged                                                                                                                                           |
+| Policy review recovery    | Decisions, reasons, the reviewed draft and the confirmation came back after a reload. A confirmed review is read-only                                                                                                    |
+| Clarification             | Shown for a policy whose field the server could not place                                                                                                                                                                |
+| Answer labels             | live, cached with its time, or test fixture; "from saved conversation" on restored ones. The live label is unit-tested only                                                                                              |
+
+- **`/policy` scope.** Phase 5C looks for a policy's field only inside a non-empty `scope`. With only a program attached,
+  "using SLAB-RATE" was answered with a clarification, because the field is declared in TAXSLAB. The UI now also
+  sends the files that declare the named fields, or else the attached program's copybooks.
+- **Limits.** A review traced with "Trace from file" has no `reviewId`, so the server does not save its decisions.
+  Fixture answers are recognised by provider id (`fake`, `mock`, ...), because the server sends no explicit flag.
+
 ## Checks
 
 - `tsc --noEmit` passes at the root and in `apps/web`. Prettier passes.
@@ -167,15 +192,17 @@ Not run live: repair, `invalid_output`, and validating or accepting an AI propos
   `test/workspace.test.ts`. Root and web `tsc` pass; Prettier passes.
 - 24 Dec: all 441 tests pass (web: 167). The cobc-heavy `harness.test.ts` and `propose.test.ts` (9 tests) were
   run separately from the other 432 to avoid the timeouts above. Root and web `tsc` and Prettier pass.
+- On Phase 5C (24 Dec, evening): all 468 tests pass (459, plus the 9 cobc-heavy ones run separately). Web: 190,
+  23 of them new. Root and web `tsc` pass, and Prettier passes on the changed files.
 - `pnpm --filter @cobalt/web build` succeeds.
 
 ## Outstanding requirements
 
 ### Needs Abhiram / Chethana (workspace and files)
 
-0. **Isolated runner.** Abhiram is building a Docker runner. Until it is verified, AI proposals cannot be
-   compiled, run or accepted, and the UI says so. When it lands, please report it through the `execution` field
-   proposed above.
+0. **Isolated runner.** It is on `feat/workspace-execution`, not in `integration/phase5c`. Until it is merged and
+   verified, AI proposals cannot be compiled, run or accepted, and the UI says so. The UI already reads that
+   branch's `/readiness` fields; it still needs a browser test against the real runner.
 1. ~~Synchronise the working copy~~ **Done** in `feat/workspace-execution`: saves and accepts create indexed
    revisions, and the UI is wired to them.
 2. **File service:** save is done; create, rename and delete remain. Generating new files (`newFiles`)
@@ -189,34 +216,16 @@ Not run live: repair, `invalid_output`, and validating or accepting an AI propos
 ### Needs Advaith (AI v1)
 
 1. ~~Policy without roots~~ **Done in the UI:** `scope` is sent automatically when files are known.
-2. **Conversation persistence.** Proposals are restored through `GET /proposals/:id`. `criteria`, `policyReview` and
-   validation evidence still need to be stored on the turn.
-3. **PIC alignment**, reproduced on 24 Dec (gpt-oss-120b, live):
-   - File `src/TAXCALC.cbl`, selection line 12 column 12 to line 12 column 48, action `edit`.
-   - Instruction: "Rename WS-PORTION to WS-SLAB-PORTION in this declaration only. Do not change any other line."
-
-   ```text
-   original:    |           05  WS-PORTION          PIC 9(9)V99.
-   replacement: |           05  WS-SLAB-PORTION          PIC 9(9)V99.
-   ```
-
-   The model kept the 10 spaces of padding. Revising with "Keep PIC in the same column as the other fields."
-   returned the correct alignment.
-
-4. **`invalid_output` on revise** did not recur in 2 revisions on 24 Dec, so there is no failing payload to send.
-   In the second one gpt-oss-20b failed with `json_validate_failed` (400), and the 120b fallback then answered.
-5. **Bare source labels.** An `/explain` answer cited "S2" and "S4 lines 52-53" without brackets. They were not turned
-   into citations, so the answer showed as unverified.
-6. **Inserting a line always asks for a wider scope.** "Also add a comment line above it" returned
-   `scopeExpansionRequired` for target 12-12, and again for the suggested 10-13, which surrounds the insertion point.
-7. **Vague requests get invented values.**
-   - `/edit Change the rate to the new value.` changed the first slab from .05 to .06. `edit` has no clarification field.
-   - `/policy Make high earners pay more tax.` returned a threshold of 2,000,000 and a rule adding a flat 0.05,
-     with an empty clarification.
+2. ~~Conversation persistence~~ **Done** in Phase 5C: proposals, criteria and policy reviews are stored, and the UI
+   restores them.
+3. **Reported fixed in Phase 5C, not checked again live** to save credits: `PIC` alignment on renames, bare source
+   labels such as "S2", inserting a line without a wider scope, and vague requests getting invented values. The
+   policy clarification was seen in the browser; the others need one short live run.
+4. **Optional:** an explicit fixture flag in `meta`, and a `reviewId` for reviews from `POST /lineage/review` without one.
 
 ### Frontend still to do
 
-- **Not yet run live:** repair (including the numeric-literal mode), a clarification reply, `invalid_output`, and
-  the isolated and Docker-unavailable states.
+- **Not yet run live:** repair (including the numeric-literal mode), and the isolated and Docker-unavailable
+  states, which need the Docker runner.
 - **Deferred by agreement:** the size of `IdeApp.tsx` (about 380 lines) and unused hook cleanup.
 - **Mocks:** none exist. Every screen uses the real backend, or says that a backend route is missing.
