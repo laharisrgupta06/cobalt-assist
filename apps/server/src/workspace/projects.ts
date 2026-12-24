@@ -1,7 +1,9 @@
 import { Revisions, fingerprint } from "./revisions.js";
 import { intelligence } from "../routes/intelligence.js";
 import { Fault } from "../ai/sessions.js";
-import { validate } from "../characterize/harness.js";
+import { probe, inSandbox, supported, RunnerError } from "../cobc/docker.js";
+import { checkIntent, intentZ } from "../ai/tasks/change.js";
+import { sourceFiles, validate } from "../characterize/harness.js";
 import type { LlmProvider } from "../ai/provider.js";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -45,7 +47,11 @@ function summary(s: Services) {
     issues.push(
       "Imported projects are analysis only. Review format, dependencies, inputs and isolation before running.",
     );
+  const executionConfigured = imported
+    ? !!info.declared && info.issues.length === 0 && supported(info.declared)
+    : supported(w.manifest);
   return {
+    executionConfigured,
     id: w.id,
     mode: imported ? "analysis" : "sample",
     issues,
@@ -96,13 +102,93 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
     store.head().clean &&
     fingerprint(ws.baseline) === fingerprint(s.cfg.DEMO_REPO) &&
     approved.some((a) => isDeepStrictEqual(changes, a.changes));
+  const image = s.cfg.COBALT_RUNNER_IMAGE;
+  const reviewedBaseline = () =>
+    !!scenario && store.head().clean && fingerprint(ws.baseline) === fingerprint(s.cfg.DEMO_REPO);
+  const capabilities = async (native: string) => {
+    const status = await probe(image);
+    store.current(revision);
+    const nativeCompilerAvailable = !native.startsWith("unavailable");
+    const isolated = !!scenario && supported(ws.manifest) && status.isolatedRunnerOperational;
+    const reviewedSampleExecution = reviewedBaseline() && nativeCompilerAvailable;
+    return {
+      ...identity(),
+      ...status,
+      nativeCompilerAvailable,
+      compiler: status.version ?? native,
+      compilerAvailable: nativeCompilerAvailable || status.isolatedRunnerOperational,
+      executionConfigured: summary(s).executionConfigured,
+      reviewedSampleExecution,
+      aiGeneratedExecution: isolated,
+      standaloneCompilation: isolated,
+      mode: isolated ? "isolated" : reviewedSampleExecution ? "reviewed-only" : "analysis",
+    };
+  };
   const controlled: typeof validate = async (req, deps, events) => {
     store.current(revision);
+    if (!scenario) throw new Fault(403, "restricted", "Imported projects are analysis only");
+    if (
+      !req.changes ||
+      typeof req.changes !== "object" ||
+      !Object.keys(req.changes).length ||
+      Object.entries(req.changes).some(
+        ([path, data]) =>
+          !Object.hasOwn(s.repo.analysis.files, path) ||
+          typeof data !== "string" ||
+          data.includes("\0") ||
+          Buffer.byteLength(data) > 2097152,
+      )
+    )
+      throw new Fault(400, "invalid", "Expected existing workspace sources");
+    if (image && supported(ws.manifest) && (await probe(image)).isolatedRunnerOperational) {
+      store.current(revision);
+      const result = await inSandbox(image, (baseline) =>
+        inSandbox(image, (candidate) =>
+          validate(req, { ...deps, boxes: { baseline, candidate } }, events),
+        ),
+      );
+      store.current(revision);
+      return result;
+    }
+    store.current(revision);
     if (!allowed(req.changes))
-      throw new Fault(403, "restricted", "Only reviewed sample patches can execute");
-    return validate(req, deps, events);
+      throw new Fault(
+        403,
+        "restricted",
+        "Isolated runner unavailable. Only reviewed sample patches can execute",
+      );
+    const result = await validate(req, deps, events);
+    store.current(revision);
+    return result;
   };
-  r.use("/ai/v1", intelligence(s, controlled));
+  r.use("/ai/v1", intelligence(s, controlled, capabilities));
+  r.post("/execution/compile", async (q, res) => {
+    store.current(q.body?.revision);
+    if (!scenario || !image || !supported(ws.manifest))
+      throw new Fault(
+        403,
+        "restricted",
+        "Standalone compilation requires the isolated runner and a bundled project",
+      );
+    const results = await inSandbox(image, (box) =>
+      box.build(ws.manifest, sourceFiles(ws.baseline), s.cfg.COMPILE_TIMEOUT_MS),
+    );
+    store.current(revision);
+    res.json({ ...identity(), results, ok: results.every((r) => r.ok) });
+  });
+  r.post("/execution/validate", async (q, res) => {
+    store.current(q.body?.revision);
+    if (q.body?.confirmed !== true)
+      throw new Fault(400, "confirmation", "Review the manual change first");
+    const intent = intentZ.parse(q.body.intent);
+    const issues = checkIntent(intent, s);
+    if (issues.length) throw new Fault(400, "intent", issues.join(", "));
+    const result = await controlled(
+      { workspace: ws, source: "manual", label: "Manual preview", changes: q.body.changes, intent },
+      s,
+    );
+    res.json(result);
+  });
   r.get("/tests/boundaries", (_q, res) => res.json(boundaries(s.repo.analysis)));
   r.get("/health", async (_q, res) =>
     res.json({
@@ -254,6 +340,8 @@ export function projectApp(cfg: Config, scripted?: LlmProvider) {
   });
   app.use("/api", (q, res, next) => get("payroll")!(q, res, next));
   const errors: ErrorRequestHandler = (err, _q, res, _next) => {
+    if (err instanceof RunnerError)
+      return res.status(503).json({ code: err.code, error: err.message });
     if (err instanceof Fault)
       return res.status(err.status).json({ code: err.code, error: err.message });
     res

@@ -1,3 +1,4 @@
+import type { Sandbox } from "../cobc/docker.js";
 import type { Proposal } from "../ai/tasks/change.js";
 /**
  * Validation pipeline for a proposed change (human or AI — it makes no difference):
@@ -60,6 +61,7 @@ export interface ValidationRequest {
 }
 
 export interface ValidationResult {
+  executionMode?: "docker" | "native";
   runId: string;
   impact?: Proposal["impact"];
   model?: Proposal["meta"];
@@ -88,9 +90,9 @@ export interface ValidationResult {
   stages: StageEvent[];
 }
 
-const SOURCE_RE = /\.(cbl|cob|cpy)$/i;
+const SOURCE_RE = /\.(cbl|cob|cobol|cpy|copy)$/i;
 
-function sourceFiles(dir: string): Record<string, string> {
+export function sourceFiles(dir: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const rel of listFiles(dir))
     if (SOURCE_RE.test(rel)) out[rel] = readFileSync(join(dir, rel), "utf8");
@@ -141,10 +143,14 @@ async function cachedBuild(
 
 export async function validate(
   req: ValidationRequest,
-  deps: { cfg: Config; manager: WorkspaceManager },
+  deps: {
+    cfg: Config;
+    manager: WorkspaceManager;
+    boxes?: { baseline: Sandbox; candidate: Sandbox };
+  },
   onEvent: (e: StageEvent) => void = () => {},
 ): Promise<ValidationResult> {
-  const { cfg, manager } = deps;
+  const { cfg, manager, boxes } = deps;
   const ws = req.workspace;
   const run = manager.newRun();
   const stages: StageEvent[] = [];
@@ -160,8 +166,10 @@ export async function validate(
     return v;
   };
   const startedAt = new Date().toISOString();
-  const version = await cobcVersion({ cobc: cfg.COBC_PATH, timeoutMs: 10_000 });
+  const version =
+    boxes?.baseline.version ?? (await cobcVersion({ cobc: cfg.COBC_PATH, timeoutMs: 10_000 }));
   const result: ValidationResult = {
+    executionMode: boxes ? "docker" : "native",
     runId: run.id,
     label: req.label,
     source: req.source,
@@ -218,9 +226,17 @@ export async function validate(
   }
 
   // 3. Compile.
-  const baseBuild = await timed("compile-baseline", () => cachedBuild(cfg, baseDir, ws, version));
+  const build = async (dir: string, box?: Sandbox) =>
+    box
+      ? { bin: "", results: await box.build(ws.manifest, sourceFiles(dir), cfg.COMPILE_TIMEOUT_MS) }
+      : cachedBuild(cfg, dir, ws, version);
+  const baseBuild = await timed("compile-baseline", () => build(baseDir, boxes?.baseline));
   result.compile.baseline = baseBuild.results;
-  const candBuild = await timed("compile-candidate", () => cachedBuild(cfg, candDir, ws, version));
+  if (boxes && !baseBuild.results.every((r) => r.ok)) {
+    emit({ stage: "compile-baseline", status: "fail", message: "Baseline compilation failed" });
+    return finish("compile-failed");
+  }
+  const candBuild = await timed("compile-candidate", () => build(candDir, boxes?.candidate));
   result.compile.candidate = candBuild.results;
   if (!baseBuild.results.every((r) => r.ok) || !candBuild.results.every((r) => r.ok)) {
     emit({ stage: "compile-candidate", status: "fail", message: "compilation failed" });
@@ -262,22 +278,31 @@ export async function validate(
 
   // 5. Run the job chain on both versions with identical inputs.
   const baseRun = await timed("run-baseline", () =>
-    runJobChain(
-      ws.manifest,
-      baseBuild.bin,
-      join(run.dir, "io-baseline"),
-      inputs,
-      cfg.RUN_TIMEOUT_MS,
-    ),
+    boxes
+      ? boxes.baseline.run(ws.manifest, inputs, cfg.RUN_TIMEOUT_MS)
+      : runJobChain(
+          ws.manifest,
+          baseBuild.bin,
+          join(run.dir, "io-baseline"),
+          inputs,
+          cfg.RUN_TIMEOUT_MS,
+        ),
   );
+  if (boxes && !baseRun.ok) {
+    result.runs.baseline = baseRun.steps;
+    emit({ stage: "run-baseline", status: "fail", message: "Baseline job failed" });
+    return finish("run-failed");
+  }
   const candRun = await timed("run-candidate", () =>
-    runJobChain(
-      ws.manifest,
-      candBuild.bin,
-      join(run.dir, "io-candidate"),
-      inputs,
-      cfg.RUN_TIMEOUT_MS,
-    ),
+    boxes
+      ? boxes.candidate.run(ws.manifest, inputs, cfg.RUN_TIMEOUT_MS)
+      : runJobChain(
+          ws.manifest,
+          candBuild.bin,
+          join(run.dir, "io-candidate"),
+          inputs,
+          cfg.RUN_TIMEOUT_MS,
+        ),
   );
   result.runs = { baseline: baseRun.steps, candidate: candRun.steps };
   if (!baseRun.ok || !candRun.ok) {
