@@ -122,7 +122,30 @@ export function intelligence(s: Services, execute: typeof validate = validate) {
     check(m.revision);
     res.status(201).json(sessions.create(m.title));
   });
-  r.get("/conversations/:id", (req, res) => res.json(sessions.get(req.params.id)));
+  r.get("/conversations/:id", (req, res) => {
+    const c = sessions.get(req.params.id);
+    const pending = new Map(
+      [...drafts].filter(
+        ([, p]) =>
+          p.conversationId === c.id &&
+          p.workspaceId === ws.id &&
+          p.revision === revision &&
+          p.status === "pending",
+      ),
+    );
+    // Include older pending IDs even after their messages rotate out of context.
+    res.json({
+      ...c,
+      pendingProposalIds: [...pending.keys()],
+      messages: c.messages.map((turn) => {
+        const p = turn.proposalId && pending.get(turn.proposalId);
+        if (!p) return turn;
+        const validation =
+          p.validation && reviewed.has(p.validation.result.runId) ? p.validation : undefined;
+        return { ...turn, proposal: { ...p, validation } };
+      }),
+    });
+  });
   r.delete("/conversations/:id", (req, res) => {
     const c = sessions.get(req.params.id);
     sessions.active.get(c.id)?.abort();
