@@ -10,6 +10,10 @@ export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", 
 
 const schema = z.object({
   PORT: z.coerce.number().int().positive().default(8787),
+  COBALT_RUNNER_IMAGE: z
+    .string()
+    .regex(/^sha256:[0-9a-f]{64}$/)
+    .optional(),
   COBC_PATH: z.string().default("cobc"),
   COBALT_HOME: z.string().default(join(REPO_ROOT, ".cobalt")),
   DEMO_REPO: z.string().default(join(REPO_ROOT, "demo-repo")),

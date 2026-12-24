@@ -7,6 +7,7 @@ import {
   changeImpact,
   repairHints,
 } from "../ai/lineage.js";
+import { RunnerError } from "../cobc/docker.js";
 import { cobcVersion } from "../cobc/runner.js";
 import { Router, type ErrorRequestHandler } from "express";
 import { z } from "zod";
@@ -35,6 +36,7 @@ import { validate } from "../characterize/harness.js";
 import { openSse } from "../sse.js";
 
 function failure(e: unknown) {
+  if (e instanceof RunnerError) return new Fault(503, e.code, e.message);
   if (e instanceof Fault) return e;
   if (e instanceof z.ZodError)
     return new Fault(
@@ -52,7 +54,11 @@ function failure(e: unknown) {
     );
   return new Fault(500, "internal", "Could not complete request");
 }
-export function intelligence(s: Services, execute: typeof validate = validate) {
+export function intelligence(
+  s: Services,
+  execute: typeof validate = validate,
+  readiness?: (native: string) => Promise<Record<string, unknown>>,
+) {
   const router = Router(),
     r = Router();
   const ws = s.repo.workspace,
@@ -91,6 +97,7 @@ export function intelligence(s: Services, execute: typeof validate = validate) {
       workspace,
       compiler,
       compilerAvailable: !compiler.startsWith("unavailable"),
+      ...(await readiness?.(compiler)),
       configured: s.llm.configured,
       models: s.llm.governor.status(),
     });
