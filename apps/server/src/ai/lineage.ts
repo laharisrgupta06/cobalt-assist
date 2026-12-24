@@ -54,23 +54,29 @@ export function policyQuery(
 ): FieldQuery {
   const words = new Set(instruction.toUpperCase().split(/[^A-Z0-9-]+/));
   const candidates = [...idx.nodes.values()].filter(
-    (n) => scope.includes(n.origin?.file) && n.copybook,
+    (n) => n.origin && n.name !== "FILLER" && (!scope.length || scope.includes(n.origin.file)),
   );
-  const ranked = candidates.map((n) => ({
-    n,
-    score: n.name.split("-").filter((part) => part.length > 2 && words.has(part)).length,
-  }));
-  const tableColumns = ranked.filter((r) => r.n.tableColumn && r.score > 0);
-  const best = ranked.reduce((v, n) => Math.max(v, n.score), 0);
-  const ids = [...idx.nodes.values()].filter((n) => words.has(n.name)).map((n) => n.id);
-  if (!ids.length)
-    ids.push(
-      ...(tableColumns.length ? tableColumns : ranked.filter((r) => r.score === best)).map(
-        (r) => r.n.id,
-      ),
-    );
-  if (!ids.length) for (const file of scope) ids.push(...idx.query({ file }).roots);
-  return { ids: [...new Set(ids)].slice(0, 500) };
+  const exact = candidates.filter((n) => words.has(n.name));
+  const ranked = candidates
+    .filter((n) => n.copybook)
+    .map((n) => ({
+      n,
+      score: n.name.split("-").filter((part) => part.length > 2 && words.has(part)).length,
+    }))
+    .filter((r) => r.score > 0);
+  const best = ranked.reduce((v, r) => Math.max(v, r.score), 0);
+  const top = ranked.filter((r) => r.score === best).map((r) => r.n);
+  const columns = top.filter((n) => n.tableColumn);
+  const matches = exact.length ? exact : columns.length ? columns : top;
+  // Multiple program instances of the same COPY declaration are one source.
+  const origins = new Map<string, string>();
+  for (const n of matches) {
+    const key = exact.length ? n.name : "inferred";
+    const source = JSON.stringify(n.origin);
+    if (origins.has(key) && origins.get(key) !== source) return { ids: [] };
+    origins.set(key, source);
+  }
+  return { ids: matches.length > 500 ? [] : matches.map((n) => n.id) };
 }
 export function pathEvidence(impact: FieldImpact) {
   const edges = new Map(impact.edges.map((e) => [e.id, e]));
