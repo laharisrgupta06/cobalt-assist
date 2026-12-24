@@ -1,3 +1,4 @@
+import { inSandbox } from "../src/cobc/docker.js";
 import request from "supertest";
 import { FakeProvider } from "./fake-provider.js";
 import { createApp } from "../src/index.js";
@@ -226,10 +227,16 @@ describe.skipIf(!hasCobc())("Compiled business proof", () => {
           "VALUE ." + rate + ".",
         );
       expect(changes["copybooks/TAXSLAB.cpy"]).toContain("VALUE ." + rate + ".");
-      const result = await validate(
-        { workspace, changes, intent, label: "rate " + rate, source: "patch" },
-        s,
-      );
+      const image = process.env.COBALT_TEST_IMAGE;
+      const req = { workspace, changes, intent, label: "rate " + rate, source: "patch" as const };
+      const result = image
+        ? await inSandbox(image, (baseline) =>
+            inSandbox(image, (candidate) =>
+              validate(req, { ...s, boxes: { baseline, candidate } }),
+            ),
+          )
+        : await validate(req, s);
+      if (image) expect(result.executionMode).toBe("docker");
       const proof = assess(result, criteria, fieldsFor(s));
       expect(proof.compiled).toBe(true);
       expect(proof.regression).toBe("passed");
