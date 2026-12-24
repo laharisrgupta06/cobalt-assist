@@ -48,6 +48,12 @@ const output = (...edits: ReturnType<typeof edit>[]) => ({
 });
 const at55 = "               VARYING SLAB-IX FROM 1 BY 1 UNTIL SLAB-IX > 7";
 describe("v1", () => {
+  it("asks for unsupported policy roots before provider access", async () => {
+    const { send } = await setup(null);
+    expect(
+      (await send("unrelated zebras", { action: "assertions" }).expect(200)).body.clarification,
+    ).toContain("field");
+  });
   it("normalizes provider brackets before verifying the exact range", async () => {
     const { send } = await setup(
       new FakeProvider([{ text: "Computed here【src/TAXCALC.cbl:63-65】." }]),
@@ -105,8 +111,9 @@ describe("v1", () => {
     const e = edit(file, 55, at55, at55.replace("> 7", "> 8"));
     const fake = new FakeProvider([criteria, output(e)].map((o) => ({ text: JSON.stringify(o) })));
     const { send, api, revision, s, c } = await setup(fake);
-    const proposed = (await send("Minimum payment", { action: "assertions" }).expect(200)).body
-      .criteria;
+    const proposed = (
+      await send("Minimum payment using SLAB-RATE", { action: "assertions" }).expect(200)
+    ).body.criteria;
     const { criteriaId } = (
       await api
         .post(path + "/criteria")

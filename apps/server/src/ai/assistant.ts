@@ -198,8 +198,22 @@ async function generate(
     "Literal repair needs failed business checks and approved ranges",
   );
   const policy = compact && fs.some((x) => x.type !== "report");
-  const idx = policy || repair ? indexFor(s, revision) : undefined;
-  const impact = idx && policy ? idx.query(policyQuery(idx, m.instruction, m.scope)) : undefined;
+  const idx = action === "assertions" || repair ? indexFor(s, revision) : undefined;
+  const query =
+    idx && action === "assertions" ? policyQuery(idx, m.instruction, m.scope) : undefined;
+  if (query && !query.ids?.length) {
+    const clarification =
+      "Which field should drive this policy? Specify the exact COBOL field name and its declaring file scope.";
+    return {
+      role: "assistant",
+      action,
+      text: clarification,
+      clarification,
+      citations: [],
+      warnings: [],
+    };
+  }
+  const impact = idx && query ? idx.query(query) : undefined;
   const assignments = policy
     ? assignmentEvidence(s.repo.analysis.files, fs, m.scope ?? [])
     : undefined;
@@ -449,18 +463,12 @@ async function generate(
       (x) => checked(s, x),
       opts,
     );
-    const index = indexFor(s, revision);
     return {
       ...base,
       text: value.intent.description,
       criteria: value,
       meta,
-      policyReview: review(
-        s,
-        index.query(policyQuery(index, m.instruction, m.scope)),
-        value,
-        m.instruction,
-      ),
+      policyReview: review(s, impact!, value, m.instruction),
     };
   }
   if (edit) {
