@@ -24,7 +24,7 @@ import {
   type Selection,
   type UserItem,
 } from "./reducer";
-import { lookupProposals, proposalIds, withProposals } from "./restore";
+import { lookupProposals, ownedBy, proposalIds, withProposals } from "./restore";
 
 export interface MessageContext {
   filePath?: string;
@@ -85,6 +85,9 @@ function writeConsent(workspaceId: string, c: Consent | null) {
   localStorage.setItem(CONSENT_KEY, JSON.stringify(all));
 }
 
+/** The conversation open in this tab, per revision, so a page reload returns to it. */
+const openKey = (s: AiStatus) => `cobalt.openChat.${s.workspaceId}@${s.revision}`;
+
 let seq = 0;
 const nextId = () => `local-${Date.now()}-${++seq}`;
 
@@ -99,6 +102,8 @@ export function useChat(options: ChatOptions = {}) {
   const [consent, setConsent] = useState<Consent | null>(null);
   const [asking, setAsking] = useState<{ text: string; ctx: MessageContext } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Pending proposals whose messages the server no longer keeps (`pendingProposalIds`). */
+  const [earlier, setEarlier] = useState<ProposalV1[]>([]);
   const abort = useRef<AbortController | null>(null);
 
   const refresh = useCallback(async () => {
@@ -131,14 +136,72 @@ export function useChat(options: ChatOptions = {}) {
     });
 
   /** Asks the server for the current state of every proposal in these items (a few local reads). */
-  const syncProposals = async (list: readonly ChatItem[]) => {
+  const syncProposals = async (
+    s: AiStatus,
+    conversationId: string,
+    list: readonly ChatItem[],
+    pending: readonly string[] = [],
+  ) => {
     const ids = proposalIds(list);
-    if (!status || !ids.length) return;
-    const found = await lookupProposals(ids, (id) => v1.proposal(status.workspaceId, id));
+    const older = pending.filter((id) => !ids.includes(id));
+    if (!ids.length && !older.length) return;
+    const found = await lookupProposals(
+      [...ids, ...older],
+      (id) => v1.proposal(s.workspaceId, id),
+      (p) => ownedBy(p, s.workspaceId, conversationId),
+    );
+    // The developer may have moved to another conversation while these were loading.
+    if (latest.current.current !== conversationId) return;
     setItems((xs) => withProposals(xs, found));
+    setEarlier(
+      older.flatMap((id) => {
+        const hit = found.get(id);
+        return hit && "found" in hit ? [hit.found] : [];
+      }),
+    );
   };
-  const latestItems = useRef(items);
-  latestItems.current = items;
+  const latest = useRef({ items, current, earlier });
+  latest.current = { items, current, earlier };
+  const resync = () => {
+    const l = latest.current;
+    if (status && l.current)
+      void syncProposals(
+        status,
+        l.current,
+        l.items,
+        l.earlier.map((p) => p.id),
+      );
+  };
+
+  const load = async (s: AiStatus, id: string) => {
+    const c = await v1.conversation(s.workspaceId, id);
+    const saved = itemsFrom(c);
+    setCurrent(c.id);
+    setItems(saved);
+    setEarlier([]);
+    latest.current = { items: saved, current: c.id, earlier: [] };
+    await syncProposals(s, c.id, saved, c.pendingProposalIds);
+  };
+
+  const reopened = useRef(false);
+  useEffect(() => {
+    if (!status) return;
+    const key = openKey(status);
+    if (!reopened.current) {
+      reopened.current = true;
+      const id = sessionStorage.getItem(key);
+      if (id) {
+        load(status, id).catch((e: unknown) => {
+          if (failureCode(e) === "missing") sessionStorage.removeItem(key);
+          else setStatusError(errText(e));
+        });
+        return;
+      }
+    }
+    if (current) sessionStorage.setItem(key, current);
+    // Loading the saved conversation is started once above; only a change of conversation is recorded here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, current]);
 
   /** `granted`: the user consented in this same event, before React re-rendered with the new state. */
   const run = async (text: string, ctx: MessageContext, bypassCache = false, granted = false) => {
@@ -217,7 +280,7 @@ export function useChat(options: ChatOptions = {}) {
       abort.current = null;
       setBusy(false);
       // A revision or repair replaces its parent, so older cards in this conversation may be closed now.
-      if (ctx.proposalId) void syncProposals(latestItems.current);
+      if (ctx.proposalId) resync();
       v1.conversations(status.workspaceId)
         .then((l) => setConversations(l.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))))
         .catch(() => undefined);
@@ -258,11 +321,7 @@ export function useChat(options: ChatOptions = {}) {
   const open = async (id: string) => {
     if (!status || busy) return;
     try {
-      const c = await v1.conversation(status.workspaceId, id);
-      setCurrent(c.id);
-      const saved = itemsFrom(c);
-      setItems(saved);
-      await syncProposals(saved);
+      await load(status, id);
     } catch (e) {
       setStatusError(errText(e));
     }
@@ -272,6 +331,8 @@ export function useChat(options: ChatOptions = {}) {
     if (busy) return;
     setCurrent(null);
     setItems([]);
+    setEarlier([]);
+    if (status) sessionStorage.removeItem(openKey(status));
   };
 
   const remove = async (id: string) => {
@@ -288,13 +349,14 @@ export function useChat(options: ChatOptions = {}) {
     conversations,
     current,
     items,
+    earlier,
     busy,
     send,
     stop,
     retry,
     open,
     /** Re-reads proposal states after one was accepted or rejected elsewhere in the IDE. */
-    syncProposals: () => void syncProposals(latestItems.current),
+    syncProposals: resync,
     newChat,
     remove,
     consent: consentValid ? consent : null,

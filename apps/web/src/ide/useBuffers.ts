@@ -5,6 +5,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, setDirty } from "../api/client";
+import {
+  editsKey,
+  keptEdits,
+  mergeEdits,
+  parseEdits,
+  withoutSaved,
+  type KeptEdits,
+} from "./keptEdits";
 
 interface Loaded {
   original: string;
@@ -13,19 +21,12 @@ interface Loaded {
 
 type Edits = Record<string, string>;
 
-const storageKey = (scope: string) => `cobalt.edits.${scope}`;
+const readEdits = (scope: string | null): Edits =>
+  scope ? parseEdits(localStorage.getItem(editsKey(scope))) : {};
 
-function readEdits(scope: string | null): Edits {
-  if (!scope) return {};
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(storageKey(scope)) ?? "{}");
-    if (typeof v !== "object" || v === null) return {};
-    return Object.fromEntries(
-      Object.entries(v).filter((e): e is [string, string] => typeof e[1] === "string"),
-    );
-  } catch {
-    return {};
-  }
+function writeEdits(scope: string, edits: Edits) {
+  if (Object.keys(edits).length) localStorage.setItem(editsKey(scope), JSON.stringify(edits));
+  else localStorage.removeItem(editsKey(scope));
 }
 
 /** `scope` identifies the workspace and its revision; null until the server reports it. */
@@ -47,8 +48,13 @@ export function useBuffers(scope: string | null) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const pending = useRef(new Set<string>());
 
+  const written = useRef(store);
   useEffect(() => {
-    if (store.scope) localStorage.setItem(storageKey(store.scope), JSON.stringify(store.edits));
+    const before = written.current;
+    written.current = store;
+    // A new scope's edits were just read from storage, so there is nothing to write yet.
+    if (!store.scope || before.scope !== store.scope || before.edits === store.edits) return;
+    writeEdits(store.scope, mergeEdits(readEdits(store.scope), before.edits, store.edits));
   }, [store]);
 
   const load = useCallback(async (path: string) => {
@@ -96,15 +102,32 @@ export function useBuffers(scope: string | null) {
     [loaded, setEdits],
   );
 
-  const revert = useCallback(
-    (path: string) => setEdits(({ [path]: _, ...rest }) => rest),
-    [setEdits],
-  );
+  /** The file whose local edits the developer was asked about; nothing is discarded until confirmed. */
+  const [asked, setAsked] = useState<string | null>(null);
+  const discarding = asked !== null && asked in edits ? asked : null;
+  const cancelDiscard = useCallback(() => setAsked(null), []);
+  const confirmDiscard = () => {
+    if (discarding !== null) setEdits(({ [discarding]: _, ...rest }) => rest);
+    setAsked(null);
+  };
 
-  /** Drops the stored local edits for this scope (after the server saved them). */
+  /** Unsaved edits stored for earlier revisions of this workspace (see keptEdits.ts). */
+  const [kept, setKept] = useState<KeptEdits[]>([]);
+  useEffect(() => setKept(keptEdits(localStorage, scope)), [scope]);
+  /** Callers confirm first. */
+  const dropKept = () => {
+    for (const k of kept) localStorage.removeItem(k.key);
+    setKept([]);
+  };
+
+  /** Drops this tab's stored edits once the server saved them; another tab's stay. */
   const forget = useCallback(() => {
-    if (store.scope) localStorage.removeItem(storageKey(store.scope));
-  }, [store.scope]);
+    if (store.scope) writeEdits(store.scope, withoutSaved(readEdits(store.scope), store.edits));
+  }, [store]);
+  /** Stores all of this tab's edits again, so a refused save survives a reload whatever others did. */
+  const retain = useCallback(() => {
+    if (store.scope) writeEdits(store.scope, { ...readEdits(store.scope), ...store.edits });
+  }, [store]);
 
   const modified = useMemo(() => {
     const out = new Set(Object.keys(edits));
@@ -116,8 +139,15 @@ export function useBuffers(scope: string | null) {
     load,
     reload,
     edit,
-    revert,
+    /** Asks before discarding a file's local edits; the dialog confirms or cancels. */
+    revert: setAsked,
+    discarding,
+    confirmDiscard,
+    cancelDiscard,
+    kept,
+    dropKept,
     forget,
+    retain,
     modified,
     /** Current text of a loaded file (local edit, else the server's working copy). */
     value: (path: string): string | undefined => edits[path] ?? loaded[path]?.base,

@@ -5,6 +5,7 @@
 import type { MutableRefObject } from "react";
 import type { ProposalV1 } from "../../api/v1";
 import type { ProposalReview } from "../../chat/proposalReview";
+import { isScripted } from "../../chat/origin";
 import { PHASE_LABEL, type Selection } from "../../chat/reducer";
 import type { useChat } from "../../chat/useChat";
 import { proposalFiles } from "../../ide/proposals";
@@ -43,6 +44,7 @@ export function useInlineEditing(d: Deps) {
     scope: d.scope,
     status: chat.status,
     busy: chat.busy,
+    asking: !!chat.asking,
     send: chat.send,
     read: d.read,
     load: d.load,
@@ -52,6 +54,8 @@ export function useInlineEditing(d: Deps) {
     onValidated: d.onValidated,
     onServerChange: d.onServerChange,
     onRejected: chat.syncProposals,
+    conversation: chat.current,
+    openConversation: chat.open,
   });
   d.receive.current = (p) => {
     P.receive(p);
@@ -116,6 +120,8 @@ export function useInlineEditing(d: Deps) {
       loading={P.loading}
       conflicts={P.conflicts}
       notice={P.notice}
+      restored={P.restored}
+      fixture={isScripted(chat.status?.provider ?? "")}
       revising={P.prompt ? null : running}
       onAccept={P.accept}
       onReject={P.reject}

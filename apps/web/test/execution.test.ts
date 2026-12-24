@@ -47,13 +47,22 @@ describe("execution state", () => {
       }
   });
   it("shows isolated execution only while its runner is reachable", () => {
-    const at = (execution: Readiness["execution"]) =>
-      executionOf({ ...base, readiness: { ...ready, execution } });
-    expect(at({ mode: "isolated", docker: "available" }).kind).toBe("isolated");
-    expect(at({ mode: "isolated", docker: "unavailable" }).kind).toBe("docker-unavailable");
-    const d = at({ mode: "reviewed", docker: "unavailable", reason: "daemon not running" });
+    const at = (x: Partial<Readiness>) => executionOf({ ...base, readiness: { ...ready, ...x } });
+    const on = { dockerAvailable: true, isolatedRunnerOperational: true };
+    expect(at({ ...on, mode: "isolated", aiGeneratedExecution: true }).kind).toBe("isolated");
+    // Docker answers, but the runner is not turned on: still reviewed samples only.
+    const off = at({ dockerAvailable: true, mode: "reviewed-only", reason: "disabled" });
+    expect(off.kind).toBe("reviewed-only");
+    expect(off.detail).toMatch(/not turned on/);
+    const d = at({
+      mode: "reviewed-only",
+      dockerAvailable: false,
+      aiGeneratedExecution: false,
+      nativeCompilerAvailable: true,
+      reason: "docker_unavailable",
+    });
+    expect(d.kind).toBe("docker-unavailable");
     expect(d.block).toMatch(/Docker/);
-    expect(d.detail).toBe("daemon not running");
     expect(d.sample).toBe(true);
   });
   it("blocks validation without a compiler and quotes the server", () => {
@@ -197,6 +206,21 @@ describe("policy scope", () => {
       "copybooks/TAXSLAB.cpy",
       "src/TAXCALC.cbl",
     ]);
+  });
+  it("adds the files that declare the policy's fields, which the server needs in scope", () => {
+    const withCopies = {
+      ...repo,
+      programs: [
+        { ...repo.programs[0]!, id: "TAXCALC", file: "src/TAXCALC.cbl", copies: ["TAXSLAB"] },
+      ],
+    };
+    const m = { text: "Minimum using SLAB-RATE", filePath: "src/TAXCALC.cbl" };
+    const both = ["src/TAXCALC.cbl", "copybooks/TAXSLAB.cpy"];
+    expect(policyScope(m, withCopies, files, () => src)).toEqual(both);
+    const declared = (n: string) => (n === "SLAB-RATE" ? "copybooks/TAXSLAB.cpy" : undefined);
+    expect(policyScope(m, { ...repo, programs: [] }, files, () => src, declared)).toEqual(both);
+    // With nothing pointed at, the server searches every file.
+    expect(policyScope({ text: m.text }, repo, files, () => src, declared)).toEqual([]);
   });
   it("drops paths outside the project", () => {
     expect(at({ text: "x", scope: ["../secret.cpy", "src/FORM16.cbl"] })).toEqual([

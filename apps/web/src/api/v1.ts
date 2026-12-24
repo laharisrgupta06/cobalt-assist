@@ -45,14 +45,17 @@ export interface Readiness {
   configured: boolean;
   models: unknown;
   /**
-   * Proposed for the isolated runner; no server sends it yet. While it is absent the UI never shows
-   * isolated execution or a Docker state.
+   * Execution permissions from the project server with the Docker runner (docs/ISOLATED_EXECUTION.md on
+   * feat/workspace-execution). Absent on servers without it; the UI then never claims isolation.
    */
-  execution?: {
-    mode: "isolated" | "reviewed" | "none";
-    docker?: "available" | "unavailable";
-    reason?: string;
-  };
+  mode?: "isolated" | "reviewed-only" | "analysis";
+  dockerAvailable?: boolean;
+  isolatedRunnerOperational?: boolean;
+  nativeCompilerAvailable?: boolean;
+  reviewedSampleExecution?: boolean;
+  aiGeneratedExecution?: boolean;
+  /** Why the isolated runner is not in use (a short code). */
+  reason?: string | null;
 }
 
 const BASE = "/ai/v1";

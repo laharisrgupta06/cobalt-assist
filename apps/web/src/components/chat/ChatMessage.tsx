@@ -17,6 +17,7 @@ import {
 import { Button } from "../../ui/Button";
 import { Spinner } from "../../ui/Feedback";
 import type { MessageContext } from "../../chat/useChat";
+import { originOf } from "../../chat/origin";
 import { CriteriaCard, ImpactCard, ProposalCard } from "./AnswerParts";
 import {
   Clarification,
@@ -193,7 +194,7 @@ export function AssistantMessage({
           ))}
         </ul>
       ) : null}
-      {a ? <Provenance a={a} last={last} onRetry={onRetry} /> : null}
+      {a ? <Provenance a={a} restored={!!item.restored} last={last} onRetry={onRetry} /> : null}
     </div>
   );
 }
@@ -209,14 +210,17 @@ function NotKept({ children }: { children: React.ReactNode }) {
 
 function Provenance({
   a,
+  restored,
   last,
   onRetry,
 }: {
   a: NonNullable<AssistantItem["answer"]>;
+  restored: boolean;
   last: boolean;
   onRetry: () => void;
 }) {
   const m = a.meta;
+  const origin = originOf(m);
   const cachedAt = m?.cachedAt ? new Date(m.cachedAt).toLocaleString() : null;
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-3">
@@ -224,13 +228,30 @@ function Provenance({
       {m ? (
         <>
           <span>· {m.model}</span>
+          {origin === "fixture" ? (
+            <span
+              className="rounded-sm border border-hazard/60 px-1 text-hazard"
+              title="Returned by a scripted test provider. No AI model was asked."
+            >
+              test fixture, not AI
+            </span>
+          ) : null}
           {m.cached ? (
-            <span className="rounded-sm border border-warn/50 px-1 text-warn">
+            <span
+              className="rounded-sm border border-warn/50 px-1 text-warn"
+              title="An earlier reply to the same request, returned without asking the model again."
+            >
               cached{cachedAt ? ` ${cachedAt}` : ""}
             </span>
-          ) : (
-            <span>· live</span>
-          )}
+          ) : origin === "live" ? (
+            <span
+              className="rounded-sm border border-ok/50 px-1 text-ok"
+              title="The model generated this reply for this request."
+            >
+              live
+            </span>
+          ) : null}
+          {restored ? <span>· from saved conversation</span> : null}
           {!m.cached && !a.timings ? <span>· {(m.durationMs / 1000).toFixed(1)} s</span> : null}
         </>
       ) : (

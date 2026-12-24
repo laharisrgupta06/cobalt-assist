@@ -53,7 +53,10 @@ export function WorkspaceNotice({ save }: { save: WorkspaceSave }) {
         >
           <span className="min-w-0 flex-1">
             A newer revision was saved elsewhere. Reload to work on it
-            {save.count ? "; download your unsaved edits first, they will not carry over" : ""}.
+            {save.count
+              ? "; your unsaved edits stay in this browser but will not be in the open files, so download them first"
+              : ""}
+            .
           </span>
           {save.count ? (
             <Button size="sm" variant="ghost" icon={Download} onClick={save.keep}>

@@ -19,6 +19,10 @@ interface Props {
   loading: string[];
   conflicts: string[];
   notice: string | null;
+  /** Brought back after a page reload. */
+  restored: boolean;
+  /** Written by a scripted test provider, so it must not be called an AI proposal. */
+  fixture: boolean;
   revising: string | null;
   onAccept: () => void;
   onReject: () => void;
@@ -47,7 +51,9 @@ export function ProposalBar(p: Props) {
     >
       <div className="flex flex-wrap items-center gap-2">
         <Sparkles size={14} strokeWidth={1.75} aria-hidden className="text-accent" />
-        <span className="font-semibold text-ink">AI proposal</span>
+        <span className="font-semibold text-ink">
+          {p.fixture ? "Test fixture proposal, not AI" : "AI proposal"}
+        </span>
         {stats ? (
           <span className="font-mono text-xs">
             <span className="text-ok">+{stats.added}</span>{" "}
@@ -124,6 +130,11 @@ export function ProposalBar(p: Props) {
           <CircleAlert size={13} strokeWidth={1.75} aria-hidden className="mt-px shrink-0" />
           {p.conflicts.map(name).join(", ")} changed since the AI read{" "}
           {p.conflicts.length > 1 ? "them" : "it"}. Accepting is blocked; reject and ask again.
+        </p>
+      ) : null}
+      {p.restored && !p.notice ? (
+        <p role="status" className="mt-1 text-xs text-ink-2">
+          Restored after the page reloaded. Nothing was applied; validate it again before accepting.
         </p>
       ) : null}
       {p.notice ? (

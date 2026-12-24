@@ -17,6 +17,8 @@ interface Options {
   busy: boolean;
   /** Clears the stored local edits once the server holds them. */
   forget: () => void;
+  /** Stores the local edits again when a save was refused. */
+  retain: () => void;
 }
 
 export type SaveState =
@@ -24,7 +26,7 @@ export type SaveState =
   | { kind: "saving" | "restoring" }
   | { kind: "error"; message: string; stale: boolean };
 
-export function useWorkspaceSave({ revision, edits, busy, forget }: Options) {
+export function useWorkspaceSave({ revision, edits, busy, forget, retain }: Options) {
   const [state, setState] = useState<SaveState>({ kind: "idle" });
   /** Saved changes differ from the protected original (from GET /workspace). */
   const [modified, setModified] = useState(false);
@@ -55,18 +57,19 @@ export function useWorkspaceSave({ revision, edits, busy, forget }: Options) {
         window.location.reload();
       } catch (e) {
         const stale = e instanceof ApiError && e.status === 409;
+        if (kind === "saving") retain();
         setState({
           kind: "error",
           stale,
           message: stale
-            ? "Someone saved a newer revision first. Your edits were not saved and are still in this tab: download them, then reload."
+            ? "Someone saved a newer revision first. Your edits were not saved. They are still in this browser: download them, then reload."
             : e instanceof Error
               ? e.message
               : String(e),
         });
       }
     },
-    [forget],
+    [forget, retain],
   );
 
   const canSave = !!revision && count > 0 && !working && !busy;
