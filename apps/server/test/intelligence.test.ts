@@ -222,6 +222,14 @@ describe("v1", () => {
     const q = (await send("Revise it", { proposalId: p.id }).expect(200)).body.proposal;
     expect(q.parentId).toBe(p.id);
     const restored = request(createApp(s));
+    const history = (await restored.get(conversations + "/" + q.conversationId).expect(200)).body;
+    expect(history.pendingProposalIds).toEqual([q.id]);
+    expect(history.messages.at(-1).proposal).toMatchObject({
+      id: q.id,
+      status: "pending",
+      diff: q.diff,
+    });
+    expect(history.messages[1].proposal).toBeUndefined();
     expect((await restored.get(path + "/proposals/" + q.id).expect(200)).body.diff).toEqual(q.diff);
     expect((await api.get(path + "/proposals/" + p.id)).body.status).toBe("superseded");
     await api

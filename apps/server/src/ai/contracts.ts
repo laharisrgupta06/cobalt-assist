@@ -92,6 +92,7 @@ export interface ContextInfo {
   dropped: number;
 }
 export interface Turn {
+  proposal?: import("./drafts.js").ProposalV1;
   verification?: { source: "verified" | "unverified"; interpretation: boolean };
   role: "user" | "assistant";
   text: string;
@@ -112,6 +113,7 @@ export interface Conversation {
   messages: Turn[];
   summary: string;
   proposals: string[];
+  pendingProposalIds?: string[];
   lastValidation?: Pick<ValidationResult, "runId" | "verdict">;
 }
 export interface Draft {
