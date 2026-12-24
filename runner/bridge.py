@@ -16,11 +16,41 @@ def require(condition):
 
 
 def verify_network():
-    # Require both views to agree. Extra interfaces still block the runner.
-    sysfs = sorted(os.listdir("/sys/class/net"))
-    namespace = sorted(name for _, name in socket.if_nameindex())
-    if sysfs != ["lo"] or namespace != ["lo"]:
-        raise ValueError(f"loopback only required: sysfs={sysfs!r}, namespace={namespace!r}")
+    allowed = {
+        "tunl0": 768, "gre0": 778, "gretap0": 1, "erspan0": 1,
+        "ip_vti0": 768, "ip6_vti0": 769, "sit0": 776, "ip6tnl0": 769, "ip6gre0": 823,
+    }
+    root = Path("/sys/class/net")
+    sysfs = set(os.listdir(root)) - {"bonding_masters"}
+    namespace = {name for _, name in socket.if_nameindex()}
+    require(sysfs == namespace)
+    require("lo" in namespace)
+    for name in namespace - {"lo"}:
+        require(name in allowed)
+        interface = root / name
+        flags = int((interface / "flags").read_text().strip(), 16)
+        device_type = int((interface / "type").read_text().strip())
+        state = (interface / "operstate").read_text().strip()
+        require(not (flags & 0x1))
+        require(device_type == allowed[name])
+        require(state == "down")
+    for line in Path("/proc/net/route").read_text().splitlines()[1:]:
+        require(line.split()[0] == "lo")
+    for line in Path("/proc/net/ipv6_route").read_text().splitlines():
+        require(line.split()[-1] == "lo")
+    for line in Path("/proc/net/if_inet6").read_text().splitlines():
+        fields = line.split()
+        require(fields[-1] == "lo")
+        require(fields[0] == "0" * 31 + "1")
+    import ipaddress
+    previous = None
+    for line in Path("/proc/net/fib_trie").read_text().splitlines():
+        if "host LOCAL" in line:
+            require(previous is not None)
+            require(previous.is_loopback)
+        match = re.search(r"\b\d+\.\d+\.\d+\.\d+\b", line)
+        if match:
+            previous = ipaddress.IPv4Address(match.group())
 
     # UDP connect performs a route lookup without sending data. Fail on ambiguous errors.
     for family, address in [(socket.AF_INET, "192.0.2.1"), (socket.AF_INET6, "2001:db8::1")]:

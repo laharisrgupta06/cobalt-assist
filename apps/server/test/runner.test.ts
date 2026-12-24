@@ -1,7 +1,7 @@
 import { it, expect, vi } from "vitest";
 import request from "supertest";
 import { projectApp } from "../src/workspace/projects.js";
-import { isolation, supported, inSandbox } from "../src/cobc/docker.js";
+import { isolation, supported, inSandbox, localDockerHost } from "../src/cobc/docker.js";
 import { testEnv, hasCobc } from "./helpers.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -91,4 +91,23 @@ it("separates declared configuration from import permission", async () => {
     .post(prefix + "/execution/compile")
     .send({ revision: body.revision })
     .expect(403);
+});
+
+it("finds the per-user Desktop socket even with an empty Docker client config", () => {
+  const exists = vi.fn((path: string) => path === "/Users/test/.docker/run/docker.sock");
+  expect(localDockerHost("", "darwin", "/Users/test", exists)).toBe(
+    "unix:///Users/test/.docker/run/docker.sock",
+  );
+  expect(localDockerHost("", "darwin", "/Users/other", exists)).toBeUndefined();
+  expect(localDockerHost("", "linux", "/Users/test", exists)).toBeUndefined();
+});
+it("respects explicit Unix sockets and refuses remote daemon overrides", () => {
+  const exists = vi.fn(() => true);
+  expect(localDockerHost("unix:///custom.sock", "darwin", "/Users/test", exists)).toBe(
+    "unix:///custom.sock",
+  );
+  expect(() => localDockerHost("tcp://remote:2375", "darwin", "/Users/test", exists)).toThrow(
+    /Unix socket/,
+  );
+  expect(exists).not.toHaveBeenCalled();
 });

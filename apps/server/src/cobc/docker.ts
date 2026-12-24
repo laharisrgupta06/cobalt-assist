@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Manifest } from "@cobalt/core";
 import type { JobRun } from "../characterize/job-runner.js";
@@ -36,16 +36,36 @@ export class RunnerError extends Error {
   }
 }
 
+// Resolve the local endpoint before redacting HOME and DOCKER_CONFIG.
+// Docker Desktop on macOS can run without /var/run/docker.sock.
+export function localDockerHost(
+  host = process.env.DOCKER_HOST,
+  platform = process.platform,
+  home = homedir(),
+  isSocket = (path: string) => statSync(path, { throwIfNoEntry: false })?.isSocket() === true,
+): string | undefined {
+  if (host) {
+    if (!host.startsWith("unix:///"))
+      throw new RunnerError("docker_host", "A local Docker Unix socket is required");
+    return host;
+  }
+  if (platform === "darwin") {
+    const socket = join(home, ".docker", "run", "docker.sock");
+    if (isSocket(socket)) return "unix://" + socket;
+  }
+  return undefined;
+}
+
 // Empty config prevents Docker client proxy variables/credentials entering the container.
 async function cli(args: string[], timeout: number, input?: string, maxBuffer = 256 * 1024) {
+  const host = localDockerHost();
   const dir = mkdtempSync(join(tmpdir(), "cobalt-cli-"));
   const start = Date.now();
-  const host = process.env.DOCKER_HOST;
   const env = {
     PATH: process.env.PATH,
     HOME: dir,
     DOCKER_CONFIG: dir,
-    ...(host?.startsWith("unix:///") ? { DOCKER_HOST: host } : {}),
+    ...(host ? { DOCKER_HOST: host } : {}),
   };
   try {
     return await new Promise<{
