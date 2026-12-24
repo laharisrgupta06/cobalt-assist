@@ -89,17 +89,20 @@ export const v1 = {
     query: FieldQuery,
     criteria: Criteria,
     decisions?: FieldDecision[],
+    reviewId?: string,
   ) =>
     post<PolicyReview & { draftCriteria?: Criteria }>(`${ws(workspaceId)}/lineage/review`, {
       revision,
       query,
+      reviewId,
       criteria,
       ...(decisions ? { decisions } : {}),
     }),
-  confirmCriteria: (workspaceId: string, revision: string, criteria: Criteria) =>
+  confirmCriteria: (workspaceId: string, revision: string, criteria: Criteria, reviewId?: string) =>
     post<{ criteriaId: string }>(`${ws(workspaceId)}/criteria`, {
       revision,
       confirmed: true,
+      reviewId,
       criteria,
     }),
 };

@@ -89,7 +89,15 @@ export function usePolicyReview(status: AiStatus | null) {
 
   const open = useCallback(
     (criteria: Criteria, review: PolicyReview) => {
-      setS({ criteria, review, decisions: {} });
+      setS({
+        criteria,
+        review,
+        decisions: Object.fromEntries(
+          (review.decisions ?? []).map(({ key, accept, reason }) => [key, { accept, reason }]),
+        ),
+        draft: review.draftCriteria,
+        criteriaId: review.criteriaId,
+      });
       if (!status || !review.roots.length) return;
       v1.lineage(status.workspaceId, status.revision, { ids: review.roots })
         .then((reach) => setS((p) => (p && p.review === review ? { ...p, reach } : p)))
@@ -158,6 +166,7 @@ export function usePolicyReview(status: AiStatus | null) {
         { ids: s.review.roots },
         s.criteria,
         decisions,
+        s.review.reviewId,
       );
       patch({
         busy: undefined,
@@ -174,7 +183,12 @@ export function usePolicyReview(status: AiStatus | null) {
     if (!s?.draft || !status) return;
     patch({ busy: "confirm", error: undefined });
     try {
-      const r = await v1.confirmCriteria(status.workspaceId, status.revision, s.draft);
+      const r = await v1.confirmCriteria(
+        status.workspaceId,
+        status.revision,
+        s.draft,
+        s.review.reviewId,
+      );
       patch({ busy: undefined, criteriaId: r.criteriaId });
     } catch (e) {
       patch({ busy: undefined, error: msg(e) });

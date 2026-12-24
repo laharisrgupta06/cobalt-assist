@@ -92,6 +92,13 @@ export interface ContextInfo {
   dropped: number;
 }
 export interface Turn {
+  criteria?: Criteria;
+  policyReview?: ReturnType<typeof import("./lineage.js").review> & {
+    reviewId?: string;
+    decisions?: z.infer<typeof import("./lineage.js").decisionZ>[];
+    draftCriteria?: Criteria;
+    criteriaId?: string;
+  };
   proposal?: import("./drafts.js").ProposalV1;
   verification?: { source: "verified" | "unverified"; interpretation: boolean };
   role: "user" | "assistant";

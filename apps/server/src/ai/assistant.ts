@@ -29,14 +29,11 @@ import type { ChatMessage } from "./provider.js";
 import { LlmUnavailableError } from "./llm.js";
 
 export type Answer = Turn & {
-  policyReview?: ReturnType<typeof review>;
   timings?: Trace;
   clarification?: string;
   scopeExpansionRequired?: boolean;
   reason?: string;
   suggestedTargets?: string[];
-  criteria?: Criteria;
-  proposal?: ProposalV1;
   impact?: ReturnType<typeof impactSummary>;
 };
 export type Emit = <K extends EventName>(event: K, data: StreamPayloads[K]) => void;
