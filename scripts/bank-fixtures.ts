@@ -27,3 +27,8 @@ export function bankFixtures(minimum = 100000n) {
   });
   return { ACCOUNTS: accounts.join("\n") + "\n", TRANSACTIONS: transactions.join("\n") + "\n" };
 }
+
+// Only the checkout's CRLF delimiter can differ. Keep record bytes, order and final LF exact.
+export function fixtureText(text: string) {
+  return text.replaceAll("\r\n", "\n");
+}
