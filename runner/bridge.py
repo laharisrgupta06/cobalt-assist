@@ -1,4 +1,5 @@
 """Fixed operations for a single disposable container. No command interpreter."""
+import errno
 import json
 import os
 from pathlib import Path
@@ -14,19 +15,37 @@ def require(condition):
         raise ValueError("runner invariant failed")
 
 
+def verify_network():
+    # Require both views to agree. Extra interfaces still block the runner.
+    sysfs = sorted(os.listdir("/sys/class/net"))
+    namespace = sorted(name for _, name in socket.if_nameindex())
+    if sysfs != ["lo"] or namespace != ["lo"]:
+        raise ValueError(f"loopback only required: sysfs={sysfs!r}, namespace={namespace!r}")
+
+    # UDP connect performs a route lookup without sending data. Fail on ambiguous errors.
+    for family, address in [(socket.AF_INET, "192.0.2.1"), (socket.AF_INET6, "2001:db8::1")]:
+        try:
+            sock = socket.socket(family, socket.SOCK_DGRAM)
+        except OSError as error:
+            if family == socket.AF_INET6 and error.errno == errno.EAFNOSUPPORT:
+                continue
+            raise
+        with sock:
+            try:
+                sock.connect((address, 9))
+            except OSError as error:
+                if error.errno not in (errno.ENETUNREACH, errno.EHOSTUNREACH):
+                    raise
+            else:
+                raise ValueError(f"external route available for {family.name}")
+
+
 def probe():
     require(os.getuid() == os.getgid() == 65534)
     require(not Path("/var/run/docker.sock").exists())
     require(os.statvfs("/").f_flag & os.ST_RDONLY)
     require(os.statvfs("/work").f_blocks * os.statvfs("/work").f_frsize <= 96 << 20)
-    require(set(os.listdir("/sys/class/net")) <= {"lo"})
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        try:
-            s.connect(("192.0.2.1", 9))  # routing lookup only
-        except OSError:
-            pass
-        else:
-            raise ValueError("external route available")
+    verify_network()
     status = dict(line.split(":", 1) for line in Path("/proc/self/status").read_text().splitlines() if ":" in line)
     require(int(status["CapEff"], 16) == 0 and int(status["NoNewPrivs"]) == 1 and int(status["Seccomp"]) == 2)
     cg = Path("/sys/fs/cgroup")
