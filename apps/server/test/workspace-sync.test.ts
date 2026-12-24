@@ -58,16 +58,23 @@ it("reindexes manual edits, preserves origins, rejects stale calls and survives 
   expect(await get("working")).toBe(read(path));
   expect((await restarted.get(v1 + "/status")).body.revision).not.toBe(revision);
 }, 30000);
-it.skipIf(!hasCobc())(
+const testImage = process.env.COBALT_TEST_IMAGE;
+it.skipIf(!testImage && !hasCobc())(
   "runs a scripted v1 banking proposal through real lineage, compiler, assertions and approval",
   async () => {
     const { cfg } = testEnv();
+    if (testImage) {
+      cfg.COBALT_RUNNER_IMAGE = testImage;
+      cfg.COBC_PATH = "absent-native-compiler";
+    }
     for (const [dataset, content] of Object.entries(bankFixtures()))
       expect(content).toBe(read("data/" + dataset + ".dat"));
     const originalText = read(file).split("\n")[10]!;
     const replacement = [
       originalText,
-      '               IF ACCT-KIND = "S" AND ACCT-BAL - TX-AMT < 1000',
+      testImage
+        ? '               IF ACCT-KIND = "S" AND ACCT-BAL - TX-AMT < 1000.00'
+        : '               IF ACCT-KIND = "S" AND ACCT-BAL - TX-AMT < 1000',
       "                   GOBACK",
       "               END-IF",
     ].join("\n");
@@ -131,6 +138,7 @@ it.skipIf(!hasCobc())(
     expect(JSON.stringify(lineage)).toContain("ACCT-BAL");
     const url = "/proposals/" + proposal.id;
     const assessment = await post(url + "/validate");
+    if (testImage) expect(assessment.result.executionMode).toBe("docker");
     expect(assessment.verdict, JSON.stringify(assessment.assertions)).toBe("pass");
     expect(assessment.result.characterization.counts).toMatchObject({
       expected: 2,
