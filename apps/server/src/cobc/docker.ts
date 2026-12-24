@@ -213,7 +213,13 @@ export class Sandbox {
       job.steps.push({ ...r, step: step.step, executable: step.executable, skipped: false });
       if (r.timedOut || r.exitCode !== 0) return job;
     }
-    const data: unknown = JSON.parse(await this.bridge("outputs", [...paths, ...traces]));
+    const response = await this.bridge("outputs", [...paths, ...traces]);
+    let data: unknown;
+    try {
+      data = JSON.parse(response);
+    } catch {
+      throw new RunnerError("output_invalid", "Malformed output response");
+    }
     if (!data || typeof data !== "object")
       throw new RunnerError("output_invalid", "Invalid dataset response");
     const files = data as Record<string, unknown>;
