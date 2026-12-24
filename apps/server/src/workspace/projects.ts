@@ -97,14 +97,11 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
     });
   });
   const approved: { request: string; intent: unknown; changes: Record<string, string> }[] = [];
-  const allowed = (changes: Record<string, string>) =>
-    !!scenario &&
-    store.head().clean &&
-    fingerprint(ws.baseline) === fingerprint(s.cfg.DEMO_REPO) &&
-    approved.some((a) => isDeepStrictEqual(changes, a.changes));
   const image = s.cfg.COBALT_RUNNER_IMAGE;
   const reviewedBaseline = () =>
     !!scenario && store.head().clean && fingerprint(ws.baseline) === fingerprint(s.cfg.DEMO_REPO);
+  const allowed = (changes: Record<string, string>) =>
+    reviewedBaseline() && approved.some((a) => isDeepStrictEqual(changes, a.changes));
   const capabilities = async (native: string) => {
     const status = await probe(image);
     store.current(revision);
@@ -151,7 +148,14 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
       return result;
     }
     store.current(revision);
-    if (!allowed(req.changes))
+    if (
+      !allowed(req.changes) ||
+      (req.source === "manual" &&
+        !approved.some(
+          (a) =>
+            isDeepStrictEqual(a.intent, req.intent) && isDeepStrictEqual(a.changes, req.changes),
+        ))
+    )
       throw new Fault(
         403,
         "restricted",
@@ -183,6 +187,7 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
     const intent = intentZ.parse(q.body.intent);
     const issues = checkIntent(intent, s);
     if (issues.length) throw new Fault(400, "intent", issues.join(", "));
+    if (!scenario) throw new Fault(403, "restricted", "Imported projects are analysis only");
     const result = await controlled(
       { workspace: ws, source: "manual", label: "Manual preview", changes: q.body.changes, intent },
       s,

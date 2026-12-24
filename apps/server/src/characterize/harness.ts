@@ -6,7 +6,7 @@ import type { Proposal } from "../ai/tasks/change.js";
  * run job chain on both → compare outputs field by field → classify against the change intent.
  */
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   analyzeRepo,
@@ -141,18 +141,35 @@ async function cachedBuild(
   return { bin: join(dir, "bin"), results };
 }
 
+interface ValidationDeps {
+  cfg: Config;
+  manager: WorkspaceManager;
+  boxes?: { baseline: Sandbox; candidate: Sandbox };
+}
 export async function validate(
   req: ValidationRequest,
-  deps: {
-    cfg: Config;
-    manager: WorkspaceManager;
-    boxes?: { baseline: Sandbox; candidate: Sandbox };
-  },
+  deps: ValidationDeps,
   onEvent: (e: StageEvent) => void = () => {},
 ): Promise<ValidationResult> {
-  const { cfg, manager, boxes } = deps;
+  const run = deps.manager.newRun();
+  try {
+    return await validateRun(req, deps, onEvent, run);
+  } finally {
+    if (deps.boxes) {
+      for (const side of ["baseline", "candidate"])
+        rmSync(join(run.dir, side), { force: true, recursive: true });
+    }
+  }
+}
+
+async function validateRun(
+  req: ValidationRequest,
+  deps: ValidationDeps,
+  onEvent: (e: StageEvent) => void,
+  run: ReturnType<WorkspaceManager["newRun"]>,
+): Promise<ValidationResult> {
+  const { cfg, boxes } = deps;
   const ws = req.workspace;
-  const run = manager.newRun();
   const stages: StageEvent[] = [];
   const emit = (e: StageEvent): void => {
     stages.push(e);
