@@ -171,13 +171,26 @@ no AI credits were used, and the answers below are fixtures, not AI output. No b
 | Repeated revision         | The server answered 422 `invalid_output`; shown with Retry, proposal unchanged                                                                                                                                           |
 | Policy review recovery    | Decisions, reasons, the reviewed draft and the confirmation came back after a reload. A confirmed review is read-only                                                                                                    |
 | Clarification             | Shown for a policy whose field the server could not place                                                                                                                                                                |
-| Answer labels             | live, cached with its time, or test fixture; "from saved conversation" on restored ones. The live label is unit-tested only                                                                                              |
+| Answer labels             | live, cached with its time, or test fixture; "from saved conversation" on restored ones. The live label was seen in the live run below                                                                                   |
 
 - **`/policy` scope.** Phase 5C looks for a policy's field only inside a non-empty `scope`. With only a program attached,
   "using SLAB-RATE" was answered with a clarification, because the field is declared in TAXSLAB. The UI now also
   sends the files that declare the named fields, or else the attached program's copybooks.
 - **Limits.** A review traced with "Trace from file" has no `reviewId`, so the server does not save its decisions.
   Fixture answers are recognised by provider id (`fake`, `mock`, ...), because the server sends no explicit flag.
+
+#### Live AI check of the Phase 5C fixes (24 Dec, Groq, bundled Payroll source only)
+
+Run on `bdc4e05` with five live model calls, none cached. Nothing was applied; the test conversations and their
+proposals were deleted afterwards. One run per check, so a pass is not a guarantee.
+
+| Check                       | Result                                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PIC` alignment on a rename | **Fixed.** `WS-PORTION` to `WS-SLAB-PORTION` changed one line and `PIC` kept its column (gpt-oss-120b)                                           |
+| Vague `/policy`             | **Fixed.** "Make high earners pay more tax" returned a clarification with no model call                                                          |
+| Insert a comment line       | **Not fixed.** Asked for a wider scope both as a revision and as a fresh edit (gpt-oss-120b)                                                     |
+| Vague `/edit`               | **Not fixed.** "Change the rate to the new value" proposed `VALUE <NEW-RATE>`, which is not valid COBOL, with no clarification (gpt-oss-20b)     |
+| Source labels               | **Not fixed.** The explanation wrote "Evidence: S4 lines 41-50" without brackets, so it had no citations and was marked unverified (gpt-oss-20b) |
 
 ## Checks
 
@@ -218,9 +231,13 @@ no AI credits were used, and the answers below are fixtures, not AI output. No b
 1. ~~Policy without roots~~ **Done in the UI:** `scope` is sent automatically when files are known.
 2. ~~Conversation persistence~~ **Done** in Phase 5C: proposals, criteria and policy reviews are stored, and the UI
    restores them.
-3. **Reported fixed in Phase 5C, not checked again live** to save credits: `PIC` alignment on renames, bare source
-   labels such as "S2", inserting a line without a wider scope, and vague requests getting invented values. The
-   policy clarification was seen in the browser; the others need one short live run.
+3. **Three AI fixes still needed** (live check, 24 Dec evening). `PIC` alignment and vague policies are fixed.
+   - **Inserting a line:** `targetPrompt` in `ai/constrained.ts` says "Do not add terminators, enclosing statements or
+     comments", which is the likely reason the model asks for a wider scope instead.
+   - **Vague edits:** the edit output has no clarification field, only `scopeExpansionRequired`. Placeholders such as
+     `<NEW-RATE>` could also be refused.
+   - **Bare labels:** `resolveSnippets` in `ai/assistant.ts` matches only bracketed labels, not "S2" or
+     "S4 lines 41-50".
 4. **Optional:** an explicit fixture flag in `meta`, and a `reviewId` for reviews from `POST /lineage/review` without one.
 
 ### Frontend still to do
