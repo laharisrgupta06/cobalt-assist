@@ -210,8 +210,12 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
   const read = (file: string) => readFileSync(join(scenario, file), "utf8");
   const draft = (name: string) => {
     const changes: Record<string, string> = {};
-    for (const fp of parsePatch(read(name)))
-      changes[fp.path] = applyFilePatch(s.manager.readFile(store.source, "baseline", fp.path), fp);
+    for (const fp of parsePatch(read(name))) {
+      const source = s.manager.readFile(store.source, "baseline", fp.path);
+      const patched = applyFilePatch(source, fp);
+      // Match AI v1's source EOL convention on the trusted draft only. Keep submitted bytes exact.
+      changes[fp.path] = source.includes("\r\n") ? patched.replaceAll("\n", "\r\n") : patched;
+    }
     const intent = JSON.parse(read("intent.json"));
     return { request: intent.description, intent, changes };
   };

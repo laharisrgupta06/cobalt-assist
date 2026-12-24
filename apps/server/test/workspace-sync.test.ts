@@ -1,4 +1,4 @@
-import { bankFixtures } from "../../../scripts/bank-fixtures.js";
+import { bankFixtures, fixtureText } from "../../../scripts/bank-fixtures.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { it, expect } from "vitest";
@@ -58,18 +58,30 @@ it("reindexes manual edits, preserves origins, rejects stale calls and survives 
   expect(await get("working")).toBe(read(path));
   expect((await restarted.get(v1 + "/status")).body.revision).not.toBe(revision);
 }, 30000);
+it("compares banking fixtures exactly except for CRLF record separators", () => {
+  for (const [name, generated] of Object.entries(bankFixtures())) {
+    expect(fixtureText(read("data/" + name + ".dat"))).toBe(generated);
+    expect(fixtureText(generated.replaceAll("\n", "\r\n"))).toBe(generated);
+    for (const changed of [
+      generated.replace("0001", "0002"),
+      generated.replace("\n", " \n"),
+      generated.replace("\n", "\r"),
+      generated.slice(0, -1),
+      generated + "\n",
+    ])
+      expect(fixtureText(changed)).not.toBe(generated);
+  }
+});
 const testImage = process.env.COBALT_TEST_IMAGE;
 it.skipIf(!testImage && !hasCobc())(
   "runs a scripted v1 banking proposal through real lineage, compiler, assertions and approval",
   async () => {
     const { cfg } = testEnv();
+    cfg.COBALT_RUNNER_IMAGE = testImage;
     if (testImage) {
-      cfg.COBALT_RUNNER_IMAGE = testImage;
       cfg.COBC_PATH = "absent-native-compiler";
     }
-    for (const [dataset, content] of Object.entries(bankFixtures()))
-      expect(content).toBe(read("data/" + dataset + ".dat"));
-    const originalText = read(file).split("\n")[10]!;
+    const originalText = read(file).split(/\r?\n/)[10]!;
     const replacement = [
       originalText,
       testImage
@@ -134,11 +146,20 @@ it.skipIf(!testImage && !hasCobc())(
       filePath: file,
       criteriaId,
     });
+    const reviewed = (await api.get(prefix + "/change/draft").expect(200)).body.changes;
+    if (testImage) expect(proposal.changes).not.toEqual(reviewed);
+    else expect(proposal.changes).toEqual(reviewed);
     const lineage = await post("/lineage", { proposalId: proposal.id });
     expect(JSON.stringify(lineage)).toContain("ACCT-BAL");
     const url = "/proposals/" + proposal.id;
     const assessment = await post(url + "/validate");
-    if (testImage) expect(assessment.result.executionMode).toBe("docker");
+    expect(assessment.result.executionMode).toBe(testImage ? "docker" : "native");
+    expect(assessment).toMatchObject({
+      compiled: true,
+      executed: true,
+      business: "passed",
+      regression: "passed",
+    });
     expect(assessment.verdict, JSON.stringify(assessment.assertions)).toBe("pass");
     expect(assessment.result.characterization.counts).toMatchObject({
       expected: 2,
@@ -146,7 +167,17 @@ it.skipIf(!testImage && !hasCobc())(
       unexpected: 0,
       missingExpected: 0,
     });
+    await post(url + "/accept", { confirmed: true, runId: "unrelated" }, 409);
     await post(url + "/accept", { confirmed: true, runId: assessment.result.runId });
+    const saved = async (side: string) =>
+      (
+        await api
+          .get(prefix + "/files/content")
+          .query({ path: file, side })
+          .expect(200)
+      ).body.content;
+    expect(await saved("working")).toBe(proposal.changes[file]);
+    expect(await saved("baseline")).toBe(read(file));
     expect((await api.get(v1 + "/status")).body.revision).not.toBe(revision);
     await post(url + "/validate", {}, 409);
     expect((await api.get(prefix + "/export")).body.changes).toEqual(proposal.changes);
