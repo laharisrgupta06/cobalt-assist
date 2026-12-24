@@ -4,11 +4,12 @@
  * validation log. Logs are shown verbatim; absent data says "not provided".
  */
 import type { ReactNode } from "react";
-import type { Assessment } from "../../api/v1";
+import type { ValidationResult } from "../../api/v1";
+import { resultOf } from "../../ide/execution";
 import type { ValidationRun } from "../../ide/useValidation";
 import { ValidationLog } from "./ValidationLog";
 
-type Result = Assessment["result"];
+type Result = ValidationResult;
 type Open = (file: string, line?: number) => void;
 
 const ms = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`);
@@ -26,9 +27,9 @@ function Log({ text }: { text: string }) {
 function Header({ run }: { run: ValidationRun }) {
   return (
     <p className="border-b border-rule px-3 py-1.5 text-xs text-ink-3">
-      Run for “{run.summary || run.proposalId}” · started{" "}
-      {new Date(run.startedAt).toLocaleTimeString()}
-      {run.assessment ? ` · run ${run.assessment.result.runId}` : ""}
+      {run.source === "sample" ? "Reviewed sample (not AI): " : ""}“{run.summary || run.proposalId}”
+      · {run.stored ? "saved evidence from" : "started"} {new Date(run.startedAt).toLocaleString()}
+      {resultOf(run) ? ` · run ${resultOf(run)!.runId}` : ""}
     </p>
   );
 }
@@ -215,6 +216,11 @@ export function ComparisonOutput({ r }: { r: Result }) {
                         {x.classification} ({x.status})
                       </td>
                       <td className="py-0.5 font-mono">
+                        {x.classification === "missing-expected" && !x.diffs.length ? (
+                          <span className="font-sans text-ink">
+                            No field changed, but the change was expected to affect this record.
+                          </span>
+                        ) : null}
                         {x.diffs.map((f) => (
                           <div key={f.field}>
                             <span
@@ -243,7 +249,7 @@ export function ComparisonOutput({ r }: { r: Result }) {
 /** The panel body for an output tab, or null when no run has produced it. */
 export function runOutput(tab: string, run: ValidationRun | null, onOpen: Open): ReactNode {
   if (!run) return null;
-  const r = run.assessment?.result;
+  const r = resultOf(run);
   const body =
     tab === "validation" ? (
       <ValidationLog run={run} onOpen={onOpen} />
@@ -251,7 +257,9 @@ export function runOutput(tab: string, run: ValidationRun | null, onOpen: Open):
       <p className="p-3 text-sm text-ink-3">
         {run.status === "running"
           ? "Validation is running on the server…"
-          : "The last validation returned no result."}
+          : run.status === "refused"
+            ? `Nothing to show. ${run.error ?? "The server refused the request."}`
+            : "The last validation returned no result."}
       </p>
     ) : tab === "compiler" ? (
       <CompilerOutput r={r} onOpen={onOpen} />

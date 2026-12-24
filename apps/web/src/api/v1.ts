@@ -11,6 +11,8 @@ import type {
   Criteria,
   MessageRequest,
   ProposalV1,
+  StageEvent,
+  ValidationResult,
 } from "@cobalt/server";
 import type { FieldImpact, FieldQuery } from "@cobalt/core";
 import { ApiError, post, postSse, request } from "./client";
@@ -26,6 +28,8 @@ export type {
   FieldQuery,
   MessageRequest,
   ProposalV1,
+  StageEvent,
+  ValidationResult,
 };
 
 /** The deterministic business-impact review attached to a policy answer (`policyReview`). */
@@ -40,6 +44,15 @@ export interface Readiness {
   compilerAvailable: boolean;
   configured: boolean;
   models: unknown;
+  /**
+   * Proposed for the isolated runner; no server sends it yet. While it is absent the UI never shows
+   * isolated execution or a Docker state.
+   */
+  execution?: {
+    mode: "isolated" | "reviewed" | "none";
+    docker?: "available" | "unavailable";
+    reason?: string;
+  };
 }
 
 const BASE = "/ai/v1";

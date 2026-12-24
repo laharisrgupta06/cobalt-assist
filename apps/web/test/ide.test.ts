@@ -189,5 +189,6 @@ describe("chat reducer", () => {
       ],
     });
     expect(items.map((i) => i.kind)).toEqual(["user", "assistant"]);
+    expect(items[0]).toMatchObject({ text: "q", action: "question" });
   });
 });

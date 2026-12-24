@@ -40,6 +40,7 @@ interface Props {
   cobc: string | null;
   impact: SidebarProps["impact"];
   dictionary: SidebarProps["dictionary"];
+  tests: SidebarProps["tests"];
   onOpenGraph: () => void;
 }
 
@@ -82,6 +83,7 @@ export function IdeSidebar(p: Props) {
           cobc={p.cobc}
         />
       }
+      tests={p.tests}
       impact={p.impact}
       dictionary={p.dictionary}
       onOpenGraph={p.onOpenGraph}

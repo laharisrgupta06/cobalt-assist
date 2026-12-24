@@ -11,7 +11,7 @@ import type { Selection } from "../chat/reducer";
 import type { MessageContext } from "../chat/useChat";
 import { usePersistentState } from "../ui/usePersistentState";
 import { applied, conflicts, undoConflicts, unloaded, type AppliedProposal } from "./proposals";
-import { passingRun, type useValidation } from "./useValidation";
+import { passingRun, storedRun, type useValidation } from "./useValidation";
 
 export interface Prompt {
   file: string;
@@ -37,6 +37,8 @@ interface Deps {
   onValidated: () => void;
   /** The server's working copy changed (refresh readiness and workspace state). */
   onServerChange: () => void;
+  /** The server recorded a rejection (refresh the chat's proposal cards). */
+  onRejected: () => void;
 }
 
 const isApplied = (v: unknown): v is AppliedProposal[] =>
@@ -70,7 +72,7 @@ export function useProposals(d: Deps) {
     if (revising.current) {
       revising.current = false;
       setNotice(
-        "No revised proposal came back (stopped, failed, or answered in prose; see the assistant panel). This proposal is unchanged.",
+        "No revised proposal came back. See the assistant panel for the reason, or for lines it asks you to add. This proposal is unchanged.",
       );
     }
   }, [d.busy]);
@@ -162,7 +164,10 @@ export function useProposals(d: Deps) {
     setNotice(null);
   };
 
-  const run = pending ? d.validation.latest(pending.id) : undefined;
+  // Evidence saved with a reopened proposal stands in until it is validated again.
+  const run = pending
+    ? (d.validation.latest(pending.id) ?? storedRun(pending) ?? undefined)
+    : undefined;
   const validating = run?.status === "running";
   /** Why validation would test something other than what the developer sees, if it would. */
   const validateBlock =
@@ -217,7 +222,7 @@ export function useProposals(d: Deps) {
     const st = d.status;
     if (!st) return;
     const send = (left: number): void => {
-      v1.rejectProposal(st.workspaceId, p.id, st.revision).catch(() => {
+      v1.rejectProposal(st.workspaceId, p.id, st.revision).then(d.onRejected, () => {
         if (left > 0) setTimeout(() => send(left - 1), 1500);
       });
     };

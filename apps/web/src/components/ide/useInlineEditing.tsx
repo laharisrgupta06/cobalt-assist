@@ -8,6 +8,7 @@ import type { ProposalReview } from "../../chat/proposalReview";
 import { PHASE_LABEL, type Selection } from "../../chat/reducer";
 import type { useChat } from "../../chat/useChat";
 import { proposalFiles } from "../../ide/proposals";
+import type { Execution } from "../../ide/execution";
 import { useProposals } from "../../ide/useProposals";
 import type { useValidation } from "../../ide/useValidation";
 import type { InlineAccess } from "./InlineLayer";
@@ -26,6 +27,9 @@ interface Deps {
   validation: ReturnType<typeof useValidation>;
   onValidated: () => void;
   onServerChange: () => void;
+  execution: Execution;
+  /** Opens the view that explains what this server can run. */
+  showExecution: () => void;
   localEdits: Set<string>;
   file: string | null;
   openFile: (path: string) => void;
@@ -47,6 +51,7 @@ export function useInlineEditing(d: Deps) {
     validation: d.validation,
     onValidated: d.onValidated,
     onServerChange: d.onServerChange,
+    onRejected: chat.syncProposals,
   });
   d.receive.current = (p) => {
     P.receive(p);
@@ -97,6 +102,11 @@ export function useInlineEditing(d: Deps) {
     stateOf: (id) =>
       P.pending?.id === id ? "reviewing" : P.history.some((h) => h.id === id) ? "applied" : null,
     review: (p) => d.receive.current(p),
+    evidence: (p) => {
+      d.validation.showStored(p);
+      d.onValidated();
+    },
+    revision: chat.status?.revision ?? null,
   };
 
   const banner = P.pending ? (
@@ -118,6 +128,7 @@ export function useInlineEditing(d: Deps) {
       validation={
         <ProposalValidation
           run={P.run}
+          execution={d.execution}
           block={P.validateBlock}
           canAccept={P.canAcceptValidated}
           accepting={P.accepting}
@@ -128,7 +139,11 @@ export function useInlineEditing(d: Deps) {
             P.repair(n);
           }}
           onAccept={() => void P.acceptValidated()}
-          onResults={d.onValidated}
+          onResults={() => {
+            if (P.pending) d.validation.showStored(P.pending);
+            d.onValidated();
+          }}
+          onExecution={d.showExecution}
         />
       }
     />

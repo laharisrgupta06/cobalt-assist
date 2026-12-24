@@ -24,6 +24,7 @@ import {
   type Selection,
   type UserItem,
 } from "./reducer";
+import { lookupProposals, proposalIds, withProposals } from "./restore";
 
 export interface MessageContext {
   filePath?: string;
@@ -51,6 +52,8 @@ export function policyCommand(text: string): string | null {
 export interface ChatOptions {
   /** Called when an answer arrives with a change proposal. */
   onProposal?: (p: ProposalV1) => void;
+  /** Files relevant to a /policy request (attached, named or copied); may be empty. */
+  policyFiles?: (text: string, ctx: MessageContext) => string[];
 }
 
 interface Consent {
@@ -127,6 +130,16 @@ export function useChat(options: ChatOptions = {}) {
       return last?.kind === "assistant" ? [...xs.slice(0, -1), f(last)] : xs;
     });
 
+  /** Asks the server for the current state of every proposal in these items (a few local reads). */
+  const syncProposals = async (list: readonly ChatItem[]) => {
+    const ids = proposalIds(list);
+    if (!status || !ids.length) return;
+    const found = await lookupProposals(ids, (id) => v1.proposal(status.workspaceId, id));
+    setItems((xs) => withProposals(xs, found));
+  };
+  const latestItems = useRef(items);
+  latestItems.current = items;
+
   /** `granted`: the user consented in this same event, before React re-rendered with the new state. */
   const run = async (text: string, ctx: MessageContext, bypassCache = false, granted = false) => {
     if (!status || busy) return;
@@ -134,6 +147,10 @@ export function useChat(options: ChatOptions = {}) {
     if (policy !== null) {
       if (!policy.trim()) return;
       ctx = { ...ctx, action: "assertions" };
+    }
+    if (ctx.action === "assertions") {
+      const scope = opts.current.policyFiles?.(policy ?? text, ctx) ?? [];
+      if (scope.length) ctx = { ...ctx, scope };
     }
     const withModel = ctx.action ? ctx.action !== "impact" : needsModel(text);
     if (withModel && !consentValid && !granted) {
@@ -199,6 +216,8 @@ export function useChat(options: ChatOptions = {}) {
     } finally {
       abort.current = null;
       setBusy(false);
+      // A revision or repair replaces its parent, so older cards in this conversation may be closed now.
+      if (ctx.proposalId) void syncProposals(latestItems.current);
       v1.conversations(status.workspaceId)
         .then((l) => setConversations(l.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))))
         .catch(() => undefined);
@@ -241,7 +260,9 @@ export function useChat(options: ChatOptions = {}) {
     try {
       const c = await v1.conversation(status.workspaceId, id);
       setCurrent(c.id);
-      setItems(itemsFrom(c));
+      const saved = itemsFrom(c);
+      setItems(saved);
+      await syncProposals(saved);
     } catch (e) {
       setStatusError(errText(e));
     }
@@ -272,6 +293,8 @@ export function useChat(options: ChatOptions = {}) {
     stop,
     retry,
     open,
+    /** Re-reads proposal states after one was accepted or rejected elsewhere in the IDE. */
+    syncProposals: () => void syncProposals(latestItems.current),
     newChat,
     remove,
     consent: consentValid ? consent : null,

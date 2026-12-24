@@ -2,6 +2,7 @@
  * Compiler diagnostics from a validation run, placed on the editor only when the editor shows exactly the
  * text cobc compiled (otherwise line numbers could point at the wrong code, so nothing is shown).
  */
+import { resultOf } from "./execution";
 import type { ValidationRun } from "./useValidation";
 
 export interface LineDiagnostic {
@@ -21,12 +22,13 @@ export function runDiagnostics(
   value: string | undefined,
   locallyEdited: boolean,
 ): LineDiagnostic[] {
-  if (!run?.assessment || value === undefined) return [];
+  const result = resultOf(run);
+  if (!run || !result || value === undefined) return [];
   const changed = run.changes?.[file];
   const matches = changed !== undefined ? changed === value : !locallyEdited;
   if (!matches) return [];
   const out: LineDiagnostic[] = [];
-  for (const b of run.assessment.result.compile.candidate)
+  for (const b of result.compile.candidate)
     for (const d of b.diagnostics)
       if (d.file === file && d.line)
         out.push({

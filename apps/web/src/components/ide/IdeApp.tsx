@@ -4,20 +4,24 @@
  * v1 assistant and is labelled as such.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../../api/client";
+import { api, projectMode } from "../../api/client";
 import type { ImpactResponse, Origin } from "../../api/types";
 import type { ProposalV1 } from "../../api/v1";
 import { PolicyReviewContext, ProposalReviewContext } from "../../chat/proposalReview";
 import type { Selection } from "../../chat/reducer";
-import { useChat } from "../../chat/useChat";
+import { useChat, type MessageContext } from "../../chat/useChat";
 import { trimSelection } from "../../ide/selection";
 import { languageOf } from "../../ide/tree";
+import { executionOf } from "../../ide/execution";
+import { policyScope } from "../../ide/policyScope";
 import { useBuffers } from "../../ide/useBuffers";
 import { useEditorTabs } from "../../ide/useEditorTabs";
 import { useGlobalKeys } from "../../ide/useGlobalKeys";
 import { useIdeActions } from "../../ide/useIdeActions";
 import { useIdeLayout } from "../../ide/useIdeLayout";
 import { usePolicyReview } from "../../ide/usePolicyReview";
+import { useReadiness } from "../../ide/useReadiness";
+import { useSampleChange } from "../../ide/useSampleChange";
 import { useValidation } from "../../ide/useValidation";
 import { useWorkspaceSave } from "../../ide/useWorkspaceSave";
 import { mapHighlight, seedIdFor } from "../../impactView";
@@ -34,6 +38,7 @@ import { runDiagnostics } from "../../ide/diagnostics";
 import { IdeOverlay } from "./IdeOverlay";
 import type { Overlay } from "./Overlays";
 import { EditorArea } from "./EditorArea";
+import { TestsView } from "./TestsView";
 import { IdeColumns } from "./IdeColumns";
 import { IdeSidebar } from "./IdeSidebar";
 import { IdeStatusBar } from "./IdeStatusBar";
@@ -49,7 +54,11 @@ export function IdeApp() {
   const W = useWorkspace();
   // Proposals arrive on the chat stream; the handler is set once the proposal state exists below.
   const receive = useRef<(p: ProposalV1) => void>(() => undefined);
-  const chat = useChat({ onProposal: (p) => receive.current(p) });
+  const policyFiles = useRef<(text: string, ctx: MessageContext) => string[]>(() => []);
+  const chat = useChat({
+    onProposal: (p) => receive.current(p),
+    policyFiles: (text, ctx) => policyFiles.current(text, ctx),
+  });
   const T = useEditorTabs();
   const scope = chat.status
     ? `${chat.status.workspaceId}@${chat.status.revision.slice(0, 16)}`
@@ -88,7 +97,23 @@ export function IdeApp() {
     busy: chat.busy,
     forget: B.forget,
   });
+  // The server says only that saved changes exist, so compare every file to list them. Skipped for large
+  // imports, where the Changes view says to open files instead.
+  const { load: loadFile } = B;
+  useEffect(() => {
+    if (WS.modified && W.files.length <= 80) for (const f of W.files) void loadFile(f.path);
+  }, [WS.modified, W.files, loadFile]);
   const V = useValidation(chat.status);
+  const R = useReadiness();
+  const execution = executionOf({
+    project: projectMode,
+    readiness: R.readiness,
+    error: R.error,
+    projectServer: WS.connected,
+  });
+  const sample = useSampleChange(V);
+  const showResults = () => L.showBottom("validation");
+  const showExecution = () => L.showActivity("tests");
   const PR = usePolicyReview(chat.status);
   const policyOpener = useMemo(
     () => ({
@@ -108,10 +133,9 @@ export function IdeApp() {
     write: B.edit,
     reload: B.reload,
     validation: V,
-    onValidated: () => {
-      L.setBottomOpen(true);
-      L.setBottomTab("validation");
-    },
+    onValidated: showResults,
+    execution,
+    showExecution,
     onServerChange: () => window.location.reload(),
     localEdits: local,
     file,
@@ -125,6 +149,8 @@ export function IdeApp() {
     [impact, highlightOn, W.mapGraph],
   );
   const fileList = useMemo(() => W.files.map((f) => f.path), [W.files]);
+
+  policyFiles.current = (text, ctx) => policyScope({ text, ...ctx }, W.repo, fileList, B.value);
 
   const { value: valueOf, edits } = B;
   const read = useCallback(
@@ -205,6 +231,16 @@ export function IdeApp() {
         example: firstTable,
       }}
       onOpenGraph={() => T.show({ kind: "graph" })}
+      tests={
+        <TestsView
+          execution={execution}
+          sample={sample}
+          unsaved={local.size}
+          modified={WS.modified}
+          onOpen={open}
+          onResults={showResults}
+        />
+      }
     />
   );
 
@@ -218,6 +254,8 @@ export function IdeApp() {
             aiError={chat.statusError}
             consented={!!chat.consent}
             cobc={W.health?.cobc ?? null}
+            execution={execution}
+            onExecution={showExecution}
             sidebarOpen={L.sidebarOpen}
             bottomOpen={L.bottomOpen}
             assistantOpen={L.assistantOpen}
