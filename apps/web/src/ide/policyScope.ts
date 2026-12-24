@@ -2,6 +2,9 @@
  * Files to send with a /policy request, so the lineage check starts from the right copybook. Only files the
  * developer pointed at: the attached file, `@` references, copybooks or programs named in the text, and
  * COPY statements in the selected lines. Empty when nothing was pointed at; scope is never required.
+ * The server looks for the policy's fields only inside a non-empty scope, so the files that declare them
+ * are added: those of fields named in the text, and the attached program's copybooks unless the
+ * developer already pointed at one.
  */
 import type { RepoInfo } from "../api/types";
 import type { Selection } from "../chat/reducer";
@@ -21,6 +24,8 @@ export function policyScope(
   repo: Pick<RepoInfo, "programs" | "copybooks"> | null,
   files: readonly string[],
   read: (path: string) => string | undefined,
+  /** The one file declaring a data item, if there is exactly one. */
+  declaredIn: (name: string) => string | undefined = () => undefined,
 ): string[] {
   const known = new Set(files);
   const byName = new Map<string, string>();
@@ -33,7 +38,8 @@ export function policyScope(
     if (f && known.has(f) && !out.includes(f)) out.push(f);
   };
   for (const f of m.scope ?? []) add(f);
-  for (const w of m.text.toUpperCase().match(/[A-Z0-9][A-Z0-9_-]*/g) ?? []) add(byName.get(w));
+  const words = m.text.toUpperCase().match(/[A-Z0-9][A-Z0-9_-]*/g) ?? [];
+  for (const w of words) add(byName.get(w));
   if (m.filePath) {
     if (m.selection) {
       const lines = (read(m.filePath) ?? "").split("\n");
@@ -45,5 +51,11 @@ export function policyScope(
     }
     add(m.filePath);
   }
+  if (!out.length) return out;
+  for (const w of words) add(declaredIn(w));
+  const books = new Set(repo?.copybooks.map((c) => c.file));
+  if (!out.some((f) => books.has(f)))
+    for (const c of repo?.programs.find((p) => p.file === m.filePath)?.copies ?? [])
+      add(byName.get(c.toUpperCase()));
   return out.slice(0, MAX);
 }

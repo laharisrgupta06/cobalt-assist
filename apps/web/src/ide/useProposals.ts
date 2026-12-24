@@ -6,8 +6,9 @@
  * copy, after which the files are re-read from the server.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { v1, type AiStatus, type ProposalV1 } from "../api/v1";
+import { failureCode, v1, type AiStatus, type ProposalV1 } from "../api/v1";
 import type { Selection } from "../chat/reducer";
+import { recoverable } from "../chat/restore";
 import type { MessageContext } from "../chat/useChat";
 import { usePersistentState } from "../ui/usePersistentState";
 import { applied, conflicts, undoConflicts, unloaded, type AppliedProposal } from "./proposals";
@@ -27,6 +28,8 @@ interface Deps {
   scope: string | null;
   status: AiStatus | null;
   busy: boolean;
+  /** The provider consent question is open; the request runs only if it is granted. */
+  asking: boolean;
   send: (text: string, ctx: MessageContext) => void;
   read: (path: string) => string | undefined;
   load: (path: string) => Promise<void>;
@@ -39,6 +42,9 @@ interface Deps {
   onServerChange: () => void;
   /** The server recorded a rejection (refresh the chat's proposal cards). */
   onRejected: () => void;
+  /** The conversation open in the assistant; a proposal can be revised only in its own. */
+  conversation: string | null;
+  openConversation: (id: string) => Promise<void>;
 }
 
 const isApplied = (v: unknown): v is AppliedProposal[] =>
@@ -77,6 +83,53 @@ export function useProposals(d: Deps) {
     }
   }, [d.busy]);
 
+  // Consent was declined, so the request was never sent: put the prompt back as it was.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current && !d.asking && !d.busy) {
+      revising.current = false;
+      setInflight(null);
+      setPrompt((p) => (p?.asked ? { ...p, asked: false } : p));
+    }
+    asked.current = d.asking;
+  }, [d.asking, d.busy]);
+
+  // The proposal under review survives a page reload, in this tab and for this revision only. Its id is
+  // looked up on the server, which decides whether it is still pending. Nothing is applied, and evidence
+  // from before the reload cannot be used to accept it (see storedRun).
+  const saved = d.scope && d.status ? `cobalt.review.${d.scope}` : null;
+  const [restored, setRestored] = useState<string | null>(null);
+  const settled = useRef<string | null>(null);
+  const looking = useRef<string | null>(null);
+  useEffect(() => {
+    const st = d.status;
+    if (!saved || !st || looking.current === saved) return;
+    looking.current = saved;
+    const id = sessionStorage.getItem(saved);
+    if (!id) {
+      settled.current = saved;
+      return;
+    }
+    v1.proposal(st.workspaceId, id)
+      .then((p) => {
+        settled.current = saved;
+        if (!recoverable(p, st)) return sessionStorage.removeItem(saved);
+        setPending((now) => now ?? p);
+        setRestored(p.id);
+      })
+      .catch((e: unknown) => {
+        // Keep the id when the server could not be asked, so the next reload can try again.
+        if (failureCode(e) !== "missing") return;
+        settled.current = saved;
+        sessionStorage.removeItem(saved);
+      });
+  }, [saved, d.status]);
+  useEffect(() => {
+    if (!saved) return;
+    if (pending) sessionStorage.setItem(saved, pending.id);
+    else if (settled.current === saved) sessionStorage.removeItem(saved);
+  }, [saved, pending]);
+
   // Load every file the proposal touches, so conflicts can be checked before Accept.
   const { load, read } = d;
   useEffect(() => {
@@ -111,9 +164,19 @@ export function useProposals(d: Deps) {
     setPrompt((p) => p && { ...p, asked: true, failed: false });
   };
 
+  /** The server revises a proposal only in the conversation that produced it. */
+  const elsewhere = () => {
+    if (!pending || d.conversation === pending.conversationId) return false;
+    void d.openConversation(pending.conversationId);
+    setNotice(
+      "This proposal comes from another conversation, which is now open in the assistant. Send your request again.",
+    );
+    return true;
+  };
+
   /** Ask the AI to repair the proposal from its validation evidence (action repair + proposalId). */
   const repair = (numericLiteral = false) => {
-    if (!pending || d.busy) return;
+    if (!pending || d.busy || elsewhere()) return;
     d.send("/fix Correct only the reported failures", {
       action: "repair",
       proposalId: pending.id,
@@ -126,7 +189,7 @@ export function useProposals(d: Deps) {
   };
 
   const revise = (instruction: string) => {
-    if (!pending || d.busy) return;
+    if (!pending || d.busy || elsewhere()) return;
     d.send(instruction, {
       action: "revise",
       proposalId: pending.id,
@@ -256,6 +319,8 @@ export function useProposals(d: Deps) {
     close: () => setPrompt(null),
     submit,
     pending,
+    /** The pending proposal came back after a page reload. */
+    restored: !!pending && pending.id === restored,
     inflight,
     receive,
     accept,

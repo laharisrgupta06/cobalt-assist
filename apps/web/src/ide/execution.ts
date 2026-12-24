@@ -1,7 +1,7 @@
 /**
  * What this server can compile and run right now, for the execution UI. Derived only from server facts:
  * the project kind, GET /ai/v1/readiness and whether the project server answered. "Isolated" and "Docker
- * unavailable" appear only if the server reports an `execution` field; the UI never assumes a runner.
+ * unavailable" appear only if the server reports its runner fields; the UI never assumes a runner.
  */
 import type { Readiness } from "../api/v1";
 import type { ValidationRun } from "./useValidation";
@@ -43,6 +43,15 @@ interface Input {
   projectServer: boolean;
 }
 
+/** Plain wording for the runner's reason codes; an unknown code is shown as the server sent it. */
+const REASON: Record<string, string> = {
+  disabled: "The isolated runner is not turned on (no reviewed runner image is configured).",
+  docker_unavailable: "The Docker command is not available on the server.",
+  docker_host: "The server needs a local Docker connection.",
+  probe_failed: "The isolated runner did not pass its start-up checks.",
+  busy: "The isolated runner is at capacity.",
+};
+
 const BROWSE = "Browsing, search, dependency graph, impact and the data dictionary";
 const AI = "AI explanations, change proposals and policy reviews (with your consent)";
 const EDIT = "Editing, saving and comparing with the original";
@@ -77,9 +86,10 @@ export function executionOf({ project, readiness, error, projectServer }: Input)
   const ai = readiness.configured ? [AI] : [];
   // The IDE offers the sample for Payroll only (see TestsView).
   const offered = project === "payroll";
-  const x = readiness.execution;
-  const detail = x?.reason ? { detail: x.reason } : {};
-  if (x?.mode === "isolated" && x.docker !== "unavailable")
+  const x = readiness;
+  const detail = x.reason ? { detail: REASON[x.reason] ?? x.reason } : {};
+  const cobc = x.nativeCompilerAvailable ?? x.compilerAvailable;
+  if (x.aiGeneratedExecution)
     return {
       kind: "isolated",
       label: "Isolated execution",
@@ -91,8 +101,8 @@ export function executionOf({ project, readiness, error, projectServer }: Input)
       hint: null,
       sample: offered,
     };
-  if (x?.docker === "unavailable") {
-    const sample = offered && x.mode === "reviewed" && readiness.compilerAvailable;
+  if (x.dockerAvailable === false) {
+    const sample = offered && cobc;
     return {
       kind: "docker-unavailable",
       label: "Docker unavailable",
@@ -105,7 +115,7 @@ export function executionOf({ project, readiness, error, projectServer }: Input)
       sample,
     };
   }
-  if (!readiness.compilerAvailable)
+  if (!cobc)
     return {
       kind: "compiler-unavailable",
       label: "Compiler unavailable",
@@ -117,19 +127,7 @@ export function executionOf({ project, readiness, error, projectServer }: Input)
       hint: null,
       sample: false,
     };
-  if (x?.mode === "none")
-    return {
-      kind: "unknown",
-      label: "Execution off",
-      tone: "warn",
-      why: "The server reports that it does not run programs.",
-      available: [BROWSE, EDIT, ...ai],
-      ...detail,
-      block: "The server reports that execution is off.",
-      hint: null,
-      sample: false,
-    };
-  if (projectServer || x?.mode === "reviewed")
+  if (projectServer || x.mode === "reviewed-only")
     return {
       kind: "reviewed-only",
       label: "Reviewed samples only",

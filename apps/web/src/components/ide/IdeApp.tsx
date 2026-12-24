@@ -37,7 +37,9 @@ import { IdeGraph } from "./IdeGraph";
 import { runDiagnostics } from "../../ide/diagnostics";
 import { IdeOverlay } from "./IdeOverlay";
 import type { Overlay } from "./Overlays";
+import { DiscardDialog } from "./DiscardDialog";
 import { EditorArea } from "./EditorArea";
+import { KeptEditsNotice } from "./KeptEditsNotice";
 import { TestsView } from "./TestsView";
 import { IdeColumns } from "./IdeColumns";
 import { IdeSidebar } from "./IdeSidebar";
@@ -96,6 +98,7 @@ export function IdeApp() {
     edits: B.edits,
     busy: chat.busy,
     forget: B.forget,
+    retain: B.retain,
   });
   // The server says only that saved changes exist, so compare every file to list them. Skipped for large
   // imports, where the Changes view says to open files instead.
@@ -121,6 +124,7 @@ export function IdeApp() {
         PR.open(c, r);
         T.show({ kind: "policy" });
       },
+      stage: PR.stage,
     }),
     [PR, T],
   );
@@ -150,7 +154,8 @@ export function IdeApp() {
   );
   const fileList = useMemo(() => W.files.map((f) => f.path), [W.files]);
 
-  policyFiles.current = (text, ctx) => policyScope({ text, ...ctx }, W.repo, fileList, B.value);
+  policyFiles.current = (text, ctx) =>
+    policyScope({ text, ...ctx }, W.repo, fileList, B.value, (n) => W.symbols?.declaredIn(n));
 
   const { value: valueOf, edits } = B;
   const read = useCallback(
@@ -269,6 +274,7 @@ export function IdeApp() {
             onSave={() => void WS.save()}
           />
           <WorkspaceNotice save={WS} />
+          <KeptEditsNotice kept={B.kept} onDrop={B.dropKept} />
           <IdeColumns
             layout={L}
             activityBar={
@@ -368,6 +374,13 @@ export function IdeApp() {
             unsaved={local.size}
           />
         </div>
+        {B.discarding ? (
+          <DiscardDialog
+            path={B.discarding}
+            onDiscard={B.confirmDiscard}
+            onCancel={B.cancelDiscard}
+          />
+        ) : null}
         <IdeOverlay
           overlay={overlay}
           files={fileList}

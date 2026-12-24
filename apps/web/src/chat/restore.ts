@@ -15,15 +15,34 @@ export const proposalIds = (items: readonly ChatItem[]): string[] => [
   ...new Set(items.map(idOf).filter((x): x is string => !!x)),
 ];
 
+/** A proposal is used only in the project and conversation it was written for. */
+export const ownedBy = (
+  p: Pick<ProposalV1, "workspaceId" | "conversationId">,
+  workspaceId: string,
+  conversationId: string,
+): boolean => p.workspaceId === workspaceId && p.conversationId === conversationId;
+
+/** Whether a saved proposal may go back under review: same project, same revision, still pending. */
+export const recoverable = (
+  p: Pick<ProposalV1, "workspaceId" | "revision" | "status">,
+  at: { workspaceId: string; revision: string },
+): boolean =>
+  p.workspaceId === at.workspaceId && p.revision === at.revision && p.status === "pending";
+
 export async function lookupProposals(
   ids: readonly string[],
   get: (id: string) => Promise<ProposalV1>,
+  owned: (p: ProposalV1) => boolean = () => true,
 ): Promise<Map<string, ProposalLookup>> {
   const out = new Map<string, ProposalLookup>();
   await Promise.all(
     ids.map(async (id) => {
       try {
-        out.set(id, { found: await get(id) });
+        const p = await get(id);
+        out.set(
+          id,
+          owned(p) ? { found: p } : { failed: "it belongs to another project or conversation." },
+        );
       } catch (e) {
         out.set(
           id,

@@ -33,6 +33,16 @@ export class SymbolIndex {
     );
   }
 
+  /** The one file that declares data item `word`, or undefined when none or several do. */
+  declaredIn(word: string): string | undefined {
+    const files = new Set(
+      (this.byLabel.get(word.toUpperCase()) ?? []).flatMap((n) =>
+        n.kind === "data" && n.origin ? [n.origin.file] : [],
+      ),
+    );
+    return files.size === 1 ? [...files][0] : undefined;
+  }
+
   load(id: string): Promise<SymbolInfo | undefined> {
     let p = this.cache.get(id);
     if (!p) {

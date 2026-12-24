@@ -10,6 +10,7 @@ import { Button } from "../../ui/Button";
 import { ErrorNote } from "../../ui/ErrorNote";
 import { IconButton } from "../../ui/IconButton";
 import type { Citation } from "../Markdown";
+import { ProposalCard } from "./AnswerParts";
 import { AssistantMessage, UserMessage } from "./ChatMessage";
 import { Composer } from "./Composer";
 import { ConsentDialog } from "./ConsentDialog";
@@ -52,9 +53,12 @@ export function ChatPanel({
   const [local, setLocal] = useState<{ text: string; nonce: number } | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const last = chat.items.at(-1);
-  const proposals = chat.items.flatMap((i) =>
-    i.kind === "assistant" && i.answer?.proposal ? [i.answer.proposal] : [],
-  );
+  const proposals = [
+    ...chat.earlier,
+    ...chat.items.flatMap((i) =>
+      i.kind === "assistant" && i.answer?.proposal ? [i.answer.proposal] : [],
+    ),
+  ];
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [chat.items.length, last?.kind === "assistant" ? last.text.length : 0]);
@@ -155,6 +159,16 @@ export function ChatPanel({
           </div>
         ) : (
           <div className="space-y-4">
+            {chat.earlier.length ? (
+              <section aria-label="Proposals from earlier messages" className="space-y-2">
+                <p className="text-xs text-ink-3">
+                  Proposals from earlier messages that this conversation no longer keeps:
+                </p>
+                {chat.earlier.map((p) => (
+                  <ProposalCard key={p.id} p={p} />
+                ))}
+              </section>
+            ) : null}
             {chat.items.map((it, i) =>
               it.kind === "user" ? (
                 <UserMessage key={it.id} item={it} />
@@ -203,6 +217,7 @@ export function ChatPanel({
         selection={selection}
         busy={chat.busy}
         disabled={!chat.status || unsynced.size > 0}
+        {...(chat.status && unsynced.size ? { disabledReason: "Save your edits to ask" } : {})}
         focusNonce={focusNonce}
         prefill={local && (!prefill || local.nonce > prefill.nonce) ? local : prefill}
         onSend={chat.send}

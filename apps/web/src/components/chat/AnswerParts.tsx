@@ -8,6 +8,7 @@ import type { Answer } from "../../api/v1";
 import { usePolicyReview, useProposalReview } from "../../chat/proposalReview";
 import type { AssistantItem } from "../../chat/reducer";
 import { STANDING, standingOf } from "../../chat/restore";
+import { stageOf } from "../../ide/usePolicyReview";
 import { storedRun } from "../../ide/useValidation";
 import { VerdictBadge } from "../ide/VerdictBadge";
 import { CodeBlock } from "../CodeBlock";
@@ -164,6 +165,12 @@ export function ProposalCard({
   );
 }
 
+const STAGE = {
+  open: "needs your review",
+  drafted: "reviewed, not confirmed",
+  confirmed: "confirmed by you",
+} as const;
+
 export function CriteriaCard({
   c,
   review,
@@ -172,11 +179,12 @@ export function CriteriaCard({
   review?: Answer["policyReview"] | undefined;
 }) {
   const policy = usePolicyReview();
+  const stage = review ? (policy?.stage(review) ?? stageOf(review)) : "open";
   return (
     <Card
       icon={ListChecks}
       title="Proposed acceptance criteria"
-      badge={<span className="text-ink-3">needs your review</span>}
+      badge={<span className="text-ink-3">{STAGE[stage]}</span>}
     >
       <p className="text-ink">
         <span className="font-mono text-xs text-ink-3">{c.intent.kind}</span> {c.intent.description}
@@ -205,7 +213,7 @@ export function CriteriaCard({
               onClick={() => policy.open(c, review)}
               className="mt-1 rounded-sm border border-accent px-2 py-0.5 text-accent hover:bg-accent-tint"
             >
-              Review business impact
+              {stage === "open" ? "Review business impact" : "Open the saved review"}
             </button>
           ) : null}
         </div>

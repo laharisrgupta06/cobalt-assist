@@ -50,7 +50,7 @@ export function Clarification({ text }: { text: string }) {
       />
       <div>
         <p className="text-xs font-semibold text-ink-2">
-          The AI needs more detail before it can continue
+          More detail is needed before this can continue
         </p>
         <p className="mt-0.5 text-ink">{text}</p>
         <p className="mt-1 text-xs text-ink-3">Answer in a new message. Nothing was approved.</p>

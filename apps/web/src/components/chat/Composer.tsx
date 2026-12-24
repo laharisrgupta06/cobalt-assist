@@ -15,6 +15,8 @@ interface Props {
   selection: Selection | null;
   busy: boolean;
   disabled: boolean;
+  /** Shown in the empty message box while disabled. */
+  disabledReason?: string;
   focusNonce: number;
   prefill: { text: string; nonce: number } | null;
   onSend: (text: string, ctx: MessageContext) => void;
@@ -198,7 +200,7 @@ export function Composer(p: Props) {
           style={{ outline: "none" }}
           placeholder={
             p.disabled
-              ? "AI assistant unavailable"
+              ? (p.disabledReason ?? "AI assistant unavailable")
               : "Ask about the code, or type / for commands and @ for files"
           }
           className="block w-full resize-none bg-transparent px-2 py-2 text-sm text-ink outline-none placeholder:text-ink-3"

@@ -7,7 +7,7 @@
 import { Scale } from "lucide-react";
 import { useState } from "react";
 import type { MessageContext } from "../../chat/useChat";
-import type { usePolicyReview } from "../../ide/usePolicyReview";
+import { isLocked, type usePolicyReview } from "../../ide/usePolicyReview";
 import type { Theme } from "../../theme/palette";
 import { Button } from "../../ui/Button";
 import { Spinner } from "../../ui/Feedback";
@@ -41,7 +41,8 @@ export function PolicyReviewView({
         <p>No business policy is under review.</p>
         <p className="mt-1 text-xs">
           Ask the assistant with <span className="font-mono">/policy</span> followed by the business
-          change, then choose “Review business impact” on the policy it drafts.
+          change, then choose “Review business impact” on the policy it drafts. A saved review opens
+          again from its conversation.
         </p>
       </div>
     );
@@ -157,6 +158,7 @@ export function PolicyReviewView({
           review={r}
           decisions={s.decisions}
           onDecide={policy.decide}
+          locked={isLocked(s)}
           onInspect={(k, id) => void policy.inspect(k, id)}
           inspecting={insp?.id ?? null}
           onOpen={onOpen}

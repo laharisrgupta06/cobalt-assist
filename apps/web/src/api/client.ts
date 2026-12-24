@@ -39,12 +39,16 @@ let dirty = false;
 export function setDirty(value: boolean) {
   dirty = value;
 }
+/** Requests that act on the saved revision: AI v1, and the older intent, propose and approve routes. */
+const NEEDS_SAVED =
+  /\/(messages(?:\/stream)?|validate|accept|lineage(?:\/review)?|criteria|change\/(?:intent|propose|validate-proposal|approve))$/;
 function checkSynced(path: string) {
-  if (
-    dirty &&
-    /\/(messages(?:\/stream)?|validate|accept|lineage(?:\/review)?|criteria)$/.test(path)
-  )
-    throw new ApiError("Save all local edits before using AI or validating changes.", 0, "unsaved");
+  if (dirty && NEEDS_SAVED.test(path))
+    throw new ApiError(
+      "Save all local edits before using AI, or validating or approving changes.",
+      0,
+      "unsaved",
+    );
 }
 
 export class ApiError extends Error {

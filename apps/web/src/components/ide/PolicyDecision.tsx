@@ -6,7 +6,7 @@
 import { CircleCheck } from "lucide-react";
 import { useState } from "react";
 import type { MessageContext } from "../../chat/useChat";
-import { policyDiff, type usePolicyReview } from "../../ide/usePolicyReview";
+import { isLocked, policyDiff, type usePolicyReview } from "../../ide/usePolicyReview";
 import { Button } from "../../ui/Button";
 import { Section } from "./PolicyFields";
 
@@ -28,7 +28,14 @@ export function PolicyDecision({ policy, files, busy, onSend }: Props) {
     <>
       <Section title="Reviewed policy">
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={!!s.busy} onClick={() => void policy.buildDraft()}>
+          <Button
+            size="sm"
+            disabled={!!s.busy || isLocked(s)}
+            title={
+              isLocked(s) ? "This policy is confirmed. Send /policy again to change it." : undefined
+            }
+            onClick={() => void policy.buildDraft()}
+          >
             {s.busy === "draft"
               ? "Building…"
               : s.draft

@@ -4,6 +4,7 @@
  */
 import { createContext, useContext } from "react";
 import type { Criteria, PolicyReview, ProposalV1 } from "../api/v1";
+import type { ReviewStage } from "../ide/usePolicyReview";
 
 export type ReviewState = "reviewing" | "applied" | null;
 
@@ -22,6 +23,7 @@ export const useProposalReview = () => useContext(ProposalReviewContext);
 /** Opens the business-impact review of a policy answer in the editor area. */
 export interface PolicyReviewOpener {
   open: (criteria: Criteria, review: PolicyReview) => void;
+  stage: (review: PolicyReview) => ReviewStage;
 }
 
 export const PolicyReviewContext = createContext<PolicyReviewOpener | null>(null);
