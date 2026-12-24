@@ -111,9 +111,54 @@ describe("v1", () => {
     const e = edit(file, 55, at55, at55.replace("> 7", "> 8"));
     const fake = new FakeProvider([criteria, output(e)].map((o) => ({ text: JSON.stringify(o) })));
     const { send, api, revision, s, c } = await setup(fake);
-    const proposed = (
+    const answer = (
       await send("Minimum payment using SLAB-RATE", { action: "assertions" }).expect(200)
-    ).body.criteria;
+    ).body;
+    const proposed = answer.criteria;
+    const { reviewId, roots, potentiallyMissingFields } = answer.policyReview;
+    expect(reviewId).toBeTruthy();
+    const decisions = potentiallyMissingFields.map((key: string) => ({
+      key,
+      accept: false,
+      reason: "Keep unchanged",
+    }));
+    const input = { revision, reviewId, query: { ids: roots }, criteria: proposed, decisions };
+    const {
+      body: { draftCriteria },
+    } = await api
+      .post(path + "/lineage/review")
+      .send(input)
+      .expect(200);
+    const reload = async () =>
+      (
+        await request(createApp(s))
+          .get(conversations + "/" + c.id)
+          .expect(200)
+      ).body.messages[1];
+    expect(await reload()).toMatchObject({
+      criteria: proposed,
+      policyReview: { reviewId, decisions, draftCriteria },
+    });
+    const confirm = { revision, reviewId, criteria: draftCriteria, confirmed: true };
+    await api
+      .post(path + "/criteria")
+      .send({ ...confirm, revision: "old" })
+      .expect(409);
+    await api
+      .post(path + "/criteria")
+      .send({ ...confirm, criteria: preserve })
+      .expect(400);
+    const receipt = (
+      await api
+        .post(path + "/criteria")
+        .send(confirm)
+        .expect(200)
+    ).body;
+    expect((await reload()).policyReview.criteriaId).toEqual(receipt.criteriaId);
+    await api
+      .post(path + "/lineage/review")
+      .send(input)
+      .expect(409);
     const { criteriaId } = (
       await api
         .post(path + "/criteria")
@@ -237,6 +282,45 @@ describe("v1", () => {
       .send({ revision })
       .expect(200);
     expect(s.manager.changedFiles(s.repo.workspace)).toEqual({});
+  });
+  it("aligns longer and shorter field renames before diffing and refuses overflow", async () => {
+    const { s, c, revision } = await setup(null);
+    const original = "       01  WS-PORTION              PIC 9(9)V99.";
+    const rename = (name: string) =>
+      draft(
+        s,
+        c.id,
+        { instruction: "rename", revision, filePath: file },
+        preserve,
+        output(edit(file, 36, original, original.replace("WS-PORTION", name))),
+      );
+    for (const name of ["WS-SLAB-PORTION", "WS-P"]) {
+      const p = rename(name);
+      const line = p.edits[0]!.replacement;
+      expect(line.indexOf("PIC")).toBe(35);
+      expect(line).toContain(name);
+      expect(p.diff).toContain("+" + line);
+    }
+    expect(() => rename("WS-VERY-LONG-SLAB-PORTION")).toThrow("no space before PIC");
+  });
+  it("rejects candidate-relative revision anchors without superseding the parent", async () => {
+    const first = edit(file, 55, at55, at55.replace("> 7", "> 8"));
+    const bad = {
+      ...first,
+      originalText: first.replacement,
+      replacement: at55.replace("> 7", "> 9"),
+    };
+    const fake = new FakeProvider([first, bad].map((e) => ({ text: JSON.stringify(output(e)) })));
+    const { send, api } = await setup(fake);
+    const p = (await send("/refactor loop", { filePath: file, selection }).expect(200)).body
+      .proposal;
+    const r = await send("Revise it", { proposalId: p.id }).expect(422);
+    expect(r.body.code).toBe("invalid_output");
+    expect(r.body.error).toContain("baseline originalText");
+    const prompt = JSON.stringify(fake.calls.at(-1)?.req.messages);
+    expect(prompt).toContain("baselineAnchors");
+    expect(prompt).toContain("candidateReplacements");
+    expect((await api.get(path + "/proposals/" + p.id)).body.status).toBe("pending");
   });
   it("handles scoped multi-file generation and rejects invalid paths and anchors", async () => {
     const { s, c, revision } = await setup(null);

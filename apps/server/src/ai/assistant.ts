@@ -279,8 +279,19 @@ async function generate(
                 fields: d.fields.map((f) => f.name),
               }))
             : undefined,
-        previous: parent?.edits.map((e) => ({
-          ...e,
+        baselineAnchors: !constrained
+          ? parent?.edits.map(({ file, startLine, endLine, originalText }) => ({
+              file,
+              startLine,
+              endLine,
+              originalText,
+            }))
+          : undefined,
+        candidateReplacements: parent?.edits.map((e) => ({
+          file: e.file,
+          startLine: e.startLine,
+          endLine: e.endLine,
+          replacement: e.replacement,
           targetId: ts.find(
             (t) => t.file === e.file && t.startLine === e.startLine && t.endLine === e.endLine,
           )?.targetId,
