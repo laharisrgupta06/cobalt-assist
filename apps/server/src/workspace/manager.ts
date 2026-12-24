@@ -18,6 +18,8 @@ import { parseManifest, type Manifest } from "@cobalt/core";
 import { confine } from "./paths.js";
 
 export interface Workspace {
+  revision?: string;
+  isCurrent?: () => boolean;
   id: string;
   root: string;
   baseline: string;
@@ -65,7 +67,10 @@ export class WorkspaceManager {
     const root = this.wsRoot(id);
     const baseline = join(root, "baseline");
     if (!existsSync(baseline)) throw new Error(`workspace not found: ${id}`);
-    const manifest = parseManifest(readFileSync(join(baseline, "cobalt.json"), "utf8"));
+    const info = join(root, "analysis.json");
+    const manifest = existsSync(info)
+      ? parseManifest(JSON.stringify(JSON.parse(readFileSync(info, "utf8")).suggested))
+      : parseManifest(readFileSync(join(baseline, "cobalt.json"), "utf8"));
     return { id, root, baseline, working: join(root, "working"), manifest };
   }
 

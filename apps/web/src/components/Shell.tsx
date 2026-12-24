@@ -1,3 +1,4 @@
+import { projectMode } from "../api/client";
 /**
  * Presentational pieces of the workbench shell: the server-unreachable screen, the editor tab strip, the
  * editor's first-run state and the collapsible dependency-map dock.
@@ -98,10 +99,12 @@ export function EditorStart({
   repo,
   programFile,
   copybookFile,
-  question,
+  question: initialQuestion,
   onOpen,
   onAsk,
 }: EditorStartProps) {
+  const question =
+    projectMode === "banking" ? "How does WITHDRAW check available funds?" : initialQuestion;
   return (
     <section className="workspace-start h-full overflow-auto">
       <div className="mx-auto flex min-h-full max-w-5xl flex-col justify-center gap-6 px-[6%] py-6">
@@ -116,7 +119,11 @@ export function EditorStart({
               {repo?.name ?? "Loading repository"}
             </h1>
             <p className="mt-3 max-w-sm text-base text-ink-2">
-              Trace monthly tax from the payroll program to the shared tax slabs.
+              {projectMode === "payroll"
+                ? "Trace monthly tax from the payroll program to the shared tax slabs."
+                : projectMode === "banking"
+                  ? "Explore withdrawals, interest and account statements. Only reviewed sample changes can run."
+                  : "Analysis only. Explore source files and dependencies. AI requests and execution are disabled for imports."}
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               {programFile && (
@@ -130,13 +137,15 @@ export function EditorStart({
                 </Button>
               )}
             </div>
-            <button
-              className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline"
-              onClick={() => onAsk(question)}
-            >
-              <MessageSquareText aria-hidden size={16} />
-              Ask “{question}”
-            </button>
+            {projectMode !== "analysis" && (
+              <button
+                className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline"
+                onClick={() => onAsk(question)}
+              >
+                <MessageSquareText aria-hidden size={16} />
+                Ask “{question}”
+              </button>
+            )}
           </div>
         </div>
         {repo && (

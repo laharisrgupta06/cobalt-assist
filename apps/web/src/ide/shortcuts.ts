@@ -10,6 +10,7 @@ export const SHORTCUTS: [string, string][] = [
   ["Ctrl+Shift+I", "Impact of the selected lines"],
   ["Ctrl+Shift+T", "Generate tests for the selection"],
   ["F12", "Go to definition"],
+  ["Ctrl+S", "Save all edited files"],
   ["Ctrl+P", "Open a file by name"],
   ["Ctrl+Shift+F", "Search the project"],
   ["Ctrl+B", "Toggle the sidebar"],

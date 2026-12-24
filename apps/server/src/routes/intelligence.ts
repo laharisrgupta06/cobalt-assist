@@ -136,9 +136,9 @@ export function intelligence(s: Services, execute: typeof validate = validate) {
     res.sendStatus(204);
   });
   r.post("/conversations/:id/messages{/stream}", async (req, res) => {
-    const c = sessions.get(String(req.params.id));
     const m = messageZ.parse(req.body);
     check(m.revision);
+    const c = sessions.get(String(req.params.id));
     if (sessions.active.has(c.id)) throw new Fault(409, "busy", "Generation in progress");
     const parent = m.proposalId ? get(m.proposalId) : undefined;
     const approved = m.criteriaId ? loadCriteria(m.criteriaId) : undefined;
@@ -241,14 +241,16 @@ export function intelligence(s: Services, execute: typeof validate = validate) {
       throw new Fault(409, "unvalidated", "Review a passing run first");
     lock(p);
     try {
-      for (const [file, text] of Object.entries(p.changes))
-        s.manager.writeWorkingFile(ws, file, text);
+      if (s.commitChanges) res.set("X-Workspace-Revision", s.commitChanges(p.changes));
+      else
+        for (const [file, text] of Object.entries(p.changes))
+          s.manager.writeWorkingFile(ws, file, text);
       p.status = "accepted";
       sessions.save();
       res.json(p);
     } catch (error) {
       p.status = "pending";
-      s.manager.reset(ws.id);
+      if (!s.commitChanges) s.manager.reset(ws.id);
       throw error;
     } finally {
       busy.delete(p.id);

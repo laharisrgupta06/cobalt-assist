@@ -44,7 +44,7 @@ export function FieldTraceSearch({ query, onQuery, hits, onPick }: SearchProps) 
           role="combobox"
           aria-expanded={open}
           aria-controls="field-trace-hits"
-          placeholder="Trace a field, e.g. PAY-NET-MON"
+          placeholder="Trace a field by name"
           className="min-h-7 w-60 bg-transparent text-xs text-ink outline-none placeholder:text-ink-3"
         />
       </label>

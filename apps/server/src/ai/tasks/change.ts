@@ -88,7 +88,7 @@ export function checkIntent(intent: IntentSpec, deps: AiDeps): string[] {
       issues.push(`scope field ${p.field} is not in ${p.dataset}`);
     if (
       !/^-?\d+(\.\d+)?$/.test(p.value) &&
-      ds?.fields.find((f) => f.name === p.field)?.pic.includes("numeric")
+      ds?.fields.find((f) => f.name === p.field)?.pic.match(/\bnumeric\b/)
     )
       issues.push(`scope value '${p.value}' is not a number`);
   }

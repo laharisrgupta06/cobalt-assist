@@ -73,3 +73,31 @@ export function lineStats(hunks: readonly Hunk[]) {
     { added: 0, removed: 0 },
   );
 }
+
+export interface PreviewLine {
+  kind: "add" | "del";
+  /** 1-based line number in the original (del) or the proposal (add). */
+  line: number;
+  text: string;
+}
+
+/** The first changed lines of one file in a proposal, for a compact preview; `more` counts the rest. */
+export function previewLines(
+  p: Pick<ProposalV1, "changes" | "originals">,
+  file: string,
+  max = 8,
+): { lines: PreviewLine[]; more: number; isNew: boolean } {
+  const before = splitLines(p.originals[file] ?? "");
+  const after = splitLines(p.changes[file] ?? "");
+  const all: PreviewLine[] = [];
+  for (const h of hunksFor(p, file)) {
+    for (let i = h.aStart; i < h.aEnd; i++)
+      all.push({ kind: "del", line: i + 1, text: before[i]! });
+    for (let i = h.bStart; i < h.bEnd; i++) all.push({ kind: "add", line: i + 1, text: after[i]! });
+  }
+  return {
+    lines: all.slice(0, max),
+    more: Math.max(0, all.length - max),
+    isNew: p.originals[file] === undefined,
+  };
+}
