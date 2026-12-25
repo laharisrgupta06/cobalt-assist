@@ -264,9 +264,15 @@ calls: three to draft the policy and one for the code.
 - **Validation in Docker:** compiler, regression and business rules verified; 83 outputs, 66 unchanged, 17 expected,
   0 unexpected, 0 missing. All 8 payslip tax increases were recalculated separately and match exactly. Accepted as a
   new revision, original untouched.
-- **Limits seen:** the wrong rules would have blocked a correct change, and only the reviewer could notice. The review
-  shows the formula in postfix (`before:... 2400000 - 0 max 0.32 0.30 - *`), which is hard to read. Requests close
-  together can fall back to the smaller model.
+- **Limits seen:** the wrong rules would have blocked a correct change, and only the reviewer could notice. Requests
+  close together can fall back to the smaller model.
+
+**Rules in plain words (added after this run):** the review and the chat card now say what the server will check, for
+example "PAY-TAX-ANN must go up by 2% (0.32 − 0.30) of the part of the original PAY-TAXABLE-ANN above 2400000", with a
+worked example, and warn when a change is a fixed amount below 1. The text comes from the rule itself
+(`apps/web/src/ide/ruleText.ts`), not from the AI's description, which is shown separately with the exact rule one click
+away. Checked in the browser on the three saved policies above, without a new AI call: both wrong ones are now visible.
+It explains the rule; it does not decide whether the rule is what was asked for.
 
 Not tested: a live repair through Docker, and setup on a second computer. The new UI has no button for `GET /export`.
 
@@ -324,6 +330,5 @@ Not tested: a live repair through Docker, and setup on a second computer. The ne
 ### Frontend still to do
 
 - **Not yet run live:** repair (including the numeric-literal mode) through Docker.
-- **Policy formula in plain words:** the business impact review shows the rule in postfix.
 - **Deferred by agreement:** the size of `IdeApp.tsx` (about 400 lines) and unused hook cleanup.
 - **Mocks:** none exist. Every screen uses the real backend, or says that a backend route is missing.
