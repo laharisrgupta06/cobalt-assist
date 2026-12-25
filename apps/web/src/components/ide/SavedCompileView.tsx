@@ -40,7 +40,9 @@ export function SavedCompileView({ runner: r, unsaved, onOutput }: Props) {
         <p role="status" className="flex flex-wrap gap-2 text-xs">
           <span className={c.ok ? "text-ok" : "text-hazard"}>
             {c.ok
-              ? `Compiled all ${c.results?.length ?? 0} programs`
+              ? c.results?.length === 1
+                ? "Compiled the 1 program"
+                : `Compiled all ${c.results?.length ?? 0} programs`
               : `Compilation failed (${built} built before it stopped)`}
           </span>
           <button type="button" className="text-accent hover:underline" onClick={onOutput}>
