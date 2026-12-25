@@ -227,7 +227,25 @@ current `feat/web-ide` server the UI still says **Reviewed samples only**.
 | AI proposal (scripted model, not a live one)    | Broken edit blocked from accepting; its repair passed and was accepted |
 | Docker unreachable (server on a missing socket) | **Docker unavailable** with the reason; the runner tools are hidden    |
 
-Not tested: a live AI proposal or repair through Docker, and imported projects or banking in the browser.
+#### Release candidate (25 Dec)
+
+`integration/release-candidate` is `integration/phase5c` plus `feat/workspace-execution` at `760a69d`, with no conflicts.
+
+- **Checks:** typecheck, build, `check:env` and `demo:verify` pass, and so do 492 tests (2 skipped). With Docker on, the
+  runner's own suites pass (20 tests), including the banking CRLF case that failed before. A fresh clone installs and builds.
+- **Rehearsal:** 45 of 45 API steps on Payroll and banking, with a scripted model, real Docker runs and server
+  restarts: citations, recovery, 409 and 403 refusals, approval, export and reset. An edit made after approval is
+  deliberately left out of the export.
+- **Banking in the browser:** opens, compiles, and a scripted proposal survives a reload. A rule change sent as `/edit`
+  is flagged and cannot be accepted, because `/edit` expects unchanged output. Use `/policy` for rule changes.
+- **One live AI change** (Groq `gpt-oss-120b`, one call, Payroll, temporary copy): proposed, validated in Docker (83 of 83
+  outputs unchanged, 22 of 22 paragraphs run) and accepted as a new revision, original untouched. **The edit was not
+  what was asked:** asked to swap the factors of a multiplication, the model added a `MOVE` that the next line
+  overwrites. It passed because it changes no output. A pass proves the output is unchanged, not that the request was
+  met, so the diff still needs a person's review.
+
+Not tested: a live repair or a live `/policy` change through Docker, and setup on a second computer. The new UI has no
+button for `GET /export`.
 
 ## Checks
 
@@ -282,6 +300,6 @@ Not tested: a live AI proposal or repair through Docker, and imported projects o
 
 ### Frontend still to do
 
-- **Not yet run live:** a real AI proposal and repair (including the numeric-literal mode) through Docker.
+- **Not yet run live:** repair (including the numeric-literal mode) and a `/policy` change through Docker.
 - **Deferred by agreement:** the size of `IdeApp.tsx` (about 400 lines) and unused hook cleanup.
 - **Mocks:** none exist. Every screen uses the real backend, or says that a backend route is missing.
