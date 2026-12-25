@@ -1,4 +1,4 @@
-import { bankFixtures } from "../../../scripts/bank-fixtures.js";
+import { bankFixtures, fixtureText } from "../../../scripts/bank-fixtures.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { it, expect } from "vitest";
@@ -58,93 +58,146 @@ it("reindexes manual edits, preserves origins, rejects stale calls and survives 
   expect(await get("working")).toBe(read(path));
   expect((await restarted.get(v1 + "/status")).body.revision).not.toBe(revision);
 }, 30000);
-it.skipIf(!hasCobc())(
+it("compares banking fixtures exactly except for CRLF record separators", () => {
+  for (const [name, generated] of Object.entries(bankFixtures())) {
+    expect(fixtureText(read("data/" + name + ".dat"))).toBe(generated);
+    expect(fixtureText(generated.replaceAll("\n", "\r\n"))).toBe(generated);
+    for (const changed of [
+      generated.replace("0001", "0002"),
+      generated.replace("\n", " \n"),
+      generated.replace("\n", "\r"),
+      generated.slice(0, -1),
+      generated + "\n",
+    ])
+      expect(fixtureText(changed)).not.toBe(generated);
+  }
+});
+const testImage = process.env.COBALT_TEST_IMAGE;
+it.skipIf(!testImage && !hasCobc())(
   "runs a scripted v1 banking proposal through real lineage, compiler, assertions and approval",
-  async () => {
-    const { cfg } = testEnv();
-    for (const [dataset, content] of Object.entries(bankFixtures()))
-      expect(content).toBe(read("data/" + dataset + ".dat"));
-    const originalText = read(file).split("\n")[10]!;
-    const replacement = [
-      originalText,
-      '               IF ACCT-KIND = "S" AND ACCT-BAL - TX-AMT < 1000',
-      "                   GOBACK",
-      "               END-IF",
-    ].join("\n");
-    const output = {
-      summary: "Reject low savings withdrawals",
-      assumptions: [],
-      warnings: [],
-      edits: [
-        {
-          file,
-          startLine: 11,
-          endLine: 11,
-          originalText,
-          replacement,
-          explanation: "Preserve the savings minimum",
-        },
-      ],
-    };
-    const fake = new FakeProvider([{ text: JSON.stringify(output) }]);
-    const api = request(projectApp({ ...cfg, LLM_MODELS: ["a"], LLM_TPM_BUDGET: 100000 }, fake));
-    const { revision } = (await api.get(v1 + "/status")).body;
-    const intent = {
-      ...JSON.parse(read("scenarios/minimum-balance/intent.json")),
-      kind: "business_rule_change",
-    };
-    const criteria = {
-      intent,
-      examples: ["999.99 remaining is rejected"],
-      assumptions: [],
-      rules: [
-        {
-          id: "retain",
-          description: "Rejected withdrawal retains fixture opening balance",
-          dataset: "STATEMENTS",
-          field: "OUT-BAL",
-          op: "=",
-          scale: 2,
-          mode: "value",
-          expression: ["2000.00"],
-          tolerance: "0",
-          when: intent.scope,
-        },
-      ],
-    };
-    async function post(path: string, data: object = {}, status = 200) {
-      const r = await api.post(apiRoot + path).send({ revision, ...data });
-      expect(r.status, r.text.slice(0, 500)).toBe(status);
-      return r.body;
-    }
-    const { criteriaId } = await post("/criteria", { criteria, confirmed: true });
-    const { id } = await post("/conversations", {}, 201);
-    const impact = await post("/lineage", { query: { file: "copybooks/ACCOUNT.cpy" } });
-    expect(JSON.stringify(impact)).toContain("ACCT-BAL");
-    const { proposal } = await post("/conversations/" + id + "/messages", {
-      instruction: "/edit Reject savings withdrawals leaving under 1000",
-      provider: "fake",
-      filePath: file,
-      criteriaId,
-    });
-    const lineage = await post("/lineage", { proposalId: proposal.id });
-    expect(JSON.stringify(lineage)).toContain("ACCT-BAL");
-    const url = "/proposals/" + proposal.id;
-    const assessment = await post(url + "/validate");
-    expect(assessment.verdict, JSON.stringify(assessment.assertions)).toBe("pass");
-    expect(assessment.result.characterization.counts).toMatchObject({
-      expected: 2,
-      unchanged: 8,
-      unexpected: 0,
-      missingExpected: 0,
-    });
-    await post(url + "/accept", { confirmed: true, runId: assessment.result.runId });
-    expect((await api.get(v1 + "/status")).body.revision).not.toBe(revision);
-    await post(url + "/validate", {}, 409);
-    expect((await api.get(prefix + "/export")).body.changes).toEqual(proposal.changes);
-  },
+  () => verifyBankingProposal(false),
   60000,
 );
+it(
+  "refuses a non-reviewed v1 proposal and acceptance without isolation",
+  () => verifyBankingProposal(true),
+  30000,
+);
+async function verifyBankingProposal(expectRestricted: boolean) {
+  const { cfg } = testEnv();
+  const isolated = expectRestricted ? undefined : testImage;
+  cfg.COBALT_RUNNER_IMAGE = isolated;
+  if (isolated) {
+    cfg.COBC_PATH = "absent-native-compiler";
+  }
+  const originalText = read(file).split(/\r?\n/)[10]!;
+  const replacement = [
+    originalText,
+    isolated || expectRestricted
+      ? '               IF ACCT-KIND = "S" AND ACCT-BAL - TX-AMT < 1000.00'
+      : '               IF ACCT-KIND = "S" AND ACCT-BAL - TX-AMT < 1000',
+    "                   GOBACK",
+    "               END-IF",
+  ].join("\n");
+  const output = {
+    summary: "Reject low savings withdrawals",
+    assumptions: [],
+    warnings: [],
+    edits: [
+      {
+        file,
+        startLine: 11,
+        endLine: 11,
+        originalText,
+        replacement,
+        explanation: "Preserve the savings minimum",
+      },
+    ],
+  };
+  const fake = new FakeProvider([{ text: JSON.stringify(output) }]);
+  const api = request(projectApp({ ...cfg, LLM_MODELS: ["a"], LLM_TPM_BUDGET: 100000 }, fake));
+  const { revision } = (await api.get(v1 + "/status")).body;
+  const intent = {
+    ...JSON.parse(read("scenarios/minimum-balance/intent.json")),
+    kind: "business_rule_change",
+  };
+  const criteria = {
+    intent,
+    examples: ["999.99 remaining is rejected"],
+    assumptions: [],
+    rules: [
+      {
+        id: "retain",
+        description: "Rejected withdrawal retains fixture opening balance",
+        dataset: "STATEMENTS",
+        field: "OUT-BAL",
+        op: "=",
+        scale: 2,
+        mode: "value",
+        expression: ["2000.00"],
+        tolerance: "0",
+        when: intent.scope,
+      },
+    ],
+  };
+  async function post(path: string, data: object = {}, status = 200) {
+    const r = await api.post(apiRoot + path).send({ revision, ...data });
+    expect(r.status, r.text.slice(0, 500)).toBe(status);
+    return r.body;
+  }
+  const { criteriaId } = await post("/criteria", { criteria, confirmed: true });
+  const { id } = await post("/conversations", {}, 201);
+  const impact = await post("/lineage", { query: { file: "copybooks/ACCOUNT.cpy" } });
+  expect(JSON.stringify(impact)).toContain("ACCT-BAL");
+  const { proposal } = await post("/conversations/" + id + "/messages", {
+    instruction: "/edit Reject savings withdrawals leaving under 1000",
+    provider: "fake",
+    filePath: file,
+    criteriaId,
+  });
+  const reviewed = (await api.get(prefix + "/change/draft").expect(200)).body.changes;
+  if (isolated || expectRestricted) expect(proposal.changes).not.toEqual(reviewed);
+  else expect(proposal.changes).toEqual(reviewed);
+  const lineage = await post("/lineage", { proposalId: proposal.id });
+  expect(JSON.stringify(lineage)).toContain("ACCT-BAL");
+  const url = "/proposals/" + proposal.id;
+  if (expectRestricted) {
+    expect((await post(url + "/validate", {}, 403)).code).toBe("restricted");
+    await post(url + "/accept", { confirmed: true, runId: "unvalidated" }, 409);
+    expect((await api.get(v1 + "/status")).body.revision).toBe(revision);
+    expect((await api.get(prefix + "/export")).body.changes).toEqual({});
+    return;
+  }
+  const assessment = await post(url + "/validate");
+  expect(assessment.result.executionMode).toBe(isolated ? "docker" : "native");
+  expect(assessment).toMatchObject({
+    compiled: true,
+    executed: true,
+    business: "passed",
+    regression: "passed",
+  });
+  expect(assessment.verdict, JSON.stringify(assessment.assertions)).toBe("pass");
+  expect(assessment.result.characterization.counts).toMatchObject({
+    expected: 2,
+    unchanged: 8,
+    unexpected: 0,
+    missingExpected: 0,
+  });
+  await post(url + "/accept", { confirmed: true, runId: "unrelated" }, 409);
+  await post(url + "/accept", { confirmed: true, runId: assessment.result.runId });
+  const saved = async (side: string) =>
+    (
+      await api
+        .get(prefix + "/files/content")
+        .query({ path: file, side })
+        .expect(200)
+    ).body.content;
+  expect(await saved("working")).toBe(proposal.changes[file]);
+  expect(await saved("baseline")).toBe(read(file));
+  expect((await api.get(v1 + "/status")).body.revision).not.toBe(revision);
+  await post(url + "/validate", {}, 409);
+  expect((await api.get(prefix + "/export")).body.changes).toEqual(proposal.changes);
+}
 
 it("refuses modified sample execution and never reuses a revision after reset", async () => {
   const { cfg } = testEnv(),
