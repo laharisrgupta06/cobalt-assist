@@ -4,7 +4,7 @@
  */
 import { Ban, CircleAlert, CircleCheck, CircleX } from "lucide-react";
 import type { Assessment } from "../../api/v1";
-import { verdictOf } from "../../ide/execution";
+import { RAN_IN, ranIn, resultOf, savedCodeBroken, verdictOf } from "../../ide/execution";
 import type { ValidationRun } from "../../ide/useValidation";
 
 const TONE: Record<string, string> = {
@@ -19,6 +19,20 @@ export function CheckBadge({ label, value }: { label: string; value: string | un
   return (
     <span className={`rounded-sm border px-1 text-[11px] ${TONE[v] ?? "border-rule text-ink-3"}`}>
       {label}: {v.replace("_", " ")}
+    </span>
+  );
+}
+
+/** Where the programs ran, when the server says so. */
+export function RanInBadge({ run }: { run: ValidationRun }) {
+  const where = ranIn(resultOf(run));
+  if (!where) return null;
+  return (
+    <span
+      className="rounded-sm border border-rule px-1 text-[11px] text-ink-2"
+      title={`Compiled and run in the ${RAN_IN[where]}`}
+    >
+      {where === "docker" ? "ran in Docker" : "ran without Docker"}
     </span>
   );
 }
@@ -44,7 +58,9 @@ export function VerdictBadge({ run }: { run: ValidationRun }) {
             ? ([CircleCheck, "text-ok", VERDICT.pass] as const)
             : verdict === "needs-review"
               ? ([CircleAlert, "text-warn", VERDICT[verdict]] as const)
-              : ([CircleX, "text-hazard", VERDICT[verdict]] as const);
+              : savedCodeBroken(resultOf(run))
+                ? ([CircleX, "text-hazard", "Saved code does not compile"] as const)
+                : ([CircleX, "text-hazard", VERDICT[verdict]] as const);
   return (
     <span className={`inline-flex items-center gap-1 font-semibold ${tone}`}>
       <Icon size={13} aria-hidden />

@@ -21,6 +21,7 @@ import { useIdeActions } from "../../ide/useIdeActions";
 import { useIdeLayout } from "../../ide/useIdeLayout";
 import { usePolicyReview } from "../../ide/usePolicyReview";
 import { useReadiness } from "../../ide/useReadiness";
+import { useRunner } from "../../ide/useRunner";
 import { useSampleChange } from "../../ide/useSampleChange";
 import { useValidation } from "../../ide/useValidation";
 import { useWorkspaceSave } from "../../ide/useWorkspaceSave";
@@ -34,7 +35,7 @@ import type { Cursor } from "../StatusBar";
 import { ActivityBar } from "./ActivityBar";
 import { BottomPanel, problemsOf } from "./BottomPanel";
 import { IdeGraph } from "./IdeGraph";
-import { runDiagnostics } from "../../ide/diagnostics";
+import { latestCompile, runDiagnostics, savedDiagnostics } from "../../ide/diagnostics";
 import { IdeOverlay } from "./IdeOverlay";
 import type { Overlay } from "./Overlays";
 import { DiscardDialog } from "./DiscardDialog";
@@ -115,6 +116,8 @@ export function IdeApp() {
     projectServer: WS.connected,
   });
   const sample = useSampleChange(V);
+  const runner = useRunner(V, chat.status, B.edits);
+  const compiled = latestCompile(runner.compile, V.current);
   const showResults = () => L.showBottom("validation");
   const showExecution = () => L.showActivity("tests");
   const PR = usePolicyReview(chat.status);
@@ -191,7 +194,7 @@ export function IdeApp() {
 
   const selectionLines = range ? { start: range.startLine, end: range.endLine } : null;
   const buffers = { ...B, local };
-  const problems = problemsOf(W.repo, W.hazards, V.current);
+  const problems = problemsOf(W.repo, W.hazards, V.current, compiled);
   const firstTable = W.repo?.copybooks.flatMap((c) => c.tables)[0] ?? null;
 
   const sidebar = (
@@ -240,10 +243,13 @@ export function IdeApp() {
         <TestsView
           execution={execution}
           sample={sample}
-          unsaved={local.size}
+          runner={runner}
+          unsaved={local}
           modified={WS.modified}
           onOpen={open}
-          onResults={showResults}
+          onCompare={(p) => T.show({ kind: "diff", path: p })}
+          onResults={L.showBottom}
+          onCheck={R.refresh}
         />
       }
     />
@@ -320,7 +326,11 @@ export function IdeApp() {
                 }
                 inline={inline}
                 banner={banner}
-                diagnostics={(f, v) => runDiagnostics(V.current, f, v, local.has(f))}
+                diagnostics={(f, v) =>
+                  compiled
+                    ? savedDiagnostics(compiled, f, local.has(f))
+                    : runDiagnostics(V.current, f, v, local.has(f))
+                }
                 policy={
                   <PolicyReviewView
                     policy={PR}
@@ -348,6 +358,7 @@ export function IdeApp() {
                 problems={problems}
                 onOpen={open}
                 run={V.current}
+                compile={compiled}
               />
             }
             assistant={

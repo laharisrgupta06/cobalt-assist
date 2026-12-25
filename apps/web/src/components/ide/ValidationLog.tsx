@@ -9,7 +9,7 @@ import type { StageEvent } from "../../api/v1";
 import { download, evidenceMarkdown, exportName } from "../../ide/evidence";
 import type { ValidationRun } from "../../ide/useValidation";
 import { resultOf } from "../../ide/execution";
-import { CheckBadges, VerdictBadge } from "./VerdictBadge";
+import { CheckBadges, RanInBadge, VerdictBadge } from "./VerdictBadge";
 
 type Open = (file: string, line?: number) => void;
 const ms = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`);
@@ -36,6 +36,7 @@ function RunExport({ run }: { run: ValidationRun }) {
             JSON.stringify(
               {
                 ...(run.source === "sample" ? { source: "reviewed sample (not AI)" } : {}),
+                ...(run.source === "edits" ? { source: "own unsaved edits (not AI)" } : {}),
                 proposalId: run.proposalId,
                 summary: run.summary,
                 startedAt: run.startedAt,
@@ -90,6 +91,7 @@ export function ValidationLog({ run, onOpen }: { run: ValidationRun; onOpen: Ope
       <div className="flex flex-wrap items-center gap-2">
         <VerdictBadge run={run} />
         {a ? <CheckBadges a={a} /> : null}
+        <RanInBadge run={run} />
         <span className="text-xs text-ink-3">
           {a ? `compiled: ${String(a.compiled)} · executed: ${String(a.executed)} · ` : ""}
           {r.changedFiles.length} file{r.changedFiles.length === 1 ? "" : "s"} changed
@@ -168,7 +170,9 @@ export function ValidationLog({ run, onOpen }: { run: ValidationRun; onOpen: Ope
           No business rule checks were part of this run.
           {run.source === "sample"
             ? " The comparison checks which fields changed against the reviewed intent, not the amounts."
-            : ""}
+            : run.source === "edits"
+              ? " The comparison checks which fields changed against what you expected, not the amounts."
+              : ""}
         </p>
       )}
       {a?.coverage.length ? (

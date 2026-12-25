@@ -3,7 +3,7 @@
  * the project kind, GET /ai/v1/readiness and whether the project server answered. "Isolated" and "Docker
  * unavailable" appear only if the server reports its runner fields; the UI never assumes a runner.
  */
-import type { Readiness } from "../api/v1";
+import type { Readiness, ValidationResult } from "../api/v1";
 import type { ValidationRun } from "./useValidation";
 
 export type ExecutionKind =
@@ -23,14 +23,20 @@ export interface Execution {
   why: string;
   /** What still works in this state. */
   available: string[];
-  /** The server's own words, when it gave a reason. */
+  /** The reason: in plain words where the code is known, else as the server sent it. */
   detail?: string;
+  /** `detail` is quoted from the server, not one of our explanations. */
+  quoted?: boolean;
   /** Why an AI proposal cannot be validated at all; null when the server should decide. */
   block: string | null;
   /** Shown beside Validate when the request is allowed but will probably be refused. */
   hint: string | null;
   /** The bundled reviewed sample change can be compiled and run. */
   sample: boolean;
+  /** The server compiles the saved revision on its own (POST /execution/compile). */
+  compile?: boolean;
+  /** The server runs a person's unsaved edits in isolation (POST /execution/validate). */
+  manual?: boolean;
 }
 
 interface Input {
@@ -44,13 +50,27 @@ interface Input {
 }
 
 /** Plain wording for the runner's reason codes; an unknown code is shown as the server sent it. */
-const REASON: Record<string, string> = {
+export const REASON: Record<string, string> = {
   disabled: "The isolated runner is not turned on (no reviewed runner image is configured).",
   docker_unavailable: "The Docker command is not available on the server.",
   docker_host: "The server needs a local Docker connection.",
   probe_failed: "The isolated runner did not pass its start-up checks.",
-  busy: "The isolated runner is at capacity.",
+  busy: "The isolated runner is at capacity. Try again in a moment.",
+  runner_error: "Docker could not start or control the runner's container.",
+  runner_timeout: "The isolated runner took too long to answer.",
+  cleanup_failed: "A runner container could not be removed. Check Docker on the server.",
+  configuration: "This project's build settings are not supported by the isolated runner.",
+  input_limit: "The sources or inputs are too large for the isolated runner.",
+  output_limit: "The program produced more output than the isolated runner allows.",
+  output_missing: "The program did not write one of its expected output files.",
+  output_invalid: "The isolated runner returned output that could not be read.",
 };
+
+/** The daemon did not answer: the general runner codes then mean that Docker is not running. */
+const reasonText = (reason: string, dockerAvailable?: boolean) =>
+  dockerAvailable === false && (reason === "runner_error" || reason === "runner_timeout")
+    ? "Docker is installed but not answering. Start Docker, then check again."
+    : REASON[reason];
 
 const BROWSE = "Browsing, search, dependency graph, impact and the data dictionary";
 const AI = "AI explanations, change proposals and policy reviews (with your consent)";
@@ -78,7 +98,7 @@ export function executionOf({ project, readiness, error, projectServer }: Input)
         ? "The server did not report whether it can compile and run programs."
         : "Asking the server what it can compile and run.",
       available: [BROWSE],
-      ...(error ? { detail: error } : {}),
+      ...(error ? { detail: error, quoted: true } : {}),
       block: error ? "The server did not report whether it can run programs." : null,
       hint: null,
       sample: false,
@@ -87,7 +107,8 @@ export function executionOf({ project, readiness, error, projectServer }: Input)
   // The IDE offers the sample for Payroll only (see TestsView).
   const offered = project === "payroll";
   const x = readiness;
-  const detail = x.reason ? { detail: REASON[x.reason] ?? x.reason } : {};
+  const said = x.reason ? reasonText(x.reason, x.dockerAvailable) : undefined;
+  const detail = said ? { detail: said } : x.reason ? { detail: x.reason, quoted: true } : {};
   const cobc = x.nativeCompilerAvailable ?? x.compilerAvailable;
   if (x.aiGeneratedExecution)
     return {
@@ -95,11 +116,19 @@ export function executionOf({ project, readiness, error, projectServer }: Input)
       label: "Isolated execution",
       tone: "ok",
       why: "Changes are compiled and run in the server's isolated runner, away from this machine's files.",
-      available: [BROWSE, EDIT, ...ai, "Compiling and testing AI proposals"],
+      available: [
+        BROWSE,
+        EDIT,
+        ...ai,
+        "Compiling and testing AI proposals and your own edits",
+        ...(x.standaloneCompilation ? ["Compiling the saved code on its own"] : []),
+      ],
       ...detail,
       block: null,
       hint: null,
       sample: offered,
+      compile: !!x.standaloneCompilation,
+      manual: true,
     };
   if (x.dockerAvailable === false) {
     const sample = offered && cobc;
@@ -123,6 +152,7 @@ export function executionOf({ project, readiness, error, projectServer }: Input)
       why: "The server could not start GnuCOBOL (cobc), so nothing can be compiled or run.",
       available: [BROWSE, EDIT, ...ai],
       detail: readiness.compiler,
+      quoted: true,
       block: "The COBOL compiler is unavailable on the server.",
       hint: null,
       sample: false,
@@ -155,6 +185,24 @@ export function executionOf({ project, readiness, error, projectServer }: Input)
 export const resultOf = (run: ValidationRun | null | undefined) =>
   run?.status === "done" ? (run.assessment?.result ?? run.result) : undefined;
 
+/** Where the server says it ran the programs; servers without the runner do not say. */
+export type RanIn = "docker" | "native";
+export const ranIn = (r: ValidationResult | undefined): RanIn | undefined =>
+  (r as { executionMode?: RanIn } | undefined)?.executionMode;
+export const RAN_IN: Record<RanIn, string> = {
+  docker: "isolated Docker runner",
+  native: "compiler on the server's own machine",
+};
+
 /** The verdict to show: the assessment's top-level one, which also covers business rules. */
 export const verdictOf = (run: ValidationRun | null | undefined) =>
   run?.status === "done" ? (run.assessment?.verdict ?? run.result?.verdict) : undefined;
+
+/**
+ * The saved code itself failed to compile, so the server stopped before compiling the change. The verdict is
+ * still "compile-failed", but it says nothing about the change.
+ */
+export function savedCodeBroken(result: ReturnType<typeof resultOf>): boolean {
+  const c = result?.compile;
+  return !!c && !c.candidate.length && c.baseline.some((r) => !r.ok);
+}

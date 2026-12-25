@@ -9,7 +9,7 @@ import type { Execution } from "../../ide/execution";
 import type { ValidationRun } from "../../ide/useValidation";
 import { Button } from "../../ui/Button";
 import { Spinner } from "../../ui/Feedback";
-import { CheckBadges, VerdictBadge } from "./VerdictBadge";
+import { CheckBadges, RanInBadge, VerdictBadge } from "./VerdictBadge";
 
 interface Props {
   run: ValidationRun | undefined;
@@ -58,6 +58,7 @@ export function ProposalValidation(p: Props) {
         {a ? (
           <>
             <CheckBadges a={a} />
+            {run ? <RanInBadge run={run} /> : null}
             <button type="button" className="text-accent hover:underline" onClick={p.onResults}>
               Show results
             </button>

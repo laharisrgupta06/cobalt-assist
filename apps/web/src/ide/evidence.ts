@@ -2,7 +2,7 @@
  * Evidence export for a validation run: the server's assessment as JSON (verbatim), a Markdown report built
  * only from returned fields (absent data says "not provided"), and the proposal's unified diff as a patch.
  */
-import { resultOf, verdictOf } from "./execution";
+import { RAN_IN, ranIn, resultOf, savedCodeBroken, verdictOf } from "./execution";
 import type { ValidationRun } from "./useValidation";
 
 const NP = "not provided";
@@ -17,7 +17,9 @@ export function evidenceMarkdown(run: ValidationRun): string {
     "",
     run.source === "sample"
       ? "- Change: reviewed sample, written by hand (not AI output)"
-      : `- Proposal: \`${run.proposalId}\``,
+      : run.source === "edits"
+        ? "- Change: the person's own unsaved edits (not AI output); a preview that approves nothing"
+        : `- Proposal: \`${run.proposalId}\``,
     `- Started: ${run.startedAt}`,
   ];
   const r = resultOf(run);
@@ -29,15 +31,20 @@ export function evidenceMarkdown(run: ValidationRun): string {
     );
     return out.join("\n") + "\n";
   }
+  const where = ranIn(r);
   if (run.stored)
     out.push("- Source: evidence saved with the proposal, not a run from this session");
   out.push(
     `- Run: \`${v(r.runId)}\``,
     `- Verdict: **${v(verdictOf(run))}**`,
+    ...(savedCodeBroken(resultOf(run))
+      ? ["- The saved code did not compile, so the change itself was not compiled or run."]
+      : []),
     `- Verification: compiler ${v(a?.verification?.compiler)}, regression ${v(a?.verification?.regression)}, business rules ${v(a?.verification?.business)}`,
     `- Compiled: ${v(a?.compiled)} · Executed: ${v(a?.executed)}`,
     `- Files changed: ${r.changedFiles.length ? r.changedFiles.map((f) => `\`${f}\``).join(", ") : "none"}`,
     `- Compiler: ${v(r.cobcVersion)}`,
+    `- Ran in: ${where ? RAN_IN[where] : NP}`,
     "",
     "A successful compile and regression run cover only the inputs listed here; they say nothing about untested inputs.",
     "",
