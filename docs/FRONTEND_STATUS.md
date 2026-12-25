@@ -244,8 +244,31 @@ current `feat/web-ide` server the UI still says **Reviewed samples only**.
   overwrites. It passed because it changes no output. A pass proves the output is unchanged, not that the request was
   met, so the diff still needs a person's review.
 
-Not tested: a live repair or a live `/policy` change through Docker, and setup on a second computer. The new UI has no
-button for `GET /export`.
+#### Live `/policy` rule change through Docker (25 Dec)
+
+Release candidate, Payroll, temporary copy, Groq. Rule: raise the top slab (above 2400000) from 30% to 32%. Four live
+calls: three to draft the policy and one for the code.
+
+| Attempt                                            | Model        | Drafted rule                                                                    |
+| -------------------------------------------------- | ------------ | ------------------------------------------------------------------------------- |
+| "Raise the top slab SLAB-RATE from 30% to 32% ..." | gpt-oss-120b | **Wrong:** tax rises by exactly 0.02, not 2% of the excess; example also wrong  |
+| "... marginal SLAB-RATE ... Check PAY-TAX-ANN"     | gpt-oss-20b  | **Wrong:** compared 2400000 with the tax, not the taxable income; example wrong |
+| The wording below, after a minute's wait           | gpt-oss-120b | **Right**                                                                       |
+
+> /policy For PAY-TAXABLE-ANN above 2400000, change the marginal tax rate on the excess from 0.30 to 0.32. PAY-TAX-ANN
+> rises by the rate difference times the excess.
+
+- **Review:** that wording does not name `SLAB-RATE`, so the analysis first found one extra field. **Trace from file** on
+  `copybooks/TAXSLAB.cpy` (no AI) found ten. Seven were included and three excluded; each needs a typed reason.
+- **Code:** with only `TAXSLAB.cpy` allowed, the AI changed `.30` to `.32` on the right line and nothing else.
+- **Validation in Docker:** compiler, regression and business rules verified; 83 outputs, 66 unchanged, 17 expected,
+  0 unexpected, 0 missing. All 8 payslip tax increases were recalculated separately and match exactly. Accepted as a
+  new revision, original untouched.
+- **Limits seen:** the wrong rules would have blocked a correct change, and only the reviewer could notice. The review
+  shows the formula in postfix (`before:... 2400000 - 0 max 0.32 0.30 - *`), which is hard to read. Requests close
+  together can fall back to the smaller model.
+
+Not tested: a live repair through Docker, and setup on a second computer. The new UI has no button for `GET /export`.
 
 ## Checks
 
@@ -300,6 +323,7 @@ button for `GET /export`.
 
 ### Frontend still to do
 
-- **Not yet run live:** repair (including the numeric-literal mode) and a `/policy` change through Docker.
+- **Not yet run live:** repair (including the numeric-literal mode) through Docker.
+- **Policy formula in plain words:** the business impact review shows the rule in postfix.
 - **Deferred by agreement:** the size of `IdeApp.tsx` (about 400 lines) and unused hook cleanup.
 - **Mocks:** none exist. Every screen uses the real backend, or says that a backend route is missing.
