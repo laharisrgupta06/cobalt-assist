@@ -8,6 +8,7 @@ import type { Answer } from "../../api/v1";
 import { usePolicyReview, useProposalReview } from "../../chat/proposalReview";
 import type { AssistantItem } from "../../chat/reducer";
 import { STANDING, standingOf } from "../../chat/restore";
+import { ruleText } from "../../ide/ruleText";
 import { stageOf } from "../../ide/usePolicyReview";
 import { storedRun } from "../../ide/useValidation";
 import { VerdictBadge } from "../ide/VerdictBadge";
@@ -191,12 +192,15 @@ export function CriteriaCard({
       </p>
       <List
         title={`Rules (${c.rules.length})`}
-        items={c.rules.map(
-          (r) => `${r.id}: ${r.description} — ${r.dataset}.${r.field} (${r.mode})`,
-        )}
+        items={c.rules.map((r) => {
+          const t = ruleText(r);
+          return t
+            ? `${r.id}: ${t.sentence}${t.caution ? ` ${t.caution}` : ""}`
+            : `${r.id}: ${r.description} — ${r.dataset}.${r.field} (${r.mode})`;
+        })}
       />
       <List title="Assumptions" items={c.assumptions} />
-      <List title="Examples" items={c.examples} />
+      <List title="The AI's own examples (not checked)" items={c.examples} />
       {review ? (
         <div className="rounded-sm border border-rule bg-sunken px-2 py-1.5 text-xs">
           <p className="text-ink-2">

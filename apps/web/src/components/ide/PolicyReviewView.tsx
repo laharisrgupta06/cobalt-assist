@@ -14,6 +14,7 @@ import { Spinner } from "../../ui/Feedback";
 import { FieldLineageView } from "./FieldLineageView";
 import { PolicyDecision } from "./PolicyDecision";
 import { PolicyFields, Section, SourceTag } from "./PolicyFields";
+import { PolicyRule } from "./PolicyRule";
 
 interface Props {
   policy: ReturnType<typeof usePolicyReview>;
@@ -76,19 +77,17 @@ export function PolicyReviewView({
             </span>
           </p>
         ) : null}
-        <ul className="mt-1 space-y-0.5 text-xs">
+        <ul className="mt-1 space-y-2">
           {c.rules.map((x) => (
             <li key={x.id}>
-              <span className="font-mono text-ink">{x.id}</span> {x.description} ·{" "}
-              <span className="font-mono">
-                {x.dataset}.{x.field} {x.mode} {x.op} [{x.expression.join(" ")}] scale {x.scale} ±{" "}
-                {x.tolerance}
-              </span>
+              <PolicyRule rule={x} />
             </li>
           ))}
         </ul>
         {c.examples.length ? (
-          <p className="mt-1 text-xs text-ink-3">Examples: {c.examples.join("; ")}</p>
+          <p className="mt-1 text-xs text-ink-3">
+            The AI's own examples (not checked): {c.examples.join("; ")}
+          </p>
         ) : null}
       </Section>
 
