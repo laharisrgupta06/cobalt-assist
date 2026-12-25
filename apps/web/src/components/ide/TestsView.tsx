@@ -1,40 +1,65 @@
 /**
- * The Execution and tests view: what this server can run and why, then the bundled reviewed sample change.
+ * The Execution and tests view: what this server can run and why, then, where the server has the isolated
+ * runner, testing your own edits and compiling the saved code, and the bundled reviewed sample change.
  * The sample is offered for Payroll only: Banking bundles just its reference fixture, which must not be
  * loaded as a change in the UI.
  */
 import { projectMode } from "../../api/client";
 import type { Execution } from "../../ide/execution";
+import type { Runner } from "../../ide/useRunner";
 import type { SampleChange } from "../../ide/useSampleChange";
 import { ExecutionCard } from "./ExecutionCard";
+import { OwnEditsView } from "./OwnEditsView";
 import { SampleChangeView } from "./SampleChangeView";
+import { SavedCompileView } from "./SavedCompileView";
 
 interface Props {
   execution: Execution;
   sample: SampleChange;
+  runner: Runner;
   /** Files with unsaved edits. */
-  unsaved: number;
+  unsaved: ReadonlySet<string>;
   /** Saved changes differ from the original; the server runs the sample only on the original. */
   modified: boolean;
   onOpen: (file: string, line?: number) => void;
-  onResults: () => void;
+  onCompare: (file: string) => void;
+  /** Shows the latest run, or the compiler's output, in the bottom panel. */
+  onResults: (tab: "validation" | "compiler") => void;
+  onCheck: () => Promise<void>;
 }
 
-export function TestsView({ execution, sample, unsaved, modified, onOpen, onResults }: Props) {
-  const block = unsaved
+export function TestsView(p: Props) {
+  const { execution, sample, runner, unsaved, modified, onOpen } = p;
+  const results = () => p.onResults("validation");
+  const block = unsaved.size
     ? "Save or discard your unsaved edits first."
     : modified
       ? "The sample runs only on the original project. Restore the original in the Changes view first."
       : null;
   return (
     <>
-      <ExecutionCard x={execution} />
+      <ExecutionCard x={execution} onCheck={p.onCheck} />
+      {execution.manual ? (
+        <OwnEditsView
+          runner={runner}
+          files={[...unsaved].sort()}
+          onCompare={p.onCompare}
+          onResults={results}
+        />
+      ) : null}
+      {execution.compile ? (
+        <SavedCompileView
+          runner={runner}
+          unsaved={unsaved.size}
+          onOutput={() => p.onResults("compiler")}
+        />
+      ) : null}
       <SampleChangeView
         sample={sample}
         enabled={execution.sample && projectMode === "payroll"}
         block={block}
         onOpen={onOpen}
-        onResults={onResults}
+        onResults={results}
       />
     </>
   );

@@ -41,9 +41,11 @@ export function setDirty(value: boolean) {
 }
 /** Requests that act on the saved revision: AI v1, and the older intent, propose and approve routes. */
 const NEEDS_SAVED =
-  /\/(messages(?:\/stream)?|validate|accept|lineage(?:\/review)?|criteria|change\/(?:intent|propose|validate-proposal|approve))$/;
+  /\/(messages(?:\/stream)?|validate|accept|lineage(?:\/review)?|criteria|execution\/compile|change\/(?:intent|propose|validate-proposal|approve))$/;
+/** The one run that takes the unsaved edits themselves. It saves and approves nothing. */
+const SENDS_EDITS = "/execution/validate";
 function checkSynced(path: string) {
-  if (dirty && NEEDS_SAVED.test(path))
+  if (dirty && path !== SENDS_EDITS && NEEDS_SAVED.test(path))
     throw new ApiError(
       "Save all local edits before using AI, or validating or approving changes.",
       0,

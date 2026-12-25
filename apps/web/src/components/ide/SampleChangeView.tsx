@@ -10,7 +10,7 @@ import { hunksFor, lineStats, previewLines } from "../../ide/proposals";
 import type { SampleChange, SampleDraft } from "../../ide/useSampleChange";
 import { Button } from "../../ui/Button";
 import { Spinner } from "../../ui/Feedback";
-import { VerdictBadge } from "./VerdictBadge";
+import { RanInBadge, VerdictBadge } from "./VerdictBadge";
 
 interface Props {
   sample: SampleChange;
@@ -74,6 +74,7 @@ export function SampleChangeView({ sample: s, enabled, block, onOpen, onResults 
       ) : run ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <VerdictBadge run={run} />
+          <RanInBadge run={run} />
           <button type="button" className="text-accent hover:underline" onClick={onResults}>
             Show results
           </button>
