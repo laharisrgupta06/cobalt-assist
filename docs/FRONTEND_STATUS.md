@@ -1,4 +1,4 @@
-# Frontend status · 24 December 2026
+# Frontend status · 25 December 2026
 
 Branch `feat/web-ide` (Sushant). It includes `feat/ai-intelligence` at `bf5ded0` and Chethana's
 `feat/workspace-execution` at `5ebf5e7` (revisions, save contract, projects; see
@@ -121,8 +121,8 @@ No backend, core or shared validation code was changed. The server's execution r
   Docker unavailable, or unknown.
   - "Isolated" and "Docker unavailable" come from the fields that `feat/workspace-execution` adds to
     `GET /ai/v1/readiness` (`mode`, `dockerAvailable`, `isolatedRunnerOperational`, `reason`, ...). That branch is
-    not in `integration/phase5c`, so these states are unit-tested only. Without the fields the UI assumes the
-    current reviewed-samples-only rule.
+    not in `integration/phase5c`; both states were checked in a local trial merge (25 Dec, below). Without the
+    fields the UI assumes the current reviewed-samples-only rule.
 - **Refused is never success.** A refused run shows **Not validated**, the reason and the server's message, with
   no verdict or check badges. Tested live: an AI proposal got 403 `restricted`.
 - **Reviewed sample change.** The Payroll sample can be loaded, validated and approved, labelled as a bundled
@@ -192,6 +192,43 @@ proposals were deleted afterwards. One run per check, so a pass is not a guarant
 | Vague `/edit`               | **Not fixed.** "Change the rate to the new value" proposed `VALUE <NEW-RATE>`, which is not valid COBOL, with no clarification (gpt-oss-20b)     |
 | Source labels               | **Not fixed.** The explanation wrote "Evidence: S4 lines 41-50" without brackets, so it had no citations and was marked unverified (gpt-oss-20b) |
 
+### Isolated Docker runner (25 Dec)
+
+The runner is still only on `feat/workspace-execution`. It was tested in a **local trial merge** of `760a69d` into
+this branch (no conflicts, not pushed), with a locally built `cobalt-runner` image. No backend, core or shared
+validation code was changed.
+
+Everything below appears only when `/readiness` reports `aiGeneratedExecution` or `standaloneCompilation`. On the
+current `feat/web-ide` server the UI still says **Reviewed samples only**.
+
+- **Test your edits** (Execution and tests). Runs unsaved edits against the saved code through
+  `POST /execution/validate`, after a review checkbox for each run. The person says what should change: nothing, or
+  chosen outputs, optionally only for records that match a condition. A run never saves or approves anything, and it
+  is marked outdated when the edits change.
+  - The server compares with the saved revision, so edits have to be tested **before** saving. This is the only
+    execution route the UI allows while there are unsaved edits.
+  - "Nothing" is sent as a scope that matches every record with an empty `expectChange`, because the server rejects
+    an empty scope.
+- **Compile saved code.** `POST /execution/compile`, with the compiler's verbatim output, Problems and editor markers.
+- **Where it ran.** Results and exported evidence say "ran in Docker" or "ran without Docker" when the server
+  sends `executionMode`, and nothing otherwise.
+- **Plain reasons.** Runner codes are explained (for example, start Docker, then **Check again**). Unknown codes are
+  shown as the server sent them. A runner that never started ("Not run") is separate from one that failed ("No result").
+- **Saved code does not compile.** The server then stops with `compile-failed` before compiling the change, so the UI
+  says that the saved code is at fault, for proposals too.
+
+| Browser check (Payroll, real Docker runs)       | Result                                                                 |
+| ----------------------------------------------- | ---------------------------------------------------------------------- |
+| Add 1 to every tax amount, "nothing" expected   | **Needs review**: 83 outputs compared, 42 unexpected                   |
+| Same edit, affected outputs chosen              | **Passed**                                                             |
+| Add 5 only above 10 lakh, matching condition    | **Passed**: 27 expected, 0 unexpected, 0 missing                       |
+| Misspelt data name                              | **Compilation failed**, marked on line 23 and listed in Problems       |
+| Compile saved code, good and broken             | 3 of 3 programs, then the real `cobc` error                            |
+| AI proposal (scripted model, not a live one)    | Broken edit blocked from accepting; its repair passed and was accepted |
+| Docker unreachable (server on a missing socket) | **Docker unavailable** with the reason; the runner tools are hidden    |
+
+Not tested: a live AI proposal or repair through Docker, and imported projects or banking in the browser.
+
 ## Checks
 
 - `tsc --noEmit` passes at the root and in `apps/web`. Prettier passes.
@@ -207,6 +244,9 @@ proposals were deleted afterwards. One run per check, so a pass is not a guarant
   run separately from the other 432 to avoid the timeouts above. Root and web `tsc` and Prettier pass.
 - On Phase 5C (24 Dec, evening): all 468 tests pass (459, plus the 9 cobc-heavy ones run separately). Web: 190,
   23 of them new. Root and web `tsc` pass, and Prettier passes on the changed files.
+- 25 Dec: all 484 tests pass in one run with a 30 s timeout and 4 workers. Web: 206, 16 of them new in
+  `test/runner.test.ts`; the same 206 pass in the trial merge. Root and web `tsc`, Prettier (changed files) and the
+  web build pass. In the trial merge with Docker on, the runner's own Docker suites also passed (20 tests).
 - `pnpm --filter @cobalt/web build` succeeds.
 
 ## Outstanding requirements
@@ -214,8 +254,8 @@ proposals were deleted afterwards. One run per check, so a pass is not a guarant
 ### Needs Abhiram / Chethana (workspace and files)
 
 0. **Isolated runner.** It is on `feat/workspace-execution`, not in `integration/phase5c`. Until it is merged and
-   verified, AI proposals cannot be compiled, run or accepted, and the UI says so. The UI already reads that
-   branch's `/readiness` fields; it still needs a browser test against the real runner.
+   verified, AI proposals cannot be compiled, run or accepted, and the UI says so. The UI is ready for it and was
+   tested against it in a local trial merge (25 Dec), which had no conflicts. Left: team review and the merge.
 1. ~~Synchronise the working copy~~ **Done** in `feat/workspace-execution`: saves and accepts create indexed
    revisions, and the UI is wired to them.
 2. **File service:** save is done; create, rename and delete remain. Generating new files (`newFiles`)
@@ -223,7 +263,7 @@ proposals were deleted afterwards. One run per check, so a pass is not a guarant
 3. **Workspace import:** folder/ZIP import, a project list and the banking sample are done (picker in the
    IDE). Still missing: indexing progress, and AI for imported projects (analysis only today).
 4. **Test generation and running per program or paragraph** (`B4` in the frontend plan). The Tests tab currently shows the validation run's real inputs only.
-5. **Compile without a proposal**, for Problems while editing.
+5. ~~Compile without a proposal~~ **Done** in `feat/workspace-execution` for the saved revision, and wired in the UI.
 6. **Export** of the code and the evidence.
 
 ### Needs Advaith (AI v1)
@@ -242,7 +282,6 @@ proposals were deleted afterwards. One run per check, so a pass is not a guarant
 
 ### Frontend still to do
 
-- **Not yet run live:** repair (including the numeric-literal mode), and the isolated and Docker-unavailable
-  states, which need the Docker runner.
-- **Deferred by agreement:** the size of `IdeApp.tsx` (about 380 lines) and unused hook cleanup.
+- **Not yet run live:** a real AI proposal and repair (including the numeric-literal mode) through Docker.
+- **Deferred by agreement:** the size of `IdeApp.tsx` (about 400 lines) and unused hook cleanup.
 - **Mocks:** none exist. Every screen uses the real backend, or says that a backend route is missing.
