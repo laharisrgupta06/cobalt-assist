@@ -33,7 +33,8 @@ const STARTERS = [
   { label: "Explain this file", text: "/explain What does this program do, step by step?" },
   {
     label: "What does it read and write?",
-    text: "Which files and datasets does this program read and write?",
+    // The command matters: without it the server takes "write" as a request for new code.
+    text: "/explain Which files and datasets does this program read and write?",
   },
   { label: "Impact of this file", text: "/impact What would a change to this file affect?" },
 ];

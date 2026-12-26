@@ -37,6 +37,7 @@ import type { Cursor } from "../StatusBar";
 import { ActivityBar } from "./ActivityBar";
 import { BottomPanel, problemsOf } from "./BottomPanel";
 import { IdeGraph } from "./IdeGraph";
+import { namedFile } from "../../ide/namedFile";
 import { useFieldTrace } from "../../ide/useFieldTrace";
 import { latestCompile, runDiagnostics, savedDiagnostics } from "../../ide/diagnostics";
 import { IdeOverlay } from "./IdeOverlay";
@@ -66,6 +67,7 @@ export function IdeApp() {
   const chat = useChat({
     onProposal: (p) => receive.current(p),
     policyFiles: (text, ctx) => policyFiles.current(text, ctx),
+    namedFile: (text, ctx) => namedFile(text, ctx, W.repo),
   });
   const T = useEditorTabs();
   const scope = chat.status
