@@ -274,7 +274,14 @@ worked example, and warn when a change is a fixed amount below 1. The text comes
 away. Checked in the browser on the three saved policies above, without a new AI call: both wrong ones are now visible.
 It explains the rule; it does not decide whether the rule is what was asked for.
 
-Not tested: a live repair through Docker, and setup on a second computer. The new UI has no button for `GET /export`.
+A live repair through Docker was tested on the banking project by Abhiram, through the API and on commit `760a69d` of
+`feat/workspace-execution` (`docs/LIVE_BANKING_VERIFICATION.md`). That run also found two limits to avoid in a demo:
+
+- A question containing "business rules" is routed to rule drafting. Start it with `/explain` to get an explanation.
+- Automatic policy drafting failed on the banking minimum balance rule, and it can express only one numeric condition.
+
+Not tested: a live repair started from the new UI, and setup of the release candidate on a second computer. The new UI
+has no button for `GET /export`.
 
 ## Checks
 
@@ -329,6 +336,6 @@ Not tested: a live repair through Docker, and setup on a second computer. The ne
 
 ### Frontend still to do
 
-- **Not yet run live:** repair (including the numeric-literal mode) through Docker.
+- **Not yet run live from the UI:** repair, including the numeric-literal mode. A repair passed live through the API.
 - **Deferred by agreement:** the size of `IdeApp.tsx` (about 400 lines) and unused hook cleanup.
 - **Mocks:** none exist. Every screen uses the real backend, or says that a backend route is missing.
