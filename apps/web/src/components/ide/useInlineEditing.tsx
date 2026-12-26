@@ -127,6 +127,7 @@ export function useInlineEditing(d: Deps) {
       restored={P.restored}
       fixture={isScripted(chat.status?.provider ?? "")}
       revising={P.prompt ? null : running}
+      runnable={d.execution.kind !== "analysis-only"}
       onAccept={P.accept}
       onReject={P.reject}
       onRevise={(t) => {
