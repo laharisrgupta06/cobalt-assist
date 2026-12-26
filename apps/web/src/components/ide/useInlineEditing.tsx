@@ -136,6 +136,7 @@ export function useInlineEditing(d: Deps) {
           run={P.run}
           execution={d.execution}
           block={P.validateBlock}
+          repairs={P.pending.repairs}
           canAccept={P.canAcceptValidated}
           accepting={P.accepting}
           busy={chat.busy}

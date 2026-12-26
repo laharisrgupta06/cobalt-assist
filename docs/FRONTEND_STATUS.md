@@ -299,6 +299,12 @@ Fixed after this run:
 - Code in chat answers was dark on dark until a file had been opened.
 - The message box was squashed when the page loaded with the AI panel hidden.
 
+**Repair, live from the UI (`FORM16`, off-by-one loop test, 8 of 83 outputs changed):**
+
+- **Ask AI to repair** ran, but all three live repairs kept the wrong comparison. Every run blocked the change.
+- **Revise** with one sentence naming the mistake passed in Docker (83 of 83 unchanged). Nothing was accepted.
+- After two repairs the server refuses a third, so the bar now hides the repair buttons and points to Revise.
+
 ## Checks
 
 - `tsc --noEmit` passes at the root and in `apps/web`. Prettier passes.
@@ -352,6 +358,6 @@ Fixed after this run:
 
 ### Frontend still to do
 
-- **Not yet run live from the UI:** repair, including the numeric-literal mode. A repair passed live through the API.
+- **Not yet run live from the UI:** the numeric-literal repair ("Repair one number only").
 - **Deferred by agreement:** the size of `IdeApp.tsx` (about 400 lines) and unused hook cleanup.
 - **Mocks:** none exist. Every screen uses the real backend, or says that a backend route is missing.
