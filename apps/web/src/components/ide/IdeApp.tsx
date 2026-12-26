@@ -25,7 +25,7 @@ import { useRunner } from "../../ide/useRunner";
 import { useSampleChange } from "../../ide/useSampleChange";
 import { useValidation } from "../../ide/useValidation";
 import { useWorkspaceSave } from "../../ide/useWorkspaceSave";
-import { mapHighlight, seedIdFor } from "../../impactView";
+import { mapHighlight, seedIdFor, wholeProgram } from "../../impactView";
 import { monaco } from "../../monaco/setup";
 import { editorThemeId } from "../../monaco/themes";
 import { useDisplayPrefs } from "../../theme/prefs";
@@ -37,6 +37,7 @@ import type { Cursor } from "../StatusBar";
 import { ActivityBar } from "./ActivityBar";
 import { BottomPanel, problemsOf } from "./BottomPanel";
 import { IdeGraph } from "./IdeGraph";
+import { useFieldTrace } from "../../ide/useFieldTrace";
 import { latestCompile, runDiagnostics, savedDiagnostics } from "../../ide/diagnostics";
 import { IdeOverlay } from "./IdeOverlay";
 import type { Overlay } from "./Overlays";
@@ -125,6 +126,7 @@ export function IdeApp() {
   const showResults = () => L.showBottom("validation");
   const showExecution = () => L.showActivity("tests");
   const PR = usePolicyReview(chat.status);
+  const F = useFieldTrace(chat.status);
   const policyOpener = useMemo(
     () => ({
       open: (c: Parameters<typeof PR.open>[0], r: Parameters<typeof PR.open>[1]) => {
@@ -232,6 +234,7 @@ export function IdeApp() {
         highlightOn,
         onHighlightOn: setHighlightOn,
         onResult: setImpact,
+        expand: (r) => wholeProgram(r, W.repo, read),
         onJump: (o: Origin) => open(o.file, o.line),
         starter: null,
       }}
@@ -322,7 +325,7 @@ export function IdeApp() {
                     hazards={W.hazards}
                     theme={theme}
                     largeText={prefs.largeText}
-                    status={chat.status}
+                    trace={F}
                     onNode={A.onGraphNode}
                     onImpact={(label, seeds) => A.runImpact(label, { seeds })}
                     onOpen={(f, l) => open(f, l)}
@@ -398,6 +401,7 @@ export function IdeApp() {
         ) : null}
         <IdeOverlay
           overlay={overlay}
+          isolated={execution.kind === "isolated"}
           files={fileList}
           modified={B.modified}
           onOpen={(p) => open(p)}

@@ -13,27 +13,29 @@ import { Modal } from "./Overlays";
 const LIMIT_BYTES = 20 * 1024 * 1024;
 const LIMIT_FILES = 1000;
 
-const SAMPLES: Record<string, { name: string; note: string }> = {
-  payroll: {
-    name: "Payroll (sample)",
-    note: "AI available · only its bundled reviewed patches compile",
-  },
-  banking: {
-    name: "Banking (sample)",
-    note: "AI available · only its bundled reviewed patches compile",
-  },
+const SAMPLES: Record<string, string> = {
+  payroll: "Payroll (sample)",
+  banking: "Banking (sample)",
 };
 
-function describe(id: string) {
-  return (
-    SAMPLES[id] ?? {
-      name: `Imported ${id.slice(0, 8)}`,
-      note: "Analysis only: no AI, no execution",
-    }
-  );
+function describe(id: string, isolated: boolean) {
+  const name = SAMPLES[id];
+  if (!name)
+    return { name: `Imported ${id.slice(0, 8)}`, note: "Analysis only: no AI, no execution" };
+  return {
+    name,
+    note: isolated
+      ? "AI available · changes compile and run in isolation"
+      : "AI available · only its bundled reviewed patches compile",
+  };
 }
 
-export function ProjectsDialog({ onClose }: { onClose: () => void }) {
+interface Props {
+  isolated: boolean;
+  onClose: () => void;
+}
+
+export function ProjectsDialog({ isolated, onClose }: Props) {
   const [list, setList] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -100,7 +102,7 @@ export function ProjectsDialog({ onClose }: { onClose: () => void }) {
           </li>
         ) : (
           list.map((id) => {
-            const d = describe(id);
+            const d = describe(id, isolated);
             const active = id === here;
             return (
               <li key={id}>

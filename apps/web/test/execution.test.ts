@@ -114,6 +114,42 @@ const refused: ValidationRun = {
   error: "Not run: only reviewed samples",
 };
 
+describe("repairing a failed proposal", () => {
+  const bar = (repairs: number) =>
+    renderToStaticMarkup(
+      createElement(ProposalValidation, {
+        run: {
+          ...refused,
+          status: "done",
+          error: undefined,
+          assessment: { ...assessment, verdict: "needs-review", business: "failed" },
+        } as unknown as ValidationRun,
+        execution: executionOf(base),
+        block: null,
+        repairs,
+        canAccept: false,
+        accepting: false,
+        busy: false,
+        onValidate: () => undefined,
+        onRepair: () => undefined,
+        onAccept: () => undefined,
+        onResults: () => undefined,
+        onExecution: () => undefined,
+      }),
+    );
+  it("offers a repair until the server's limit", () => {
+    for (const n of [0, 1]) {
+      expect(bar(n)).toContain("Ask AI to repair");
+      expect(bar(n)).not.toContain("Press Revise");
+    }
+  });
+  it("points to Revise once both repairs are used", () => {
+    expect(bar(2)).not.toMatch(/Ask AI to repair|Repair one number only/);
+    expect(bar(2)).toContain("Press Revise");
+    expect(bar(2)).toContain("Validate again");
+  });
+});
+
 describe("a refused validation", () => {
   it("covers the server's refusals but not a lost connection", () => {
     expect(isRefusal(new ApiError("x", 403, "restricted"))).toBe(true);
@@ -134,6 +170,7 @@ describe("a refused validation", () => {
         run: refused,
         execution: executionOf(base),
         block: null,
+        repairs: 0,
         canAccept: false,
         accepting: false,
         busy: false,
