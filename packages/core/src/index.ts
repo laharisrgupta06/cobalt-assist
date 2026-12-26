@@ -70,6 +70,7 @@ export {
   type DatasetLayout,
   type ThresholdRef,
 } from "./manifest.js";
+export { jobFor, builtSources, programTests, type ProgramJob, type ProgramTest } from "./job.js";
 export { diffLines, splitLines, unifiedDiff, type LineOp } from "./text-diff.js";
 export { parsePatch, applyFilePatch, PatchError, type FilePatch, type Hunk } from "./patch.js";
 export {
