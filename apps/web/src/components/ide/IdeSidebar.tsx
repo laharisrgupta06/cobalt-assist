@@ -9,7 +9,7 @@ import type { AppliedProposal } from "../../ide/proposals";
 import type { WorkspaceSave } from "../../ide/useWorkspaceSave";
 import type { DisplayPrefs } from "../../theme/prefs";
 import { ChangesView } from "./ChangesView";
-import { FileTree } from "./FileTree";
+import { FileTree, type FileActions } from "./FileTree";
 import { SearchView } from "./SearchView";
 import { SettingsView } from "./SettingsView";
 import { Sidebar } from "./Sidebar";
@@ -20,6 +20,7 @@ interface Props {
   activity: SidebarProps["activity"];
   repo: RepoInfo | null;
   files: FileEntry[];
+  fileActions?: FileActions;
   current: string | null;
   modified: ReadonlySet<string>;
   local: ReadonlySet<string>;
@@ -55,6 +56,7 @@ export function IdeSidebar(p: Props) {
           current={p.current}
           modified={p.modified}
           onOpen={(f) => p.open(f)}
+          actions={p.fileActions}
         />
       }
       search={

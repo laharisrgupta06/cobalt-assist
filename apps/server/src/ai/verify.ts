@@ -23,6 +23,11 @@ export interface Verification {
 const CITATION = /\[\[([^\]:]+):(\d+)(?:-(\d+))?\]\]/g;
 // Whole COBOL words with at least one hyphen (may start with a digit, e.g. paragraph 4000-COMPUTE-CESS-TDS).
 const IDENT = /(?<![A-Za-z0-9-])[A-Z0-9]+(?:-[A-Z0-9]+)+(?![A-Za-z0-9-])/g;
+/** Hyphenated words of the language itself: naming one is not naming something in the code. */
+const LANGUAGE = new Set([
+  ...["WORKING-STORAGE", "LOCAL-STORAGE", "FILE-CONTROL", "INPUT-OUTPUT", "PROGRAM-ID"],
+  ...["COMP-3", "PACKED-DECIMAL", "HIGH-VALUE", "HIGH-VALUES", "LOW-VALUE", "LOW-VALUES"],
+]);
 
 export function packRanges(pack: ContextPack): { file: string; start: number; end: number }[] {
   return pack.items
@@ -72,7 +77,7 @@ export function unknownIdentifiers(text: string, known: Set<string>): string[] {
     const id = m[0];
     // Ignore ordinary hyphenated words and section names that are not COBOL identifiers.
     if (!/[A-Z]/.test(id) || /^(END|NOT|NON|PER|PRE|RE|CO|SUB)-/.test(id)) continue;
-    if (!known.has(id)) found.add(id);
+    if (!known.has(id) && !LANGUAGE.has(id)) found.add(id);
   }
   return [...found].sort();
 }

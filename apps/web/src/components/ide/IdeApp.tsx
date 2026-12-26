@@ -25,6 +25,9 @@ import { useRunner } from "../../ide/useRunner";
 import { useSampleChange } from "../../ide/useSampleChange";
 import { useValidation } from "../../ide/useValidation";
 import { useWorkspaceSave } from "../../ide/useWorkspaceSave";
+import { lockReason, withUnsaved } from "../../ide/fileOps";
+import { useFileOperations } from "../../ide/useFileOperations";
+import { tabId } from "../../ide/tabs";
 import { mapHighlight, seedIdFor, wholeProgram } from "../../impactView";
 import { monaco } from "../../monaco/setup";
 import { editorThemeId } from "../../monaco/themes";
@@ -43,6 +46,7 @@ import { latestCompile, runDiagnostics, savedDiagnostics } from "../../ide/diagn
 import { IdeOverlay } from "./IdeOverlay";
 import type { Overlay } from "./Overlays";
 import { DiscardDialog } from "./DiscardDialog";
+import { FileDialogs } from "./FileDialogs";
 import { EditorArea } from "./EditorArea";
 import { KeptEditsNotice } from "./KeptEditsNotice";
 import { TestsView } from "./TestsView";
@@ -69,13 +73,16 @@ export function IdeApp() {
     policyFiles: (text, ctx) => policyFiles.current(text, ctx),
     namedFile: (text, ctx) => namedFile(text, ctx, W.repo),
   });
-  const T = useEditorTabs();
   const scope = chat.status
     ? `${chat.status.workspaceId}@${chat.status.revision.slice(0, 16)}`
     : W.repo
       ? `local:${W.repo.name}`
       : null;
   const B = useBuffers(scope);
+  // Files the developer sees: the saved ones, and new ones that are still unsaved edits.
+  const files = useMemo(() => withUnsaved(W.files, B.edits), [W.files, B.edits]);
+  // Unsaved edits are read once the server has reported its revision.
+  const T = useEditorTabs(chat.status && W.files.length ? files : null);
   const [cursor, setCursor] = useState<Cursor | null>(null);
   const [range, setRange] = useState<Selection | null>(null);
   const [searchFocus, setSearchFocus] = useState(0);
@@ -101,9 +108,11 @@ export function IdeApp() {
     () => L.showActivity("dictionary"),
   );
   const local = useMemo(() => new Set(Object.keys(B.edits)), [B.edits]);
+  const created = useMemo(() => files.slice(W.files.length).map((f) => f.path), [files, W.files]);
   const WS = useWorkspaceSave({
     revision: chat.status?.revision ?? null,
     edits: B.edits,
+    created,
     busy: chat.busy,
     forget: B.forget,
     retain: B.retain,
@@ -123,7 +132,7 @@ export function IdeApp() {
     projectServer: WS.connected,
   });
   const sample = useSampleChange(V);
-  const runner = useRunner(V, chat.status, B.edits);
+  const runner = useRunner(V, chat.status, B.edits, created);
   const compiled = latestCompile(runner.compile, V.current);
   const showResults = () => L.showBottom("validation");
   const showExecution = () => L.showActivity("tests");
@@ -146,6 +155,7 @@ export function IdeApp() {
     read: B.value,
     load: B.load,
     write: B.edit,
+    drop: B.drop,
     reload: B.reload,
     validation: V,
     onValidated: showResults,
@@ -158,12 +168,19 @@ export function IdeApp() {
     showReview: (p) => T.show({ kind: "review", path: p }),
     showAssistant: () => L.setAssistant(true),
   });
+  const FO = useFileOperations({
+    revision: chat.status?.revision ?? null,
+    connected: WS.connected,
+    unsaved: local.size,
+    busy: chat.busy || WS.working,
+    reviewing: !!P.pending,
+  });
   const [overlay, setOverlay] = useState<Overlay>(null);
   const highlight = useMemo(
     () => mapHighlight(impact, highlightOn, W.mapGraph),
     [impact, highlightOn, W.mapGraph],
   );
-  const fileList = useMemo(() => W.files.map((f) => f.path), [W.files]);
+  const fileList = useMemo(() => files.map((f) => f.path), [files]);
 
   policyFiles.current = (text, ctx) =>
     policyScope({ text, ...ctx }, W.repo, fileList, B.value, (n) => W.symbols?.declaredIn(n));
@@ -209,7 +226,16 @@ export function IdeApp() {
     <IdeSidebar
       activity={L.activity}
       repo={W.repo}
-      files={W.files}
+      files={files}
+      // An older server has no file service, and sends no folders.
+      fileActions={
+        W.repo?.folders && {
+          folders: [...new Set(Object.values(W.repo.folders).flat())],
+          blocked: FO.blocked,
+          lock: (path) => lockReason(path, W.repo),
+          show: FO.show,
+        }
+      }
       current={file}
       modified={B.modified}
       local={local}
@@ -296,7 +322,7 @@ export function IdeApp() {
               <ActivityBar
                 active={L.activity}
                 sidebarOpen={L.sidebarOpen}
-                changes={B.modified.size}
+                changes={B.modified.size + WS.removed.length}
                 onSelect={L.selectActivity}
               />
             }
@@ -374,6 +400,7 @@ export function IdeApp() {
               <ChatPanel
                 chat={chat}
                 files={fileList}
+                folders={W.repo?.folders}
                 currentFile={file}
                 selection={range}
                 focusNonce={A.chatFocus}
@@ -397,10 +424,16 @@ export function IdeApp() {
         {B.discarding ? (
           <DiscardDialog
             path={B.discarding}
-            onDiscard={B.confirmDiscard}
+            created={created.includes(B.discarding)}
+            onDiscard={() => {
+              const path = B.discarding;
+              if (path && created.includes(path)) T.close(tabId({ kind: "file", path }));
+              B.confirmDiscard();
+            }}
             onCancel={B.cancelDiscard}
           />
         ) : null}
+        <FileDialogs ops={FO} files={files} repo={W.repo} graph={W.mapGraph} added={WS.added} />
         <IdeOverlay
           overlay={overlay}
           isolated={execution.kind === "isolated"}

@@ -1,7 +1,5 @@
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import { existsSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { checkColumns, splitLines, unifiedDiff, analyzeImpact, seedsForLines } from "@cobalt/core";
 import { cobol, semanticChanges } from "./language.js";
 import { digest, requireValid } from "./sessions.js";
@@ -11,7 +9,9 @@ import { impactSummary } from "./tasks/change.js";
 import { legacyIntent, type Criteria, type Assessment } from "./criteria.js";
 import { quotedEnd, withoutLineNumbers } from "./anchors.js";
 import { canRepairNumber } from "./literal.js";
+import { candidateProblem } from "./candidate.js";
 import { looseText } from "./repair.js";
+import { newSourceProblem } from "../workspace/source-paths.js";
 import type { Services } from "../services.js";
 
 export const editsZ = z.strictObject({
@@ -61,22 +61,9 @@ export function allowed(s: Services, m: MessageRequest, parent?: ProposalV1) {
   );
   for (const f of existing) requireValid(Object.hasOwn(files, f), "Unknown source " + f);
   for (const f of fresh) {
-    requireValid(
-      /^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(cbl|cob|cpy)$/i.test(f) &&
-        !/(^|\/)(aux|nul|con|prn|com\d|lpt\d)\./i.test(f),
-      "Unsafe source path",
-    );
-    requireValid(
-      !Object.keys(files).some((p) => p.toLowerCase() === f.toLowerCase()) &&
-        ![ws.baseline, ws.working].some((root) => existsSync(join(root, f))),
-      "File exists",
-    );
-    requireValid(
-      [...ws.manifest.programDirs, ...ws.manifest.copybookDirs].includes(
-        dirname(f).replaceAll("\\", "/"),
-      ) && statSync(join(ws.baseline, dirname(f)), { throwIfNoEntry: false })?.isDirectory(),
-      "Use an existing source directory",
-    );
+    const others = [...Object.keys(files), ...fresh.filter((x) => x !== f)];
+    const problem = newSourceProblem(f, ws.manifest, others, [ws.baseline, ws.working]);
+    requireValid(!problem, problem ?? "");
   }
   return {
     scope: existing,
@@ -226,6 +213,8 @@ export function draft(
     "Repeated proposal: this is the code that already failed",
   );
   const a = s.repo.analysis;
+  const problem = candidateProblem(a, s.repo.workspace.manifest, changes, parent?.changes);
+  requireValid(!problem, problem ?? "");
   const seeds = body.edits.flatMap((e) => [
     ...seedsForLines(a.graph, e.file, [e.startLine, e.endLine]),
     ...a.copybooks.filter((x) => x.file === e.file).map((x) => "copybook:" + x.name),

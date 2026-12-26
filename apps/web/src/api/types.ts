@@ -44,6 +44,10 @@ export interface RepoInfo {
   stats: { nodes: Record<string, number>; edges: Record<string, number> };
   hazards: { total: number; high: number };
   diagnostics: { severity: string; message: string; origin?: Origin }[];
+  /** Where new programs and copybooks may go. */
+  folders?: { program: string[]; copybook: string[] };
+  /** Files that cobalt.json names; they cannot be renamed or deleted. */
+  required?: string[];
 }
 
 export interface FileEntry {
@@ -55,6 +59,8 @@ export interface FileContent {
   path: string;
   side: "working" | "baseline";
   content: string;
+  /** The file was added later, so it has no original. */
+  created?: boolean;
 }
 
 export interface GraphData {

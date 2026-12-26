@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { analyzeRepo } from "@cobalt/core";
 import {
   queryZ,
   indexFor,
@@ -318,7 +319,7 @@ export function intelligence(
       throw new Fault(409, "unvalidated", "Review a passing run first");
     lock(p);
     try {
-      if (s.commitChanges) res.set("X-Workspace-Revision", s.commitChanges(p.changes));
+      if (s.commitChanges) res.set("X-Workspace-Revision", s.commitChanges(p.changes, p.newFiles));
       else
         for (const [file, text] of Object.entries(p.changes))
           s.manager.writeWorkingFile(ws, file, text);
@@ -371,6 +372,7 @@ export function intelligence(
         {
           workspace: ws,
           changes: p.changes,
+          newFiles: p.newFiles,
           source: "ai",
           label: p.id,
           intent: rebuilt.intent,
@@ -380,12 +382,21 @@ export function intelligence(
       );
       check(p.revision);
       const sources = new Set(ws.manifest.executables.flatMap((x) => [x.main, ...x.link]));
+      // A new copybook is covered only if a built program of the candidate copies it.
+      const built = p.newFiles.length
+        ? analyzeRepo({ ...s.repo.analysis.files, ...p.changes }, ws.manifest).programs
+        : [];
       const uncovered = Object.keys(p.changes).filter(
         (f) =>
           !sources.has(f) &&
-          !s.repo.analysis.programs.some(
-            (x) => sources.has(x.model.file) && x.model.data.items.some((i) => i.origin.file === f),
-          ),
+          !(p.newFiles.includes(f)
+            ? built.some(
+                (x) => sources.has(x.model.file) && x.model.copies.some((c) => c.file === f),
+              )
+            : s.repo.analysis.programs.some(
+                (x) =>
+                  sources.has(x.model.file) && x.model.data.items.some((i) => i.origin.file === f),
+              )),
       );
       p.validation = assess(
         result,

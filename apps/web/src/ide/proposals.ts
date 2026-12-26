@@ -8,6 +8,16 @@ import { diffLines, splitLines, type Hunk } from "./lineDiff";
 
 export type ReadFile = (path: string) => string | undefined;
 
+/** What tells a file the proposal creates from one it changes. The server gives a new file an empty
+ * original, so `newFiles` decides. */
+type Texts = Pick<ProposalV1, "changes" | "originals"> & Partial<Pick<ProposalV1, "newFiles">>;
+export const isNewFile = (p: Omit<Texts, "changes">, file: string): boolean =>
+  p.originals[file] === undefined || !!p.newFiles?.includes(file);
+
+/** Files the proposal creates. */
+export const createdFiles = (p: Texts): string[] =>
+  Object.keys(p.changes).filter((f) => isNewFile(p, f));
+
 /** Files a proposal changes, the focus file first. */
 export function proposalFiles(p: Pick<ProposalV1, "changes" | "filePath">): string[] {
   const files = Object.keys(p.changes).sort();
@@ -20,26 +30,26 @@ export const untouched = (p: Pick<ProposalV1, "changes" | "scope">): string[] =>
   p.scope.filter((f) => !(f in p.changes));
 
 /** Files whose working copy no longer matches what the model was given (they changed since). */
-export function conflicts(p: Pick<ProposalV1, "changes" | "originals">, read: ReadFile): string[] {
+export function conflicts(p: Texts, read: ReadFile): string[] {
   return Object.keys(p.changes).filter((f) => {
-    const original = p.originals[f];
     const now = read(f);
     // A new file: fine while it still does not exist.
-    if (original === undefined) return now !== undefined;
-    return now !== undefined && now !== original;
+    if (isNewFile(p, f)) return now !== undefined;
+    return now !== undefined && now !== p.originals[f];
   });
 }
 
 /** Files that are not loaded yet; the caller loads them before checking conflicts. */
-export const unloaded = (p: Pick<ProposalV1, "changes" | "originals">, read: ReadFile) =>
-  Object.keys(p.changes).filter((f) => p.originals[f] !== undefined && read(f) === undefined);
+export const unloaded = (p: Texts, read: ReadFile) =>
+  Object.keys(p.changes).filter((f) => !isNewFile(p, f) && read(f) === undefined);
 
 export interface AppliedProposal {
   id: string;
   summary: string;
   instruction: string;
   appliedAt: string;
-  files: Record<string, { before: string; after: string }>;
+  /** `created` marks a file the proposal added; undo removes it. */
+  files: Record<string, { before: string; after: string; created?: true }>;
   /** Written to the server's working copy by the accept route (not undoable in the browser). */
   server?: boolean;
 }
@@ -47,7 +57,11 @@ export interface AppliedProposal {
 export function applied(p: ProposalV1, read: ReadFile, at = new Date()): AppliedProposal {
   const files: AppliedProposal["files"] = {};
   for (const [f, after] of Object.entries(p.changes))
-    files[f] = { before: read(f) ?? p.originals[f] ?? "", after };
+    files[f] = {
+      before: read(f) ?? p.originals[f] ?? "",
+      after,
+      ...(isNewFile(p, f) ? { created: true as const } : {}),
+    };
   return {
     id: p.id,
     summary: p.summary,
@@ -87,7 +101,7 @@ export interface PreviewLine {
 
 /** The first changed lines of one file in a proposal, for a compact preview; `more` counts the rest. */
 export function previewLines(
-  p: Pick<ProposalV1, "changes" | "originals">,
+  p: Texts,
   file: string,
   max = 8,
 ): { lines: PreviewLine[]; more: number; isNew: boolean } {
@@ -102,6 +116,6 @@ export function previewLines(
   return {
     lines: all.slice(0, max),
     more: Math.max(0, all.length - max),
-    isNew: p.originals[file] === undefined,
+    isNew: isNewFile(p, file),
   };
 }

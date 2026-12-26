@@ -5,6 +5,7 @@ import { Router } from "express";
 import { analyzeImpact, describePic, seedsForLines, type GraphNode } from "@cobalt/core";
 import type { Services } from "../services.js";
 import { listFiles } from "../workspace/manager.js";
+import { requiredFiles, sourceFolders } from "../workspace/source-paths.js";
 
 const MAP_KINDS = new Set(["program", "copybook", "dataset", "file"]);
 
@@ -14,9 +15,10 @@ export function readRoutes(s: Services): Router {
 
   r.get("/repo", (_req, res) => {
     const an = a();
+    const { manifest, working } = s.repo.workspace;
     res.json({
-      name: s.repo.workspace.manifest.name,
-      description: s.repo.workspace.manifest.description,
+      name: manifest.name,
+      description: manifest.description,
       programs: an.programs.map((p) => ({
         id: p.model.programId,
         file: p.model.file,
@@ -29,7 +31,7 @@ export function readRoutes(s: Services): Router {
         file: c.file,
         tables: c.constantTables.map((t) => t.name),
       })),
-      datasets: Object.entries(s.repo.workspace.manifest.datasets).map(([name, d]) => ({
+      datasets: Object.entries(manifest.datasets).map(([name, d]) => ({
         name,
         role: d.role,
         key: d.key ?? null,
@@ -40,6 +42,9 @@ export function readRoutes(s: Services): Router {
         high: an.hazards.filter((h) => h.severity === "high").length,
       },
       diagnostics: an.diagnostics,
+      // Where a new program or copybook may go, and which files cobalt.json needs.
+      folders: sourceFolders(manifest),
+      required: [...requiredFiles(working, manifest, Object.keys(an.files))],
     });
   });
 
@@ -47,7 +52,11 @@ export function readRoutes(s: Services): Router {
     res.json(
       listFiles(s.repo.workspace.working).map((path) => ({
         path,
-        kind: /\.(cpy|copy)$/i.test(path) ? "copybook" : /\.(cbl|cob|cobol)$/i.test(path) ? "program" : "other",
+        kind: /\.(cpy|copy)$/i.test(path)
+          ? "copybook"
+          : /\.(cbl|cob|cobol)$/i.test(path)
+            ? "program"
+            : "other",
       })),
     );
   });

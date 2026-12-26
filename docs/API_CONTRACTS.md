@@ -158,3 +158,33 @@ For the second request include a decisions array covering all suggestions. An en
 Show mentionedFields as literal mentions only. Distinguish proposedFields, discovered, potentiallyMissingFields, protectedByDefault and independent rules. Present dependencyEvidence with navigation by origin, condition, operation and quality. Never preselect acceptance. Render unresolvedDependencies even when outputs is empty. Show the returned draftCriteria diff. Only a separate POST /criteria with confirmed true and the reviewed draft creates an approval ID. Keep old approvals immutable. Threshold changes require separate explicit review. Existing clients can continue submitting their own confirmed criteria. No lineage output authorizes changes.
 
 For a repair of a failed business check, optionally add `"repairMode":"numeric_literal"` to the message. Offer it only when the proposal has `numberRepair: true`: the server found at least one number in a VALUE clause that the candidate added or changed. Approved targets are not needed. This restricts a repair to a single enumerated numeric VALUE in an existing replacement. Other edits stay pinned. Continue to show the full diff and require a fresh validation and explicit approval.
+
+## File operations (26 Dec)
+
+`POST /workspace/files/operation` creates, renames or deletes one COBOL program or copybook. It is available on every project, imports included, because it compiles and runs nothing. Each call makes one new revision. The protected original never changes, so POST /workspace/reset undoes everything.
+
+~~~json
+{"revision":"R","operation":{"type":"create","path":"copybooks/BANKRATE.cpy","text":"       01  BANK-RATE PIC 9V99 VALUE 1.02.\n"}}
+{"revision":"R","operation":{"type":"rename","from":"copybooks/BANKRATE.cpy","to":"copybooks/RATES.cpy"}}
+{"revision":"R","operation":{"type":"delete","path":"copybooks/RATES.cpy"}}
+~~~
+
+The answer has the same shape as PUT /workspace/files: workspaceId, revision and diagnostics. Reload after it, as after a save.
+
+- 409 `stale`: the project changed since the page loaded. Nothing was done. Reload before trying again.
+- 400 `invalid`: the path is unsafe, outside the source folders, or already taken; the file is named in cobalt.json; two programs would share a PROGRAM-ID; or it is the last program. Show the message as it is.
+- Renaming never rewrites COPY or CALL lines. Before you confirm, list the programs that use the file, from the graph.
+- An approval that covered a renamed or deleted file is dropped.
+
+Related fields, all optional for existing clients:
+
+| Route | Field | Meaning |
+| --- | --- | --- |
+| GET /workspace | `added`, `removed` | Paths that differ from the original by existing or not existing |
+| PUT /workspace/files | `created` (at most 40) | Paths in `changes` that are new. A new path not listed here is refused |
+| GET /repo | `folders`, `required` | Folders that may hold programs and copybooks, and the files that cobalt.json needs. Hide file actions when `folders` is missing |
+| GET /files/content with side=baseline | `created: true` with empty content | The file was added later, so it has no original |
+
+**Files that the AI creates.** Send the path in `newFiles`. The proposal repeats it in `newFiles`, with an empty string in `originals`, so use `newFiles` to tell a new file from a changed one. Validate and accept allow a new path only when the proposal declared it. POST /execution/validate never takes new files. A new copybook can pass when a tested program copies it. A new program that cobalt.json does not name cannot pass, because nothing runs it.
+
+**Refused before any run.** Two mistakes that the analyser can prove now make the answer invalid, and the next model is told why (`ai/candidate.ts`). The first is new data with a VALUE in the LINKAGE SECTION, where it gets no storage. The compiler accepts that silently, and the program then crashes. The second is a repair or revision that still uses a name whose declaration it left out.

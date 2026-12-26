@@ -24,6 +24,8 @@ export function useRunner(
   validation: ReturnType<typeof useValidation>,
   status: AiStatus | null,
   edits: Record<string, string>,
+  /** Edited files that are not in the saved project yet. The server tests only changes to saved files. */
+  created: readonly string[] = [],
 ) {
   const [compile, setCompile] = useState<SavedCompile | null>(null);
   // Kept here, not in the view, so it survives closing the sidebar to look at the results.
@@ -47,7 +49,7 @@ export function useRunner(
   };
 
   const testEdits = async (intent: IntentSpec): Promise<boolean> => {
-    if (!revision || run?.status === "running") return false;
+    if (!revision || created.length || run?.status === "running") return false;
     const changes = { ...edits };
     const out = await validation.track(
       { proposalId: OWN_EDITS_ID, source: "edits", summary: intent.description, changes },
@@ -65,6 +67,7 @@ export function useRunner(
     setExpect,
     compile,
     compileSaved,
+    created,
     run,
     /** The edits changed after the shown run, so its result no longer describes them. */
     outdated: run?.status === "done" && !sameEdits(run.changes, edits),
