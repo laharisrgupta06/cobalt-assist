@@ -188,3 +188,18 @@ Related fields, all optional for existing clients:
 **Files that the AI creates.** Send the path in `newFiles`. The proposal repeats it in `newFiles`, with an empty string in `originals`, so use `newFiles` to tell a new file from a changed one. Validate and accept allow a new path only when the proposal declared it. POST /execution/validate never takes new files. A new copybook can pass when a tested program copies it. A new program that cobalt.json does not name cannot pass, because nothing runs it.
 
 **Refused before any run.** Two mistakes that the analyser can prove now make the answer invalid, and the next model is told why (`ai/candidate.ts`). The first is new data with a VALUE in the LINKAGE SECTION, where it gets no storage. The compiler accepts that silently, and the program then crashes. The second is a repair or revision that still uses a name whose declaration it left out.
+
+## Testing one program (26 Dec)
+
+POST /execution/validate takes an optional `program`: the source path of a program, such as `src/PAYRPT.cbl`. It then builds, runs and compares only the job steps which that program needs. Those are the steps that run it, directly or as a called program, plus every earlier step that shares an output dataset with them. cobalt.json does not say which step writes a dataset, so no such step is left out. Without `program` nothing changes.
+
+| Route | Field | Meaning |
+| --- | --- | --- |
+| GET /repo | `tests` | Programs that can be tested alone: `file`, `name`, `steps`, `skipped`, `outputs`, and `sources` (the files the test builds). Empty when every program needs the whole job, as on banking. Missing on older servers: then offer no choice |
+| POST /execution/validate result | `only` | `file`, `name`, `steps`, `skipped`, and `untested` (changed files that this run never built). Absent when nothing was left out |
+
+- Show `only` next to every verdict. A pass says nothing about the skipped steps or the untested files.
+- The intent may name only datasets in `outputs`.
+- 400 `invalid`: no job step runs the program, or its test uses none of the edited files. 400 `intent`: the intent names another dataset.
+- It needs the isolated runner. There is no fallback to the native compiler, not even for the reviewed sample (403 `restricted`).
+- It is a preview only. AI proposals are always validated in full: that route refuses a `program` field, and a run ID from here cannot be used to accept or approve anything.
