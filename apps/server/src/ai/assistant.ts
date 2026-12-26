@@ -226,7 +226,7 @@ async function generate(
                 ? 1600
                 : 3000,
         )
-      : Math.min(750, s.cfg.LLM_MAX_OUTPUT_EXPLAIN);
+      : s.cfg.LLM_MAX_OUTPUT_EXPLAIN;
   const timing = traces.getStore()!,
     promptStart = performance.now();
   emit("retrieving_context", { action });
