@@ -337,6 +337,13 @@ Fixed after this run:
   unchanged; the tax-deduction change altered 79 of them, as intended). One returned no change: the server refused
   the answer because its anchor did not match (`invalid_output`).
 - 26 Dec: 508 tests pass, 2 skipped. Types, Prettier and the web build pass.
+- 26 Dec, AI explanations. A question that names a program or copybook without attaching it now attaches that file
+  (questions only, never change requests), so "How does TAXCALC work?" no longer explains another program. Explanations
+  use the whole `LLM_MAX_OUTPUT_EXPLAIN` (1200) instead of a fixed 750 tokens (`ai/assistant.ts`). "What does it read
+  and write?" is now sent as `/explain`, because the server read "write" as a request for new code. Checked with 4 live
+  questions on Payroll: right program and complete every time. 3 of 4 had verified sources; the other used bare
+  labels, "(S1)", which is still open (see "Bare labels" below).
+- 26 Dec: 513 tests pass, 2 skipped, after that change.
 - `pnpm --filter @cobalt/web build` succeeds.
 
 ## Outstanding requirements

@@ -54,6 +54,8 @@ export interface ChatOptions {
   onProposal?: (p: ProposalV1) => void;
   /** Files relevant to a /policy request (attached, named or copied); may be empty. */
   policyFiles?: (text: string, ctx: MessageContext) => string[];
+  /** The file a question names without attaching it; it is then attached. */
+  namedFile?: (text: string, ctx: MessageContext) => string | undefined;
 }
 
 interface Consent {
@@ -206,6 +208,8 @@ export function useChat(options: ChatOptions = {}) {
   /** `granted`: the user consented in this same event, before React re-rendered with the new state. */
   const run = async (text: string, ctx: MessageContext, bypassCache = false, granted = false) => {
     if (!status || busy) return;
+    const named = opts.current.namedFile?.(text, ctx);
+    if (named) ctx = { ...ctx, filePath: named };
     const policy = policyCommand(text);
     if (policy !== null) {
       if (!policy.trim()) return;

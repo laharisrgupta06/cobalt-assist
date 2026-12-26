@@ -54,6 +54,12 @@ describe("v1", () => {
       (await send("unrelated zebras", { action: "assertions" }).expect(200)).body.clarification,
     ).toContain("field");
   });
+  it("gives explanations the whole configured output limit", async () => {
+    const fake = new FakeProvider([{ text: "Computed here [[S1]]." }]);
+    const { send, s } = await setup(fake);
+    await send("/explain What does this do?", { filePath: "src/TAXCALC.cbl" }).expect(200);
+    expect(fake.calls[0]?.req.maxTokens).toBe(s.cfg.LLM_MAX_OUTPUT_EXPLAIN);
+  });
   it("normalizes provider brackets before verifying the exact range", async () => {
     const { send } = await setup(
       new FakeProvider([{ text: "Computed here【src/TAXCALC.cbl:63-65】." }]),
