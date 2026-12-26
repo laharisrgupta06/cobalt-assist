@@ -209,6 +209,11 @@ current `feat/web-ide` server the UI still says **Reviewed samples only**.
     execution route the UI allows while there are unsaved edits.
   - "Nothing" is sent as a scope that matches every record with an empty `expectChange`, because the server rejects
     an empty scope.
+- **Test one program (26 Dec).** "What should be tested?" offers the whole project or one program, which runs only
+  the jobs that program needs: PAYRPT also runs PAYROLL, and TAXCALC is tested through PAYROLL. The server works the
+  jobs out from `cobalt.json`. Every verdict of such a run says "(PAYRPT only)", and the results and exported evidence
+  list what was left out. It is a preview of your own edits: accepting an AI change always needs the full run. The
+  choice is not offered on Banking, because all its programs run in one job.
 - **Compile saved code.** `POST /execution/compile`, with the compiler's verbatim output, Problems and editor markers.
 - **Where it ran.** Results and exported evidence say "ran in Docker" or "ran without Docker" when the server
   sends `executionMode`, and nothing otherwise.
@@ -412,6 +417,10 @@ Live results (Groq, Docker, temporary copy of the samples):
 - 26 Dec, AI reliability: 528 tests pass, 2 skipped. Types, Prettier, the web build and `demo:verify` pass.
 - 26 Dec, file operations: 562 tests pass, none skipped (with `COBALT_TEST_IMAGE`). Types, Prettier, the web build and
   `demo:verify` pass.
+- 26 Dec, testing one program: 590 tests pass, none skipped (with `COBALT_TEST_IMAGE`). Types, Prettier, the web build
+  and `demo:verify` pass. Checked in the browser with real Docker runs on a temporary copy: PAYRPT alone passed and
+  named the FORM16 edit it did not test; doubling the cess in TAXCALC gave 23 unexpected changes of 41; the whole
+  project and Banking still run everything.
 - `pnpm --filter @cobalt/web build` succeeds.
 
 ## Outstanding requirements
@@ -426,7 +435,8 @@ Live results (Groq, Docker, temporary copy of the samples):
 2. ~~File service~~ **Done** in `feat/file-operations`: create, rename and delete, and new files from the AI.
 3. **Workspace import:** folder/ZIP import, a project list and the banking sample are done (picker in the
    IDE). Still missing: indexing progress, and AI for imported projects (analysis only today).
-4. **Test generation and running per program or paragraph** (`B4` in the frontend plan). The Tests tab currently shows the validation run's real inputs only.
+4. **Test generation, and running one paragraph** (`B4` in the frontend plan). The Tests tab currently shows the
+   validation run's real inputs only. ~~Running one program~~ is **done** in `feat/test-one-program`.
 5. ~~Compile without a proposal~~ **Done** in `feat/workspace-execution` for the saved revision, and wired in the UI.
 6. **Export** of the code and the evidence.
 

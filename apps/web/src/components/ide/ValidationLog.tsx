@@ -9,6 +9,7 @@ import type { StageEvent } from "../../api/v1";
 import { download, evidenceMarkdown, exportName } from "../../ide/evidence";
 import type { ValidationRun } from "../../ide/useValidation";
 import { resultOf } from "../../ide/execution";
+import { leftOut } from "../../ide/programTest";
 import { CheckBadges, RanInBadge, VerdictBadge } from "./VerdictBadge";
 
 type Open = (file: string, line?: number) => void;
@@ -98,6 +99,7 @@ export function ValidationLog({ run, onOpen }: { run: ValidationRun; onOpen: Ope
         </span>
         <RunExport run={run} />
       </div>
+      {r.only ? <p className="text-xs text-warn">{leftOut(r.only)}</p> : null}
       <p className="text-xs text-ink-3">
         A successful compile and regression run cover only the inputs above; they say nothing about
         untested inputs.

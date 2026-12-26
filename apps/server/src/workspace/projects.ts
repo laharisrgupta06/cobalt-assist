@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Revisions, fingerprint, operationZ } from "./revisions.js";
 import { newSourceProblem } from "./source-paths.js";
+import { checkProgramTest } from "./program-test.js";
 import { confine } from "./paths.js";
 import { intelligence } from "../routes/intelligence.js";
 import { Fault } from "../ai/sessions.js";
@@ -170,6 +171,7 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
     }
     store.current(revision);
     if (
+      req.program ||
       !allowed(req.changes) ||
       (req.source === "manual" &&
         !approved.some(
@@ -209,8 +211,10 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
     const issues = checkIntent(intent, s);
     if (issues.length) throw new Fault(400, "intent", issues.join(", "));
     if (!scenario) throw new Fault(403, "restricted", "Imported projects are analysis only");
+    const { changes, program } = q.body;
+    if (program !== undefined) checkProgramTest(s, program, changes, intent);
     const result = await controlled(
-      { workspace: ws, source: "manual", label: "Manual preview", changes: q.body.changes, intent },
+      { workspace: ws, source: "manual", label: "Manual preview", changes, intent, program },
       s,
     );
     res.json(result);

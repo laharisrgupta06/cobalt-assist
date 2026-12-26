@@ -16,6 +16,7 @@ type Open = (file: string, line?: number) => void;
 const ms = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`);
 
 function Header({ run }: { run: ValidationRun }) {
+  const only = resultOf(run)?.only;
   return (
     <p className="border-b border-rule px-3 py-1.5 text-xs text-ink-3">
       {run.source === "sample"
@@ -26,6 +27,7 @@ function Header({ run }: { run: ValidationRun }) {
       “{run.summary || run.proposalId}” · {run.stored ? "saved evidence from" : "started"}{" "}
       {new Date(run.startedAt).toLocaleString()}
       {resultOf(run) ? ` · run ${resultOf(run)!.runId}` : ""}
+      {only ? <span className="text-warn"> · {only.name || only.file} only</span> : null}
     </p>
   );
 }
