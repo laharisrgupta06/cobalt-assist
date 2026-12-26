@@ -14,7 +14,8 @@ import { RepoService } from "./repo-service.js";
 import { WorkspaceManager } from "./workspace/manager.js";
 
 export interface Services extends AiDeps {
-  commitChanges?: (changes: Record<string, string>) => string;
+  /** Commits approved texts as a new revision. `created` names the files that do not exist yet. */
+  commitChanges?: (changes: Record<string, string>, created?: string[]) => string;
   proposals: Map<string, Proposal>;
 }
 

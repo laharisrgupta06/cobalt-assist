@@ -64,6 +64,7 @@ export {
 export { encodeRecord } from "./cobol/layout.js";
 export {
   parseManifest,
+  filesNamedIn,
   manifestSchema,
   type Manifest,
   type DatasetLayout,

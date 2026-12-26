@@ -66,3 +66,19 @@ export function parseManifest(json: string): Manifest {
   }
   return result.data;
 }
+
+/** The given files that a manifest names: build sources, dataset layouts and inputs, boundary thresholds. */
+export function filesNamedIn(m: Manifest, files: readonly string[]): Set<string> {
+  const paths = new Set(m.executables.flatMap((e) => [e.main, ...e.link]));
+  const copybooks = new Set<string>();
+  for (const d of Object.values(m.datasets)) {
+    if (d.path) paths.add(d.path);
+    if ("program" in d.layout) paths.add(d.layout.program);
+    if ("copybook" in d.layout) copybooks.add(d.layout.copybook.toUpperCase());
+  }
+  const b = m.boundaryInputs;
+  for (const ref of [...(b?.thresholds ?? []), ...(b?.measure.offset ? [b.measure.offset] : [])])
+    copybooks.add(ref.copybook.toUpperCase());
+  const copybook = (f: string) => /([^/]+)\.(?:cpy|copy)$/i.exec(f)?.[1]?.toUpperCase();
+  return new Set(files.filter((f) => paths.has(f) || copybooks.has(copybook(f) ?? "")));
+}
