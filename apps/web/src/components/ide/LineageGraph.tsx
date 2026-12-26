@@ -5,10 +5,19 @@
  * the server. Click a node to open its declaration, an edge to open its statement.
  */
 import dagre from "@dagrejs/dagre";
-import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from "@xyflow/react";
-import { useMemo } from "react";
+import {
+  Background,
+  Controls,
+  MarkerType,
+  ReactFlow,
+  type Edge,
+  type Node,
+  type ReactFlowInstance,
+} from "@xyflow/react";
+import { useMemo, useRef, useState } from "react";
 import type { FieldImpact } from "../../api/v1";
 import { PALETTE, type Theme } from "../../theme/palette";
+import { useRefit } from "../map/useRefit";
 
 type Origin = { file: string; line: number };
 interface Props {
@@ -22,9 +31,18 @@ interface Props {
 const W = 168,
   H = 40,
   MAX = 90;
+const FIT = {
+  padding: { top: "16px", bottom: "16px", left: "16px", right: "56px" },
+  maxZoom: 1.4,
+} as const;
 
 export function LineageGraph({ impacts, focus, theme, onOpen }: Props) {
   const p = PALETTE[theme];
+  const box = useRef<HTMLDivElement>(null);
+  const [flow, setFlow] = useState<ReactFlowInstance<Node, Edge> | null>(null);
+  const refit = useRef<() => void>(() => {});
+  refit.current = () => void flow?.fitView(FIT);
+  useRefit(box, flow !== null, refit);
   const { nodes, edges, clipped } = useMemo(() => {
     const byId = new Map<string, FieldImpact["nodes"][number]>();
     const outputs = new Map<string, string>();
@@ -59,6 +77,8 @@ export function LineageGraph({ impacts, focus, theme, onOpen }: Props) {
         {
           id,
           position: { x: pos.x - W / 2, y: pos.y - H / 2 },
+          // Without a size the map hides a node until it is measured.
+          measured: { width: W, height: H },
           data: {
             label: (
               <div className="leading-tight" title={`${id}\n${n.origin.file}:${n.origin.line}`}>
@@ -104,12 +124,13 @@ export function LineageGraph({ impacts, focus, theme, onOpen }: Props) {
   }, [impacts, focus, p]);
 
   return (
-    <div className="relative h-full min-h-64 w-full">
+    <div ref={box} className="relative h-full w-full overflow-hidden">
       <ReactFlow
         nodes={nodes}
         edges={edges}
         fitView
-        fitViewOptions={{ padding: 0.12, maxZoom: 1.4 }}
+        fitViewOptions={FIT}
+        onInit={setFlow}
         nodesDraggable={false}
         nodesConnectable={false}
         proOptions={{ hideAttribution: true }}
@@ -117,7 +138,7 @@ export function LineageGraph({ impacts, focus, theme, onOpen }: Props) {
         onEdgeClick={(_, e) => onOpen((e.data as { origin: Origin }).origin)}
       >
         <Background gap={20} size={1} color={p.rule} />
-        <Controls showInteractive={false} />
+        <Controls showInteractive={false} position="bottom-right" />
       </ReactFlow>
       {clipped ? (
         <p className="absolute top-1 left-2 text-[11px] text-warn">

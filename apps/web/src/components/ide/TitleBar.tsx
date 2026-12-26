@@ -1,6 +1,7 @@
 /**
  * Title bar: brand, project, panel toggles and live status of the AI provider and the compiler. Status
- * chips state facts from the server (configured provider, compiler version), never assumed values.
+ * chips state facts from the server (configured provider, compiler version), never assumed values. Small
+ * windows drop the chips; Settings and Execution and tests show the same facts.
  */
 import { Bot, ChevronDown, Cpu, PanelBottom, PanelLeft, PanelRight, Save } from "lucide-react";
 import type { AiStatus } from "../../api/v1";
@@ -56,7 +57,7 @@ function Chip({
     <Tooltip label={detail}>
       <span
         tabIndex={0}
-        className="flex h-6 items-center gap-1.5 rounded-sm px-2 text-xs text-ink-2 hover:bg-accent-tint"
+        className="hidden h-6 items-center gap-1.5 rounded-sm px-2 text-xs text-ink-2 hover:bg-accent-tint lg:flex"
       >
         <span
           aria-hidden
@@ -112,7 +113,7 @@ export function TitleBar(p: Props) {
           </Button>
         </Tooltip>
       ) : null}
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
         <Chip
           icon={Bot}
           ok={ai ? ai.configured : p.aiError ? false : null}
@@ -145,7 +146,7 @@ export function TitleBar(p: Props) {
           <button
             type="button"
             onClick={p.onExecution}
-            className="flex h-6 items-center gap-1.5 rounded-sm px-2 text-xs text-ink-2 hover:bg-accent-tint"
+            className="hidden h-6 items-center gap-1.5 rounded-sm px-2 text-xs whitespace-nowrap text-ink-2 hover:bg-accent-tint sm:flex"
           >
             <span aria-hidden className={`size-1.5 rounded-full ${DOT[p.execution.tone]}`} />
             {p.execution.label}

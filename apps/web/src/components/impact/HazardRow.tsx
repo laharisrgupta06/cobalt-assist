@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { row } from "./ChartTable";
+import { place, row } from "./ChartTable";
 /**
  * One hazard on the impact chart: hatched status cell, plain-language title, the analyser's code verbatim,
  * its message and a link to the exact line.
@@ -22,7 +22,7 @@ export function HazardRow({ h, onJump }: { h: Hazard; onJump: (o: Origin) => voi
         <StatusCell kind={high ? "hazard" : "warn"}>{high ? "Hazard" : "Risk"}</StatusCell>
       </span>
       <button
-        className="min-h-6 text-left text-sm font-semibold hover:text-accent"
+        className="min-h-6 min-w-0 text-left text-sm wrap-anywhere font-semibold hover:text-accent"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >
@@ -31,11 +31,11 @@ export function HazardRow({ h, onJump }: { h: Hazard; onJump: (o: Origin) => voi
       <button
         type="button"
         onClick={() => onJump(h.origin)}
-        className="self-start min-h-6 whitespace-nowrap font-mono text-xs text-accent hover:underline"
+        className={`min-h-6 self-start font-mono text-xs whitespace-nowrap text-accent hover:underline ${place}`}
       >
         {h.origin.file.split("/").pop()}:{h.origin.line}
       </button>
-      <p className="col-span-full font-mono text-xs text-ink-3">{h.kind}</p>
+      <p className="col-span-full font-mono text-xs wrap-anywhere text-ink-3">{h.kind}</p>
       <p className={"col-span-full text-sm text-ink-2 " + (expanded ? "" : "line-clamp-1")}>
         {h.message}
       </p>

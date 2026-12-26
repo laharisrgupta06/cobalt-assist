@@ -7,6 +7,7 @@ import { Crosshair, FileCode2, TriangleAlert, X } from "lucide-react";
 import type { GraphNode, Hazard, Origin } from "../../api/types";
 import type { MapHighlight } from "../GraphView";
 import { WhyPath } from "../impact/WhyPath";
+import type { CardPlace } from "./graphModel";
 
 interface Props {
   node: GraphNode;
@@ -14,6 +15,7 @@ interface Props {
   highlight: MapHighlight | null;
   hazards: readonly Hazard[];
   large: boolean;
+  place: CardPlace | null;
   onOpen: (n: GraphNode) => void;
   onJump: (o: Origin) => void;
   onImpact?: (n: GraphNode) => void;
@@ -37,10 +39,15 @@ export function MapDetails(p: Props) {
   const own = p.hazards
     .filter((x) => node.kind === "program" && x.program === node.label)
     .sort((a, b) => (SEV_ORDER[a.severity] ?? 3) - (SEV_ORDER[b.severity] ?? 3));
+  const at = p.place;
   return (
     <section
       aria-label={`Details for ${node.label}`}
-      className={`absolute bottom-3 left-3 z-10 flex max-h-[60%] w-[min(30rem,calc(100%-5rem))] flex-col overflow-hidden rounded-lg border border-rule bg-surface shadow-lg ${p.large ? "text-base" : "text-sm"}`}
+      className={`absolute z-10 flex flex-col ${at?.edge === "top" ? "top-3" : "bottom-3"} ${at?.side === "right" ? "right-14" : "left-3"} overflow-hidden rounded-lg border border-rule bg-surface shadow-lg ${p.large ? "text-base" : "text-sm"}`}
+      style={{
+        width: at?.width ?? 320,
+        maxHeight: `min(${at?.maxHeight ?? 240}px, calc(100% - 1.5rem))`,
+      }}
     >
       <header className="flex items-center gap-2 border-b border-rule px-3 py-2">
         <span className="font-label text-xs font-semibold tracking-[0.06em] text-ink-2 uppercase">

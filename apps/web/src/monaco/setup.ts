@@ -16,6 +16,9 @@ declare global {
 
 window.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 loader.config({ monaco });
+// Only the plain editor worker is bundled. The JSON services need their own and would throw on cobalt.json,
+// so JSON files get colours only.
+monaco.json.jsonDefaults.setModeConfiguration({ tokens: true });
 registerCobol(monaco);
 
 export { monaco };

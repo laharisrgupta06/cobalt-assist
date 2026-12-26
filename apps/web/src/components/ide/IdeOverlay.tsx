@@ -9,14 +9,16 @@ interface Props {
   overlay: Overlay;
   files: readonly string[];
   modified: ReadonlySet<string>;
+  /** The server compiles and runs changes in its isolated runner. */
+  isolated: boolean;
   onOpen: (path: string) => void;
   onClose: () => void;
 }
 
-export function IdeOverlay({ overlay, files, modified, onOpen, onClose }: Props) {
+export function IdeOverlay({ overlay, files, modified, isolated, onOpen, onClose }: Props) {
   if (overlay === "quick")
     return <QuickOpen files={files} modified={modified} onOpen={onOpen} onClose={onClose} />;
   if (overlay === "keys") return <ShortcutSheet onClose={onClose} />;
-  if (overlay === "projects") return <ProjectsDialog onClose={onClose} />;
+  if (overlay === "projects") return <ProjectsDialog isolated={isolated} onClose={onClose} />;
   return null;
 }
