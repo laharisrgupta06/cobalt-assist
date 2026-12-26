@@ -1,4 +1,7 @@
-import { Revisions, fingerprint } from "./revisions.js";
+import { z } from "zod";
+import { Revisions, fingerprint, operationZ } from "./revisions.js";
+import { newSourceProblem } from "./source-paths.js";
+import { confine } from "./paths.js";
 import { intelligence } from "../routes/intelligence.js";
 import { Fault } from "../ai/sessions.js";
 import { probe, inSandbox, supported, RunnerError } from "../cobc/docker.js";
@@ -76,10 +79,18 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
   const revision = ws.revision!;
   const identity = () => ({ workspaceId: ws.id, revision, modified: !store.head().clean });
   r.get("/summary", (_q, res) => res.json({ ...summary(s), ...identity() }));
-  r.get("/workspace", (_q, res) => res.json(identity()));
+  r.get("/workspace", (_q, res) => res.json({ ...identity(), ...store.difference() }));
   r.put("/workspace/files", (q, res) => {
     if (q.body?.revision !== revision) throw new Fault(409, "stale", "Refresh workspace");
-    res.json(store.save(revision, q.body.changes));
+    const created = z.array(z.string()).max(40).optional().safeParse(q.body.created);
+    if (!created.success) throw new Fault(400, "invalid", "Expected the paths of new files");
+    res.json(store.save(revision, q.body.changes, false, created.data));
+  });
+  r.post("/workspace/files/operation", (q, res) => {
+    if (q.body?.revision !== revision) throw new Fault(409, "stale", "Refresh workspace");
+    const op = operationZ.safeParse(q.body.operation);
+    if (!op.success) throw new Fault(400, "invalid", "Expected one create, rename or delete");
+    res.json(store.operate(revision, op.data));
   });
   r.post("/workspace/reset", (q, res) => {
     if (q.body?.confirm !== true) return res.sendStatus(400);
@@ -90,6 +101,12 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
   r.get("/files/content", (q, res, next) => {
     if (q.query.side !== "baseline") return next();
     const path = String(q.query.path ?? "");
+    // A file added later has no original. Say so instead of failing to open it.
+    if (
+      !existsSync(confine(store.source.baseline, path)) &&
+      Object.hasOwn(s.repo.analysis.files, path)
+    )
+      return res.json({ path, side: "baseline", content: "", created: true });
     res.json({
       path,
       side: "baseline",
@@ -130,7 +147,11 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
       !Object.keys(req.changes).length ||
       Object.entries(req.changes).some(
         ([path, data]) =>
-          !Object.hasOwn(s.repo.analysis.files, path) ||
+          !(req.newFiles?.includes(path)
+            ? !newSourceProblem(path, ws.manifest, Object.keys(s.repo.analysis.files), [
+                ws.baseline,
+              ])
+            : Object.hasOwn(s.repo.analysis.files, path)) ||
           typeof data !== "string" ||
           data.includes("\0") ||
           Buffer.byteLength(data) > 2097152,
@@ -277,8 +298,8 @@ export function projectApp(cfg: Config, scripted?: LlmProvider) {
       governor,
       new ResponseCache(join(root, "ai-cache"), !!spec && cfg.LLM_CACHE === "on"),
     );
-    const commitChanges = (changes: Record<string, string>) => {
-      const next = store.save(ws.revision!, changes, true);
+    const commitChanges = (changes: Record<string, string>, created?: string[]) => {
+      const next = store.save(ws.revision!, changes, true, created);
       cache.delete(id);
       return next.revision;
     };
