@@ -327,15 +327,17 @@ What changed, all in `apps/server/src/ai/`:
 
 Live results (Groq, Docker, temporary copy of the samples):
 
-| Check                                   | Before      | After                                                               |
-| --------------------------------------- | ----------- | ------------------------------------------------------------------- |
-| The same 8 change requests              | 7 of 8      | 7 of 8. The one refused before now passes; another did not compile. |
-| `FORM16` repair that kept the mistake   | 0 of 3      | 3 of 3                                                              |
-| Repairs of 4 planted or replayed faults | not run     | 4 of 4 (3 Payroll, 1 Banking)                                       |
-| Repair one number only                  | never tried | 2 of 2 (0.36 to 0.35 through the API, 0.33 to 0.32 in the UI)       |
-| Explanations citing only real sources   | 3 of 4      | 6 of 6 (5 Payroll, 1 Banking)                                       |
+| Check                                   | Before      | After                                                                 |
+| --------------------------------------- | ----------- | --------------------------------------------------------------------- |
+| The same 8 change requests              | 7 of 8      | 7 of 8. The one refused before now passes; another gave wrong totals. |
+| `FORM16` repair that kept the mistake   | 0 of 3      | 3 of 3                                                                |
+| Repairs of 4 planted or replayed faults | not run     | 4 of 4 (3 Payroll, 1 Banking)                                         |
+| Repair one number only                  | never tried | 2 of 2 (0.36 to 0.35 through the API, 0.33 to 0.32 in the UI)         |
+| Explanations citing only real sources   | 3 of 4      | 6 of 6 (5 Payroll, 1 Banking)                                         |
 
-- The change that did not compile used `ADD A TO B TO C GIVING D`. The compiler caught it, and one repair fixed it.
+- The wrong change compiled but left `EMP-SPL-MON` out of the monthly total. Validation caught it: 21 of 83 results
+  changed.
+- Asked again outside those 8, the AI wrote `ADD A TO B TO C GIVING D`, which does not compile. One repair fixed it.
 - These are small samples, and the AI still makes mistakes. Validation decides, and a person reads the diff.
 - A question sent through the API without `filePath` can still get an answer that misses the program's own logic. The UI
   attaches the program that a question names.
