@@ -6,7 +6,7 @@
 
 **See what a COBOL change touches, make it with AI, and test it on the real programs before you accept it.**
 
-[Watch it work](#watch-it-work) · [Find the bug](#find-the-bug) · [Click through the app](#click-through-the-app) · [How it works](#how-it-works) · [Run it](#run-it) · [Limits](#limits)
+[Watch it work](#watch-it-work) · [Screenshots](#screenshots) · [Find the bug](#find-the-bug) · [Click through the app](#click-through-the-app) · [How it works](#how-it-works) · [Run it](#run-it) · [Limits](#limits)
 
 </div>
 
@@ -24,10 +24,77 @@ new version, runs both on the same data and compares every output field. A perso
 | --- | --- |
 | Try the idea without installing anything | [Find the bug](#find-the-bug), a one-minute puzzle on this page |
 | Play with the change yourself | The [interactive tour](docs/index.html): clone the repo and open `docs/index.html` in a browser |
-| See the screens | [Click through the app](#click-through-the-app) |
+| See the screens | [Screenshots](#screenshots), or [click through the app](#click-through-the-app) with notes |
 | Understand the design | [How it works](#how-it-works) |
 | Start it on your machine | [Run it](#run-it) |
 | Read the details | [Documentation index](docs/README.md) |
+
+## Screenshots
+
+Real screens from 26 December 2026. Click one to see it full size.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/impact-dark.png"><img src="docs/images/impact-dark.png" alt="Impact of the TAXSLAB copybook shown on the dependency map, with two high hazards in FORM16"></a><br>
+      <b>Impact:</b> everything the tax table reaches
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/trace.png"><img src="docs/images/trace.png" alt="The monthly basic salary traced through FORM16 to the total tax on Form 16"></a><br>
+      <b>Field trace:</b> where one salary field ends up
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/explain.png"><img src="docs/images/explain.png" alt="An answer about the rebate rule in TAXCALC next to the source code"></a><br>
+      <b>Explain:</b> an AI answer with a checked source link
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/edit.png"><img src="docs/images/edit.png" alt="An AI proposal shown as a red and a green line inside TAXCALC"></a><br>
+      <b>Edit:</b> an AI change as a diff inside the editor
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/validate.png"><img src="docs/images/validate.png" alt="A passed validation of the AI proposal that ran in Docker"></a><br>
+      <b>Validate:</b> 83 outputs compared in Docker, none changed
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/missing.png"><img src="docs/images/missing.png" alt="The comparison lists four FORM16OUT records as missing-expected"></a><br>
+      <b>Compare:</b> four Form 16 records that should have changed
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/test-edits.png"><img src="docs/images/test-edits.png" alt="A hand-made change to the rebate limit tested on PAYROLL only: 44 outputs compared, 4 unexpected"></a><br>
+      <b>Test your own edit:</b> one program, before you save
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/dictionary.png"><img src="docs/images/dictionary.png" alt="Dictionary entry for LK-TAX-ANN with the paragraphs that read and write it"></a><br>
+      <b>Data dictionary:</b> size, meaning, readers and writers of a field
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/search.png"><img src="docs/images/search.png" alt="Search results for REBATE with the matching paragraph open in the editor"></a><br>
+      <b>Search:</b> names and text across the project
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/projects.png"><img src="docs/images/projects.png" alt="The project window with the payroll and banking samples and the import buttons"></a><br>
+      <b>Projects:</b> two samples, or import your own
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/banking.png"><img src="docs/images/banking.png" alt="Dependency map of the banking sample"></a><br>
+      <b>Banking sample:</b> a second system to explore
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/impact-light.png"><img src="docs/images/impact-light.png" alt="The impact view in the light theme"></a><br>
+      <b>Light theme:</b> the same map for a bright room
+    </td>
+  </tr>
+</table>
 
 ## Find the bug
 
@@ -122,7 +189,7 @@ The tax rules are simplified, the budget is hypothetical and the employees are f
 
 ## Click through the app
 
-Every picture below is a real screen from 26 December 2026. Open the ones you want.
+The same screens one at a time, with notes on how each one works. Open the ones you want.
 
 <details open>
 <summary><b>Impact:</b> what does this copybook reach?</summary>
@@ -136,6 +203,19 @@ Every picture below is a real screen from 26 December 2026. Open the ones you wa
 
 Filled is what you picked, a solid border is a direct link, a dashed border is further away and hatching is a hazard. The
 list on the left gives the path to each item. No AI is involved, so the same code always gives the same answer.
+
+</details>
+
+<details>
+<summary><b>Trace a field:</b> where does this value go?</summary>
+
+<br>
+
+![EMP-BASIC-MON traced through FORM16 to twelve other fields, ending at the total tax on Form 16](docs/images/trace.png)
+
+Type a field name above the map. Here the monthly basic salary reaches twelve other fields, and one of them is the total
+tax on Form 16. Click a field or an arrow to open its source line. A dashed arrow is a possible effect, for example
+through an `IF`. No AI is involved here either.
 
 </details>
 
@@ -189,11 +269,41 @@ request should affect, and reports the four that stayed the same.
 </details>
 
 <details>
+<summary><b>Test your own edit:</b> no AI needed</summary>
+
+<br>
+
+![The rebate limit raised to 1300000 in TAXSLAB, tested on PAYROLL only: 44 outputs compared and 4 unexpected changes](docs/images/test-edits.png)
+
+Edit a file, say what should change, and run the old and the new version before you save. In this run the rebate limit went
+from ₹12,00,000 to ₹13,00,000 while the test said "nothing in the output" should change. It reports the four payslips that
+did. You can test the whole project or one program, and the result names the programs that were left out.
+
+</details>
+
+<details>
+<summary><b>Look things up:</b> data dictionary and search</summary>
+
+<br>
+
+![Dictionary entry for LK-TAX-ANN: 9 integer and 2 decimal digits, 11 bytes, two readers and two writers](docs/images/dictionary.png)
+
+The dictionary turns a `PIC` clause into plain words and lists the paragraphs that read and write the field.
+
+![Search results for REBATE: five symbols and eighteen text matches](docs/images/search.png)
+
+Search finds paragraphs, fields and plain text. <kbd>Ctrl</kbd>+<kbd>P</kbd> opens a file by name.
+
+</details>
+
+<details>
 <summary><b>Another project:</b> the banking sample, or your own code</summary>
 
 <br>
 
 ![Dependency map of the banking sample with four programs, three copybooks and three datasets](docs/images/banking.png)
+
+![The project window with both samples, Import ZIP and Import folder](docs/images/projects.png)
 
 Import a ZIP or a folder to get the map, impact, data dictionary and editor on your own fixed-format COBOL. The AI can
 explain it and suggest edits after you allow it for that project. Imported code is never compiled or run.
