@@ -213,6 +213,7 @@ describe("testing your own edits", () => {
       compile: null,
       run: undefined,
       created: [],
+      tests: [],
       outdated: false,
     } as unknown as Runner;
     const view = (files: string[]) =>

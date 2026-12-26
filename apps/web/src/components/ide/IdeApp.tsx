@@ -132,7 +132,7 @@ export function IdeApp() {
     projectServer: WS.connected,
   });
   const sample = useSampleChange(V);
-  const runner = useRunner(V, chat.status, B.edits, created);
+  const runner = useRunner(V, chat.status, B.edits, created, W.repo?.tests);
   const compiled = latestCompile(runner.compile, V.current);
   const showResults = () => L.showBottom("validation");
   const showExecution = () => L.showActivity("tests");
