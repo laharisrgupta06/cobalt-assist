@@ -209,10 +209,9 @@ it("marks indexed reads conservative and records their source", () => {
 });
 
 import { literalOptions } from "../src/ai/literal.js";
-import { targets } from "../src/ai/constrained.js";
 it("isolates the selected numeric initializer", () => {
-  const t = targets({ "a.cpy": "original" }, [{ file: "a.cpy", start: 1, end: 1 }], "rev");
-  const o = literalOptions(t, [{ ...t[0]!, replacement: prior }]);
+  const at = { file: "a.cpy", startLine: 1, endLine: 1, originalText: "original" };
+  const o = literalOptions([{ ...at, replacement: prior }]);
   const choice = { id: "T1L2", value: ".3500", reason: "decimal" };
   expect(o.resolve(choice).edits[0]!.replacement).toBe(prior.replace(".36.", ".3500."));
   expect(() => o.resolve({ ...choice, value: "1. COPY EVIL" })).toThrow();
@@ -221,8 +220,8 @@ it("isolates the selected numeric initializer", () => {
 
 it("excludes copied baseline literals from repair options", () => {
   const old = "           05 FILLER PIC V9(4) VALUE .30.";
-  const ts = targets({ "t.cpy": old }, [{ file: "t.cpy", start: 1, end: 1 }], "rev");
-  const o = literalOptions(ts, [{ ...ts[0]!, replacement: old + "\n" + prior }]);
+  const at = { file: "t.cpy", startLine: 1, endLine: 1, originalText: old };
+  const o = literalOptions([{ ...at, replacement: old + "\n" + prior }]);
   expect(o.catalogue.map((x) => x.id)).toEqual(["T1L2", "T1L3"]);
   expect(() => o.resolve({ id: "T1L1", value: ".35", reason: "outside change" })).toThrow();
 });
