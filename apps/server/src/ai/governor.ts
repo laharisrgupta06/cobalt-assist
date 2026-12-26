@@ -111,6 +111,11 @@ export class Governor {
       : { model: undefined, reason: "no model has capacity" };
   }
 
+  /** Whether a request of `tokens` can ever run within the per-minute budget. */
+  fits(tokens: number): boolean {
+    return tokens <= this.tpm;
+  }
+
   reserve(m: string, tokens: number) {
     const ticket = { at: this.now(), tokens };
     this.live(m).reservations.push(ticket);

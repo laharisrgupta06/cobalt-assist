@@ -115,7 +115,7 @@ const refused: ValidationRun = {
 };
 
 describe("repairing a failed proposal", () => {
-  const bar = (repairs: number) =>
+  const bar = (repairs: number, numberRepair = true) =>
     renderToStaticMarkup(
       createElement(ProposalValidation, {
         run: {
@@ -127,6 +127,7 @@ describe("repairing a failed proposal", () => {
         execution: executionOf(base),
         block: null,
         repairs,
+        numberRepair,
         canAccept: false,
         accepting: false,
         busy: false,
@@ -142,6 +143,11 @@ describe("repairing a failed proposal", () => {
       expect(bar(n)).toContain("Ask AI to repair");
       expect(bar(n)).not.toContain("Press Revise");
     }
+  });
+  it("offers the one-number repair only when the server can do it", () => {
+    expect(bar(0)).toContain("Repair one number only");
+    expect(bar(0, false)).not.toContain("Repair one number only");
+    expect(bar(0, false)).toContain("Ask AI to repair");
   });
   it("points to Revise once both repairs are used", () => {
     expect(bar(2)).not.toMatch(/Ask AI to repair|Repair one number only/);
@@ -171,6 +177,7 @@ describe("a refused validation", () => {
         execution: executionOf(base),
         block: null,
         repairs: 0,
+        numberRepair: false,
         canAccept: false,
         accepting: false,
         busy: false,
