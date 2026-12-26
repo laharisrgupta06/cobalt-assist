@@ -1,3 +1,4 @@
+import { fixtureText } from "../../../scripts/bank-fixtures.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
@@ -119,17 +120,15 @@ it.skipIf(!hasCobc())(
       ["baseline", "before"],
       ["candidate", "after"],
     ]) {
-      expect(
-        readFileSync(
-          join(cfg.COBALT_HOME, "projects", "runs", runId, "io-" + folder, "STATEMENTS.dat"),
-          "utf8",
-        ),
-      ).toBe(
-        readFileSync(
-          join(REPO_ROOT, "examples/banking-system/expected/" + golden + ".dat"),
-          "utf8",
-        ),
+      const observed = readFileSync(
+        join(cfg.COBALT_HOME, "projects", "runs", runId, "io-" + folder, "STATEMENTS.dat"),
+        "utf8",
       );
+      const reference = readFileSync(
+        join(REPO_ROOT, "examples/banking-system/expected/" + golden + ".dat"),
+        "utf8",
+      );
+      expect(fixtureText(observed)).toBe(fixtureText(reference));
     }
     await api
       .post(p + "/change/approve")

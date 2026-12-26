@@ -1,4 +1,4 @@
-import { bankFixtures } from "./bank-fixtures.js";
+import { bankFixtures, fixtureText } from "./bank-fixtures.js";
 /** Exercise a reviewed fixture and candidate, using the existing compiler and comparison pipeline. */
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,7 +12,8 @@ const ws = manager.create(sample, "bank");
 const read = (path: string) => readFileSync(join(sample, path), "utf8");
 const scenario = "scenarios/minimum-balance/";
 for (const [name, content] of Object.entries(bankFixtures())) {
-  if (read("data/" + name + ".dat") !== content) throw Error("Fixture mismatch for " + name);
+  if (fixtureText(read("data/" + name + ".dat")) !== content)
+    throw Error("Fixture mismatch for " + name);
 }
 const changes: Record<string, string> = {};
 for (const patch of parsePatch(read(scenario + "reference.patch")))
@@ -30,7 +31,7 @@ const result = await validate(
 const dir = join(home, "runs", result.runId);
 if (!result.characterization)
   throw Error(result.verdict + " — inspect " + join(dir, "result.json"));
-const lines = (s: string) => s.trimEnd().split(/\r?\n/);
+const lines = (s: string) => fixtureText(s).replace(/\n$/, "").split("\n");
 const fixture = lines(read("data/ACCOUNTS.dat")),
   txn = lines(read("data/TRANSACTIONS.dat"));
 const expected = lines(read("expected/after.dat")),
