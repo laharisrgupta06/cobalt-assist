@@ -335,6 +335,41 @@ Live results (Groq, Docker, temporary copy of the samples):
 - A question sent through the API without `filePath` can still get an answer that misses the program's own logic. The UI
   attaches the program that a question names.
 
+### File operations (26 Dec, `feat/file-operations`)
+
+What the user can do:
+
+- **Create, rename and delete** COBOL programs and copybooks from the Explorer: the "New file" button, the "..." button on
+  a file, or a right-click. Imported projects have this too, because nothing is compiled or run.
+- Rename and Delete list the programs that use the file. `COPY` and `CALL` lines are not rewritten.
+- Files named in `cobalt.json` cannot be renamed or deleted, and the menu says why. Everything is blocked while there
+  are unsaved edits, while a proposal is open or while the AI is answering.
+- **Restore original** undoes all of it. A file that was added later cannot be brought back, and the dialog says so.
+- **The AI can create a file.** Name it in the request, for example `@copybooks/BANKRATE.cpy`. The message box shows
+  "The AI may create ..." before anything is sent.
+
+Bugs found while trying it in the browser, all fixed:
+
+- "Apply locally" stayed grey for a proposal with a new file, because the server sends an empty original for it.
+- The AI put a constant in the `LINKAGE SECTION`. It compiled without a warning and crashed. Its repair then dropped the
+  new copybook but kept using it. Both are now refused before a run, and the prompt (`assistant.v15`) says where such data belongs.
+- After undo, discard or restore, the tab of the removed file stayed open, empty or with an error.
+- After a page reload, an unsaved new file showed an error instead of its text.
+- "Unknown identifier WORKING-STORAGE" was shown for a normal COBOL section name.
+
+Live results (Groq, Docker, temporary copy of the samples):
+
+| Check                                                            | Result                                                                                                                                       |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Banking: move the 1.02 factor into a new copybook                | Crashed in the first run, before the fix. The next one passed in Docker, was accepted and saved                                              |
+| Payroll: move `WS-COUNTERS` into a new copybook                  | 3 of 3 correct. One passed in Docker (83 of 83 records unchanged), was accepted and saved. The others were applied locally, undone and saved |
+| The same 8 change requests with the new prompt, 20 seconds apart | 5 of 8. All 3 failures came from the backup model `gpt-oss-20b`                                                                              |
+| Those 3 again, a minute apart                                    | 2 of 3, both from `gpt-oss-120b`. For the third, Groq returned an error for that model, and the backup left out a full stop                  |
+
+- Validation stopped every wrong change: one crashed, one changed 41 records and the others did not compile.
+- **For the demo:** wait about a minute between AI change requests. One request uses most of the free limit per minute of the
+  main model, and the next one then goes to the weaker backup model. The answer always shows which model wrote it.
+
 ## Checks
 
 - `tsc --noEmit` passes at the root and in `apps/web`. Prettier passes.
@@ -375,6 +410,8 @@ Live results (Groq, Docker, temporary copy of the samples):
   labels, "(S1)", since fixed (see "AI reliability" above).
 - 26 Dec: 513 tests pass, 2 skipped, after that change.
 - 26 Dec, AI reliability: 528 tests pass, 2 skipped. Types, Prettier, the web build and `demo:verify` pass.
+- 26 Dec, file operations: 562 tests pass, none skipped (with `COBALT_TEST_IMAGE`). Types, Prettier, the web build and
+  `demo:verify` pass.
 - `pnpm --filter @cobalt/web build` succeeds.
 
 ## Outstanding requirements
@@ -386,8 +423,7 @@ Live results (Groq, Docker, temporary copy of the samples):
    tested against it in a local trial merge (25 Dec), which had no conflicts. Left: team review and the merge.
 1. ~~Synchronise the working copy~~ **Done** in `feat/workspace-execution`: saves and accepts create indexed
    revisions, and the UI is wired to them.
-2. **File service:** save is done; create, rename and delete remain. Generating new files (`newFiles`)
-   still needs create.
+2. ~~File service~~ **Done** in `feat/file-operations`: create, rename and delete, and new files from the AI.
 3. **Workspace import:** folder/ZIP import, a project list and the banking sample are done (picker in the
    IDE). Still missing: indexing progress, and AI for imported projects (analysis only today).
 4. **Test generation and running per program or paragraph** (`B4` in the frontend plan). The Tests tab currently shows the validation run's real inputs only.
@@ -409,5 +445,5 @@ Live results (Groq, Docker, temporary copy of the samples):
 
 ### Frontend still to do
 
-- **Deferred by agreement:** the size of `IdeApp.tsx` (about 400 lines) and unused hook cleanup.
+- **Deferred by agreement:** the size of `IdeApp.tsx` (about 450 lines) and unused hook cleanup.
 - **Mocks:** none exist. Every screen uses the real backend, or says that a backend route is missing.
