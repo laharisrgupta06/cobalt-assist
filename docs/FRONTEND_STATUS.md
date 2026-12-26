@@ -374,6 +374,8 @@ Live results (Groq, Docker, temporary copy of the samples):
 | Those 3 again, a minute apart                                    | 2 of 3, both from `gpt-oss-120b`. For the third, Groq returned an error for that model, and the backup left out a full stop                  |
 
 - Validation stopped every wrong change: one crashed, one changed 41 records and the others did not compile.
+- Repeated on the merged code later that day, a minute apart: 7 of 8, all by `gpt-oss-120b`. The failed one changed an `IF` to
+  `EVALUATE` but kept its `END-IF`, so it did not compile.
 - **For the demo:** wait about a minute between AI change requests. One request uses most of the free limit per minute of the
   main model, and the next one then goes to the weaker backup model. The answer always shows which model wrote it.
 
