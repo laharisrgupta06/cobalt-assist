@@ -9,6 +9,7 @@ import { impactSummary } from "./tasks/change.js";
 import { legacyIntent, type Criteria, type Assessment } from "./criteria.js";
 import { quotedEnd, withoutLineNumbers } from "./anchors.js";
 import { canRepairNumber } from "./literal.js";
+import { candidateProblem } from "./candidate.js";
 import { looseText } from "./repair.js";
 import { newSourceProblem } from "../workspace/source-paths.js";
 import type { Services } from "../services.js";
@@ -212,6 +213,8 @@ export function draft(
     "Repeated proposal: this is the code that already failed",
   );
   const a = s.repo.analysis;
+  const problem = candidateProblem(a, s.repo.workspace.manifest, changes, parent?.changes);
+  requireValid(!problem, problem ?? "");
   const seeds = body.edits.flatMap((e) => [
     ...seedsForLines(a.graph, e.file, [e.startLine, e.endLine]),
     ...a.copybooks.filter((x) => x.file === e.file).map((x) => "copybook:" + x.name),
