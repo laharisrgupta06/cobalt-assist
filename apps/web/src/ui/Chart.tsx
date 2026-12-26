@@ -63,10 +63,10 @@ export const clock = (d: Date) =>
 export function ChartHeader({ title, subject, source, preparedAt, fields }: HeaderProps) {
   return (
     <div className="border border-ink bg-surface">
-      <div className="flex items-center justify-between gap-3 bg-ink px-3 py-2 text-paper">
-        <span className="label-caps flex min-w-0 items-baseline gap-2">
-          {title}
-          <span className="truncate font-mono text-sm font-normal tracking-normal normal-case">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-ink px-3 py-2 text-paper">
+        <span className="label-caps flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <span className="whitespace-nowrap">{title}</span>
+          <span className="wrap-anywhere font-mono text-sm font-normal tracking-normal normal-case">
             {subject}
           </span>
         </span>
@@ -75,10 +75,7 @@ export function ChartHeader({ title, subject, source, preparedAt, fields }: Head
           {preparedAt ? <span className="tabular">{clock(preparedAt)}</span> : null}
         </span>
       </div>
-      <dl
-        className="grid"
-        style={{ gridTemplateColumns: `repeat(${fields.length}, minmax(0, 1fr))` }}
-      >
+      <dl className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(4.5rem, 1fr))" }}>
         {fields.map((f, i) => (
           <div key={f.label} className={`px-3 py-2 ${i ? "border-l border-rule" : ""}`}>
             <dt className="text-xs text-ink-3">{f.label}</dt>

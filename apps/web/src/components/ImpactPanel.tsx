@@ -31,6 +31,8 @@ interface Props {
   highlightOn: boolean;
   onHighlightOn: (on: boolean) => void;
   onResult: (r: ImpactResponse | null) => void;
+  /** Completes a request before it is sent (see wholeProgram). */
+  expand?: (r: ImpactRequest) => Promise<ImpactRequest>;
   onJump: (o: Origin) => void;
   /** A seed to offer from the empty state when nothing is open (the demo's copybook). */
   starter: { label: string; request: ImpactRequest } | null;
@@ -61,7 +63,7 @@ export function ImpactPanel(p: Props) {
     setBusy(s.label);
     setError(null);
     try {
-      const r = await api.impact(s.request);
+      const r = await api.impact(p.expand ? await p.expand(s.request) : s.request);
       setResult(r);
       setAt(new Date());
       p.onResult(r);
@@ -174,7 +176,11 @@ export function ImpactPanel(p: Props) {
                   value: high
                     ? `${result.hazards.length} \u00b7 ${high} high`
                     : result.hazards.length,
-                  tone: high ? "hazard" : "ok",
+                  ...(high
+                    ? { tone: "hazard" as const }
+                    : result.hazards.length
+                      ? {}
+                      : { tone: "ok" as const }),
                 },
               ]}
             />

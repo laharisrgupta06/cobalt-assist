@@ -3,7 +3,8 @@
  * belong to the editor (Ctrl+K, Ctrl+Shift+E/I/T, F12, Alt+Enter, Esc) are Monaco actions instead;
  * Alt+Enter is also handled here when focus is outside the editor and any text field. Ctrl+P (quick open)
  * replaces the browser's print; Ctrl+/ (shortcut sheet) is free because COBOL has no comment toggle here.
- * Ctrl+S (save all) always replaces the browser's save-page dialog, even with nothing to save.
+ * Ctrl+S (save all) always replaces the browser's save-page dialog, even with nothing to save; it
+ * waits a moment so a letter typed just before it is saved too.
  */
 import { useEffect, useRef } from "react";
 
@@ -51,7 +52,7 @@ export function useGlobalKeys(keys: GlobalKeys) {
       else if (key === "f" && e.shiftKey) act(k.search);
       else if (key === "p" && !e.shiftKey) act(k.quickOpen);
       else if (key === "/" || e.code === "Slash") act(k.shortcuts);
-      else if (key === "s" && !e.shiftKey) act(k.save);
+      else if (key === "s" && !e.shiftKey) act(() => setTimeout(() => live.current.save(), 50));
     };
     window.addEventListener("keydown", h, true);
     return () => window.removeEventListener("keydown", h, true);

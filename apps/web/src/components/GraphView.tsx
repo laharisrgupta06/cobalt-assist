@@ -6,20 +6,21 @@
  * "why affected" path; double-click opens the source. Edge labels appear on hover. Nothing animates.
  */
 import dagre from "@dagrejs/dagre";
-import {
-  Background,
-  Controls,
-  MarkerType,
-  ReactFlow,
-  type ReactFlowInstance,
-  type Edge,
-} from "@xyflow/react";
+import { Background, Controls, ReactFlow, type ReactFlowInstance, type Edge } from "@xyflow/react";
 import { useEffect, useRef, useMemo, useState, type ReactNode } from "react";
 import type { GraphData, GraphNode, Hazard, LabelledStep, Origin } from "../api/types";
 import { PALETTE, type Theme } from "../theme/palette";
-import { edgeLink, hazardCounts, MAP_KINDS, visibleGraph, type MapKind } from "./map/graphModel";
+import {
+  cardPlace,
+  hazardCounts,
+  MAP_KINDS,
+  visibleGraph,
+  type CardPlace,
+  type MapKind,
+} from "./map/graphModel";
 import { MapDetails } from "./map/MapDetails";
-import { edgeColour, MapLegend } from "./map/MapLegend";
+import { mapEdges } from "./map/mapEdges";
+import { MapLegend } from "./map/MapLegend";
 import {
   LARGE_H,
   LARGE_W,
@@ -30,6 +31,7 @@ import {
   type MapState,
 } from "./map/MapNode";
 import { MapToolbar } from "./map/MapToolbar";
+import { useRefit } from "./map/useRefit";
 
 export interface MapHighlight {
   affected: Set<string>;
@@ -61,10 +63,16 @@ interface Props {
 
 const TAG: Record<string, string> = { program: "PGM", copybook: "CPY", dataset: "DS" };
 const nodeTypes = { item: MapNode };
+/** The whole map in view, clear of the zoom buttons at the right. */
+const FIT = {
+  padding: { top: "16px", bottom: "16px", left: "16px", right: "64px" },
+  maxZoom: 1.5,
+} as const;
 
 export function GraphView({ graph, highlight, theme, onOpen, ...p }: Props) {
   const [hover, setHover] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [place, setPlace] = useState<CardPlace | null>(null);
   const [kinds, setKinds] = useState<Set<MapKind>>(() => new Set(MAP_KINDS));
   const [onlyAffected, setOnlyAffected] = useState(false);
   const [large, setLarge] = useState(p.largeText ?? false);
@@ -106,22 +114,9 @@ export function GraphView({ graph, highlight, theme, onOpen, ...p }: Props) {
             maxZoom: 2,
             ...(focusIds.length ? { nodes: focusIds.map((id) => ({ id })) } : {}),
           }
-        : { padding: 0.13, maxZoom: 1.5 },
+        : FIT,
     );
-  useEffect(() => {
-    if (!viewport.current || !flow) return;
-    let timer: number | undefined;
-    const observer = new ResizeObserver(([entry]) => {
-      window.clearTimeout(timer);
-      if (entry?.contentRect.width && entry.contentRect.height)
-        timer = window.setTimeout(() => refit.current(), 90);
-    });
-    observer.observe(viewport.current);
-    return () => {
-      observer.disconnect();
-      window.clearTimeout(timer);
-    };
-  }, [flow]);
+  useRefit(viewport, flow !== null, refit);
   useEffect(() => {
     const t = window.setTimeout(() => refit.current(), 30);
     return () => window.clearTimeout(t);
@@ -136,6 +131,23 @@ export function GraphView({ graph, highlight, theme, onOpen, ...p }: Props) {
     dagre.layout(g);
     return new Map(shown.nodes.map((n) => [n.id, g.node(n.id)]));
   }, [shown, w, h, large]);
+
+  const select = useRef<(id: string) => void>(() => {});
+  select.current = (id) => {
+    const at = layout.get(id);
+    const box = viewport.current?.getBoundingClientRect();
+    if (at && box && flow) {
+      const { x, y, zoom } = flow.getViewport();
+      const [bw, bh] = [w * zoom, h * zoom];
+      setPlace(
+        cardPlace(
+          { x: at.x * zoom + x - bw / 2, y: at.y * zoom + y - bh / 2, w: bw, h: bh },
+          { w: box.width, h: box.height },
+        ),
+      );
+    }
+    setSelected((s) => (s === id ? null : id));
+  };
 
   const nodes = useMemo<MapFlowNode[]>(
     () =>
@@ -179,7 +191,7 @@ export function GraphView({ graph, highlight, theme, onOpen, ...p }: Props) {
             ...(counts ? { hazards: counts } : {}),
             large,
             selected: selected === n.id,
-            onSelect: (x: GraphNode) => setSelected((s) => (s === x.id ? null : x.id)),
+            onSelect: (x: GraphNode) => select.current(x.id),
             onOpen,
           },
           draggable: false,
@@ -190,31 +202,8 @@ export function GraphView({ graph, highlight, theme, onOpen, ...p }: Props) {
     [shown, layout, highlight, pal, onOpen, hz, large, selected, w, h],
   );
 
-  const edges = useMemo<Edge[]>(
-    () =>
-      shown.edges.map((e, i) => {
-        const id = `${e.from}->${e.to}:${e.kind}:${i}`;
-        const colour = edgeColour(e.kind, pal);
-        const link = edgeLink(e.from, e.to, highlight);
-        const on = !highlight || link !== "off";
-        const showLabel = hover === id;
-        return {
-          id,
-          source: e.from,
-          target: e.to,
-          ...(showLabel ? { label: e.kind.replace("_", " ").toLowerCase() } : {}),
-          labelStyle: { fill: pal.ink, fontSize: large ? 16 : 12, fontFamily: "var(--font-sans)" },
-          labelBgStyle: { fill: pal.surface },
-          labelBgPadding: [4, 2] as [number, number],
-          style: {
-            stroke: on ? colour : pal.rule,
-            strokeWidth: (showLabel || (highlight && on) ? 2.8 : 1.7) * (large ? 1.4 : 1),
-            ...(link === "indirect" ? { strokeDasharray: "6 4" } : {}),
-          },
-          markerEnd: { type: MarkerType.ArrowClosed, color: on ? colour : pal.rule },
-          focusable: false,
-        };
-      }),
+  const edges = useMemo(
+    () => mapEdges(shown.edges, { highlight, hover, palette: pal, large }),
     [shown, highlight, hover, pal, large],
   );
 
@@ -222,7 +211,7 @@ export function GraphView({ graph, highlight, theme, onOpen, ...p }: Props) {
   const jump = (o: Origin) => (p.onJump ? p.onJump(o) : sel && onOpen({ ...sel, origin: o }));
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col overflow-y-auto">
       <MapToolbar
         kinds={kinds}
         onKind={(k) =>
@@ -242,7 +231,7 @@ export function GraphView({ graph, highlight, theme, onOpen, ...p }: Props) {
         extra={p.extra}
       />
       <MapLegend palette={pal} impact={highlight !== null} />
-      <div ref={viewport} className="relative min-h-0 flex-1 px-2 pb-1">
+      <div ref={viewport} className="relative min-h-36 flex-1 px-2 pb-1">
         {shown.nodes.length === 0 ? (
           <p className="absolute inset-0 flex items-center justify-center text-sm text-ink-3">
             Nothing to show with these filters.
@@ -254,18 +243,21 @@ export function GraphView({ graph, highlight, theme, onOpen, ...p }: Props) {
           edges={edges}
           nodeTypes={nodeTypes}
           fitView
-          fitViewOptions={{ padding: 0.13, maxZoom: 1.5 }}
+          fitViewOptions={FIT}
           minZoom={0.3}
           maxZoom={2.5}
           proOptions={{ hideAttribution: true }}
           nodesConnectable={false}
           nodesDraggable={false}
+          zoomOnDoubleClick={false}
           nodesFocusable={false}
           edgesFocusable={false}
           elementsSelectable={false}
           onEdgeMouseEnter={(_, e) => setHover(e.id)}
           onEdgeMouseLeave={() => setHover(null)}
           onPaneClick={() => setSelected(null)}
+          // Lines without a click handler ignore the pointer, so their hover labels would never show.
+          onEdgeClick={() => setSelected(null)}
           aria-label="Dependency map"
         >
           <Background gap={18} size={1} color={pal.rule} />
@@ -278,6 +270,7 @@ export function GraphView({ graph, highlight, theme, onOpen, ...p }: Props) {
             highlight={highlight}
             hazards={p.hazards ?? []}
             large={large}
+            place={place}
             onOpen={onOpen}
             onJump={jump}
             {...(p.onImpact ? { onImpact: p.onImpact } : {})}

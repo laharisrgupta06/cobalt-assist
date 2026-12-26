@@ -3,7 +3,7 @@
  * tab shows the original next to the working copy; the graph tab is the dependency graph.
  */
 import { GitCompareArrows, Scale, Undo2, Waypoints, X } from "lucide-react";
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { Hazard } from "../../api/types";
 import { parseTabId, tabTitle } from "../../ide/tabs";
 import { languageOf } from "../../ide/tree";
@@ -202,11 +202,35 @@ function TabStrip(p: Props) {
     e.stopPropagation();
     p.onClose(id);
   };
+  // With many files open, bring the active tab into view.
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    // The observer also runs once at the start.
+    const observer = new ResizeObserver(() =>
+      el
+        .querySelector('[aria-selected="true"]')
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [p.active, p.tabs.length]);
   const activeTab = p.active ? parseTabId(p.active) : null;
   const activePath = activeTab && "path" in activeTab ? activeTab.path : null;
   return (
     <div className="flex h-9 shrink-0 items-stretch border-b border-rule bg-sunken">
-      <div role="tablist" aria-label="Open editors" className="flex min-w-0 flex-1 overflow-x-auto">
+      <div
+        ref={strip}
+        role="tablist"
+        aria-label="Open editors"
+        // No scrollbar: it would cover the names. The wheel scrolls sideways instead.
+        onWheel={(e) => {
+          if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY;
+        }}
+        className="flex min-w-0 flex-1 overflow-x-auto"
+        style={{ scrollbarWidth: "none" }}
+      >
         {p.tabs.map((id) => {
           const t = parseTabId(id);
           if (!t) return null;

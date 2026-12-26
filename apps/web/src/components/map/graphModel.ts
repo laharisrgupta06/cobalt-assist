@@ -78,3 +78,36 @@ export function visibleGraph(
   const ids = new Set(nodes.map((n) => n.id));
   return { nodes, edges: graph.edges.filter((e) => ids.has(e.from) && ids.has(e.to)) };
 }
+
+export interface CardPlace {
+  side: "left" | "right";
+  edge: "top" | "bottom";
+  width: number;
+  maxHeight: number;
+}
+
+const GAP = 12;
+/** The zoom buttons' column at the bottom right. */
+const ZOOM_W = 56;
+
+/**
+ * Where the details card goes: the corner away from the clicked box, and no taller than the free space when
+ * the two overlap sideways, so the box (and the second click of a double-click) stays reachable.
+ */
+export function cardPlace(
+  box: { x: number; y: number; w: number; h: number },
+  view: { w: number; h: number },
+): CardPlace {
+  const width = Math.max(200, Math.min(384, view.w - ZOOM_W - GAP * 2));
+  const side = box.x + box.w / 2 > view.w / 2 ? "left" : "right";
+  const edge = box.y + box.h / 2 > view.h / 2 ? "top" : "bottom";
+  const clear =
+    side === "left" ? box.x > width + GAP * 2 : box.x + box.w < view.w - ZOOM_W - width - GAP;
+  const free = edge === "top" ? box.y : view.h - box.y - box.h;
+  return {
+    side,
+    edge,
+    width,
+    maxHeight: Math.max(120, clear ? view.h - GAP * 2 : free - GAP * 2),
+  };
+}
