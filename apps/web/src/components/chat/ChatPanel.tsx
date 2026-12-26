@@ -18,6 +18,8 @@ import { ConsentDialog } from "./ConsentDialog";
 interface Props {
   chat: ReturnType<typeof useChat>;
   files: string[];
+  /** Where the AI may create a file that a message names. */
+  folders?: { program: string[]; copybook: string[] };
   currentFile: string | null;
   selection: Selection | null;
   focusNonce: number;
@@ -42,6 +44,7 @@ const STARTERS = [
 export function ChatPanel({
   chat,
   files,
+  folders,
   currentFile,
   selection,
   focusNonce,
@@ -214,6 +217,7 @@ export function ChatPanel({
       ) : null}
       <Composer
         files={files}
+        folders={folders}
         currentFile={currentFile}
         selection={selection}
         busy={chat.busy}

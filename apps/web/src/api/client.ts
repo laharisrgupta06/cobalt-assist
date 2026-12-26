@@ -16,6 +16,7 @@ import type {
   SearchHit,
   SymbolInfo,
 } from "./types";
+import type { FileOperation } from "../ide/fileOps";
 
 // Keep each tab on its own project. Without a project, preserve the original API.
 const selected =
@@ -110,13 +111,17 @@ export const api = {
       body: JSON.stringify(revision ? { confirm: true, revision } : { confirm: true }),
     }),
   workspace: () => request<WorkspaceInfo>("/workspace"),
-  /** Saves complete file texts as one new revision; 409 `stale` if another save came first. */
-  saveFiles: (revision: string, changes: Record<string, string>) =>
+  /** Saves complete file texts as one new revision; 409 `stale` if another save came first. `created`
+   * names the files that do not exist yet. */
+  saveFiles: (revision: string, changes: Record<string, string>, created: string[] = []) =>
     request<SaveResult>("/workspace/files", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ revision, changes }),
+      body: JSON.stringify({ revision, changes, ...(created.length ? { created } : {}) }),
     }),
+  /** Creates, renames or deletes one source file as a new revision; 409 `stale` like a save. */
+  fileOperation: (revision: string, operation: FileOperation) =>
+    post<SaveResult>("/workspace/files/operation", { revision, operation }),
   projects: () => fetch("/api/projects").then(json<string[]>),
   /** Imports a folder (relative path → text) or a ZIP for analysis; returns the new project id. */
   importProject: (body: Record<string, string> | Blob) =>
@@ -134,6 +139,9 @@ export interface WorkspaceInfo {
   revision: string;
   /** Saved changes differ from the protected original. */
   modified: boolean;
+  /** Files the saved revision has and the original does not, and the reverse. */
+  added?: string[];
+  removed?: string[];
 }
 
 export interface SaveResult {

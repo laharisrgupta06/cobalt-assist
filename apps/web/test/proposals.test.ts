@@ -10,8 +10,10 @@ import { parseTabId, tabId, tabTitle } from "../src/ide/tabs";
 import {
   applied,
   conflicts,
+  createdFiles,
   hunksFor,
   lineStats,
+  previewLines,
   proposalFiles,
   undoConflicts,
   unloaded,
@@ -86,6 +88,29 @@ describe("proposals", () => {
     expect(unloaded(proposal(), (f) => (f === "src/A.cbl" ? "x" : undefined))).toEqual([
       "src/B.cpy",
     ]);
+  });
+
+  it("knows a file it creates, which the server sends with an empty original", () => {
+    const p = proposal({
+      originals: { "src/A.cbl": "one\ntwo\nthree", "copybooks/NEW.cpy": "" },
+      changes: { "src/A.cbl": "one\nTWO\nthree", "copybooks/NEW.cpy": "new" },
+      newFiles: ["copybooks/NEW.cpy"],
+    });
+    const files: Record<string, string> = { "src/A.cbl": "one\ntwo\nthree" };
+    const read = (f: string) => files[f];
+    expect(createdFiles(p)).toEqual(["copybooks/NEW.cpy"]);
+    expect(unloaded(p, read)).toEqual([]);
+    expect(conflicts(p, read)).toEqual([]);
+    expect(previewLines(p, "copybooks/NEW.cpy").isNew).toBe(true);
+    // Undo removes the file again, instead of leaving it empty.
+    expect(applied(p, read).files["copybooks/NEW.cpy"]).toEqual({
+      before: "",
+      after: "new",
+      created: true,
+    });
+    files["copybooks/NEW.cpy"] = "";
+    expect(conflicts(p, read)).toEqual(["copybooks/NEW.cpy"]);
+    expect(createdFiles(proposal())).toEqual([]);
   });
 
   it("records what it replaced, and blocks undo after later edits", () => {

@@ -103,6 +103,7 @@ describe("edits from an earlier revision", () => {
   it("discarding asks first and names the file", () => {
     const html = renderToStaticMarkup(
       createElement(DiscardDialog, {
+        created: false,
         path: "src/TAXCALC.cbl",
         onDiscard: () => undefined,
         onCancel: () => undefined,

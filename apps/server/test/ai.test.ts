@@ -12,6 +12,7 @@ import {
   LlmUnavailableError,
   ProviderError,
   ResponseCache,
+  unknownIdentifiers,
   type ExplainResult,
 } from "../src/index.js";
 import { FakeProvider } from "./fake-provider.js";
@@ -144,6 +145,10 @@ describe("explain task (fake provider)", () => {
     const r2 = await explain(s2, { question: "How is monthly TDS computed?" }, () => {});
     expect(r2.verification.verified).toBe(false);
     expect(r2.verification.unknownIdentifiers).toEqual(["WS-MAGIC-RATE"]);
+    // Words of the language itself are not names in the code.
+    expect(unknownIdentifiers("Add it to WORKING-STORAGE as COMP-3 WS-X.", new Set())).toEqual([
+      "WS-X",
+    ]);
     expect(r2.verification.citations.map((c) => c.reason)).toEqual([
       "lines outside the provided context",
       "file not in the provided context",

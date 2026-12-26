@@ -2,15 +2,24 @@
  * Message composer: slash-command menu, `@file` references, and context chips for the current file and the
  * editor selection (attached by default, removable). Enter sends, Shift+Enter adds a line.
  */
-import { ArrowUp, FileCode2, Square, TextSelect, X } from "lucide-react";
+import { ArrowUp, FileCode2, FilePlus2, Square, TextSelect, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { COMMANDS, matchCommands, referencedFiles, type Command } from "../../chat/commands";
+import {
+  COMMANDS,
+  commandOf,
+  matchCommands,
+  newFileMentions,
+  referencedFiles,
+  type Command,
+} from "../../chat/commands";
 import type { Selection } from "../../chat/reducer";
 import type { MessageContext } from "../../chat/useChat";
 import { IconButton } from "../../ui/IconButton";
 
 interface Props {
   files: string[];
+  /** Where new files may go; a message that names one lets the AI create it. */
+  folders?: { program: string[]; copybook: string[] };
   currentFile: string | null;
   selection: Selection | null;
   busy: boolean;
@@ -90,6 +99,8 @@ export function Composer(p: Props) {
   const file = useFile ? p.currentFile : null;
   const selection = file && useSel ? p.selection : null;
 
+  const fresh = useMemo(() => newFileMentions(text, known, p.folders), [text, known, p.folders]);
+
   const send = () => {
     const t = text.trim();
     if (!t || p.busy || p.disabled) return;
@@ -99,6 +110,9 @@ export function Composer(p: Props) {
       ...(file ? { filePath: file } : {}),
       ...(selection ? { selection } : {}),
       ...(scope.length ? { scope } : {}),
+      ...(fresh.created.length ? { newFiles: fresh.created } : {}),
+      // Naming a file to create asks for a change, however the rest is worded.
+      ...(fresh.created.length && !commandOf(t) ? { action: file ? "edit" : "generate" } : {}),
     });
     setText("");
   };
@@ -197,6 +211,18 @@ export function Composer(p: Props) {
               </Chip>
             ) : null}
           </div>
+        ) : null}
+        {fresh.created.length ? (
+          <p className="flex items-center gap-1 px-2 pt-2 text-[11px] text-ink-2">
+            <FilePlus2 size={12} strokeWidth={1.75} aria-hidden className="shrink-0" />
+            The AI may create {fresh.created.join(", ")}
+          </p>
+        ) : null}
+        {fresh.misplaced.length && p.folders ? (
+          <p className="px-2 pt-2 text-[11px] text-warn">
+            {fresh.misplaced.join(", ")} cannot be created there. Programs go in{" "}
+            {p.folders.program.join(" or ")}, copybooks in {p.folders.copybook.join(" or ")}.
+          </p>
         ) : null}
         <textarea
           ref={area}

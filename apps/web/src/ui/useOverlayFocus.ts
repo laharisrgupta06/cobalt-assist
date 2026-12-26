@@ -2,12 +2,15 @@
  * Focus handling for a side pane shown as an overlay: on open, focus moves into it; Tab and Shift+Tab cycle
  * inside it; Escape closes it; on close, focus returns to where it was.
  */
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function useOverlayFocus(ref: RefObject<HTMLElement>, open: boolean, onClose: () => void) {
+  // Kept in a ref: a new function on every render must not move the focus while someone is typing.
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     const el = ref.current;
     if (!open || !el) return;
@@ -18,7 +21,7 @@ export function useOverlayFocus(ref: RefObject<HTMLElement>, open: boolean, onCl
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        close.current();
         return;
       }
       if (e.key !== "Tab") return;
@@ -39,5 +42,5 @@ export function useOverlayFocus(ref: RefObject<HTMLElement>, open: boolean, onCl
       el.removeEventListener("keydown", onKey);
       before?.focus();
     };
-  }, [ref, open, onClose]);
+  }, [ref, open]);
 }

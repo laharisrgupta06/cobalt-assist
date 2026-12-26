@@ -85,13 +85,26 @@ export function ChangesView({
             </li>
           ))}
         </ul>
-      ) : (
+      ) : w.removed.length ? null : (
         <p className="px-3 text-sm text-ink-3">
           {w.modified
             ? "This revision has saved changes. Open a file to compare it with the original."
             : "No changes. Edits you make in the editor appear here, compared with the original project."}
         </p>
       )}
+      {w.removed.length ? (
+        <section aria-label="Deleted files" className="px-3 py-2 text-sm">
+          <h3 className="text-[11px] font-semibold tracking-wider text-ink-3 uppercase">Deleted</h3>
+          <ul className="text-ink-2">
+            {w.removed.map((f) => (
+              <li key={f} className="truncate line-through" title={f}>
+                {f}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-ink-3">Restore original brings these back.</p>
+        </section>
+      ) : null}
       {applied.length ? (
         <section aria-label="AI edits" className="border-t border-rule pt-2">
           <h3 className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-ink-3 uppercase">

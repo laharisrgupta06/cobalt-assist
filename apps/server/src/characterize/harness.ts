@@ -54,6 +54,8 @@ export interface ValidationRequest {
   workspace: Workspace;
   /** Repo-relative path → full new content. */
   changes: Record<string, string>;
+  /** Paths in `changes` that a reviewed proposal declared as new files. */
+  newFiles?: string[];
   intent: IntentSpec;
   source: "manual" | "patch" | "ai";
   label: string;
