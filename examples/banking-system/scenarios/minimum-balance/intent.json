@@ -1,0 +1,1 @@
+{"description":"Reject savings withdrawals leaving less than Rs 1000","scope":[{"dataset":"STATEMENTS","field":"OUT-KIND","op":"=","value":"S"},{"dataset":"STATEMENTS","field":"OUT-STATUS","op":"=","value":"ACCEPT"},{"dataset":"STATEMENTS","field":"OUT-BAL","op":"<","value":"1000"}],"expectChange":[{"dataset":"STATEMENTS","fields":["OUT-STATUS","OUT-BAL"]}]}

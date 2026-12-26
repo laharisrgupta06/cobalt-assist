@@ -4,7 +4,7 @@
  * individual decisions (never preselected), the reviewed draft from POST /lineage/review, and the
  * confirmation that creates a criteria ID (POST /criteria). Nothing here authorizes a change by itself.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   v1,
   type AiStatus,
@@ -27,7 +27,7 @@ export interface FieldLineage {
   error?: string;
 }
 
-interface State {
+export interface ReviewState {
   criteria: Criteria;
   review: PolicyReview;
   /** Programs and datasets reached from the policy's roots (POST /lineage). */
@@ -83,13 +83,45 @@ export function policyDiff(before: Criteria, after: Criteria) {
   };
 }
 
+/** A review as the server saved it: earlier decisions, the reviewed draft and its confirmation. */
+export const restoredReview = (criteria: Criteria, review: PolicyReview): ReviewState => ({
+  criteria,
+  review,
+  decisions: Object.fromEntries(
+    (review.decisions ?? []).map(({ key, accept, reason }) => [key, { accept, reason }]),
+  ),
+  ...(review.draftCriteria ? { draft: review.draftCriteria } : {}),
+  ...(review.criteriaId ? { criteriaId: review.criteriaId } : {}),
+});
+
+export type ReviewStage = "open" | "drafted" | "confirmed";
+export const stageOf = (r: {
+  draftCriteria?: unknown;
+  draft?: unknown;
+  criteriaId?: string | undefined;
+}): ReviewStage => (r.criteriaId ? "confirmed" : (r.draft ?? r.draftCriteria) ? "drafted" : "open");
+
+/** The server closes a saved review once it is confirmed, so its decisions can no longer change. */
+export const isLocked = (s: Pick<ReviewState, "review" | "criteriaId">): boolean =>
+  !!s.criteriaId && !!s.review.reviewId;
+
 export function usePolicyReview(status: AiStatus | null) {
-  const [s, setS] = useState<State | null>(null);
-  const patch = (x: Partial<State>) => setS((p) => (p ? { ...p, ...x } : p));
+  const [s, setS] = useState<ReviewState | null>(null);
+  /** Reviews worked on since the page loaded, so opening one again keeps its decisions. */
+  const worked = useRef(new Map<string, ReviewState>());
+  useEffect(() => {
+    if (s?.review.reviewId) worked.current.set(s.review.reviewId, s);
+  }, [s]);
+  const patch = (x: Partial<ReviewState>) => setS((p) => (p ? { ...p, ...x } : p));
 
   const open = useCallback(
     (criteria: Criteria, review: PolicyReview) => {
-      setS({ criteria, review, decisions: {} });
+      const mine = review.reviewId ? worked.current.get(review.reviewId) : undefined;
+      if (mine && (mine.criteriaId || !review.criteriaId)) {
+        setS({ ...mine, busy: undefined, error: undefined });
+        return;
+      }
+      setS(restoredReview(criteria, review));
       if (!status || !review.roots.length) return;
       v1.lineage(status.workspaceId, status.revision, { ids: review.roots })
         .then((reach) => setS((p) => (p && p.review === review ? { ...p, reach } : p)))
@@ -133,7 +165,7 @@ export function usePolicyReview(status: AiStatus | null) {
 
   const decide = (key: string, d: Partial<Decision>) =>
     setS((p) =>
-      p
+      p && !isLocked(p)
         ? {
             ...p,
             draft: undefined,
@@ -145,6 +177,14 @@ export function usePolicyReview(status: AiStatus | null) {
           }
         : p,
     );
+
+  /** How far a review has got, from this session's work or else what the server saved. */
+  const stage = (review: PolicyReview): ReviewStage => {
+    const id = review.reviewId;
+    if (!id) return stageOf(review);
+    // The open review first: `worked` is only filled in after this render.
+    return stageOf((s?.review.reviewId === id ? s : worked.current.get(id)) ?? review);
+  };
 
   const buildDraft = async () => {
     if (!s || !status) return;
@@ -158,6 +198,7 @@ export function usePolicyReview(status: AiStatus | null) {
         { ids: s.review.roots },
         s.criteria,
         decisions,
+        s.review.reviewId,
       );
       patch({
         busy: undefined,
@@ -174,7 +215,12 @@ export function usePolicyReview(status: AiStatus | null) {
     if (!s?.draft || !status) return;
     patch({ busy: "confirm", error: undefined });
     try {
-      const r = await v1.confirmCriteria(status.workspaceId, status.revision, s.draft);
+      const r = await v1.confirmCriteria(
+        status.workspaceId,
+        status.revision,
+        s.draft,
+        s.review.reviewId,
+      );
       patch({ busy: undefined, criteriaId: r.criteriaId });
     } catch (e) {
       patch({ busy: undefined, error: msg(e) });
@@ -200,6 +246,7 @@ export function usePolicyReview(status: AiStatus | null) {
 
   return {
     state: s,
+    stage,
     open,
     decide,
     traceFrom,

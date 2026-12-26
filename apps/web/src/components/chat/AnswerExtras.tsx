@@ -5,7 +5,7 @@
  */
 import { CircleHelp, Clock3, Crop, ShieldCheck, ShieldQuestion } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { Answer, Target } from "../../api/v1";
+import type { Answer, ProposalV1, Target } from "../../api/v1";
 import type { MessageContext } from "../../chat/useChat";
 import type { UserItem } from "../../chat/reducer";
 import { Button } from "../../ui/Button";
@@ -50,7 +50,7 @@ export function Clarification({ text }: { text: string }) {
       />
       <div>
         <p className="text-xs font-semibold text-ink-2">
-          The AI needs more detail before it can continue
+          More detail is needed before this can continue
         </p>
         <p className="mt-0.5 text-ink">{text}</p>
         <p className="mt-1 text-xs text-ink-3">Answer in a new message. Nothing was approved.</p>
@@ -59,23 +59,57 @@ export function Clarification({ text }: { text: string }) {
   );
 }
 
+/**
+ * The request to resend with new ranges. A revision or repair cannot change its parent's ranges, so a wider
+ * scope starts a fresh edit from the original code, and must repeat the instructions that led here.
+ */
+export function widerRequest(
+  asked: UserItem | undefined,
+  proposals: readonly Pick<ProposalV1, "id" | "instruction" | "parentId">[],
+): { text: string; action?: NonNullable<MessageContext["action"]>; fresh: boolean } {
+  if (!asked) return { text: "", fresh: false };
+  if (asked.action !== "revise" && asked.action !== "repair")
+    return { text: asked.text, ...(asked.action ? { action: asked.action } : {}), fresh: false };
+  const steps = [asked.text];
+  const seen = new Set<string>();
+  let id = asked.proposalId;
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const p = proposals.find((x) => x.id === id);
+    if (!p) break;
+    steps.unshift(p.instruction);
+    id = p.parentId;
+  }
+  return {
+    text: steps.map((s) => s.trim().replace(/([^.!?])$/, "$1.")).join(" "),
+    action: "edit",
+    fresh: true,
+  };
+}
+
 /** The model asked for a wider scope. The developer picks ranges and sends a fresh message. */
 export function ScopeExpansion({
   answer,
   asked,
+  proposals,
   busy,
   onCite,
   onSend,
 }: {
   answer: Answer;
   asked: UserItem | undefined;
+  /** Proposals of this conversation, to rebuild the instructions behind a revision. */
+  proposals: readonly ProposalV1[];
   busy: boolean;
   onCite: (c: Citation) => void;
   onSend: (text: string, ctx: MessageContext) => void;
 }) {
   const targets = (answer.suggestedTargets ?? []).map(parseRef).filter((t) => t !== null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
-  const [text, setText] = useState(asked?.text ?? "");
+  const again = widerRequest(asked, proposals);
+  const [edited, setText] = useState<string | null>(null);
+  // Until the developer edits it, follow the instructions as saved proposals load.
+  const text = edited ?? again.text;
   const chosen = targets.filter((_, i) => picked.has(i));
   return (
     <section className="rounded-sm border border-warn/50 bg-surface">
@@ -120,22 +154,29 @@ export function ScopeExpansion({
         ) : (
           <p className="text-xs text-ink-3">The server suggested no ranges.</p>
         )}
+        {again.fresh ? (
+          <p className="text-xs text-ink-3">
+            A revision keeps its original lines, so this starts a new proposal. The earlier
+            instructions are included below.
+          </p>
+        ) : null}
         <form
-          className="flex gap-2"
+          className="space-y-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (!text.trim() || !chosen.length) return;
             onSend(text.trim(), {
               targets: chosen,
-              ...(asked?.action ? { action: asked.action } : {}),
+              ...(again.action ? { action: again.action } : {}),
             });
           }}
         >
-          <input
+          <textarea
             value={text}
+            rows={again.fresh ? 4 : 2}
             onChange={(e) => setText(e.target.value)}
             aria-label="Instruction for the wider scope"
-            className="h-7 min-w-0 flex-1 rounded-sm border border-rule-strong bg-surface px-2 text-sm"
+            className="block w-full resize-y rounded-sm border border-rule-strong bg-surface px-2 py-1 text-sm"
           />
           <Button size="sm" type="submit" disabled={busy || !chosen.length || !text.trim()}>
             Ask with {chosen.length || "no"} range{chosen.length === 1 ? "" : "s"}

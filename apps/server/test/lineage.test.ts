@@ -2,7 +2,7 @@ import { it, expect } from "vitest";
 import { analyzeRepo, buildLineage } from "@cobalt/core";
 import { testEnv } from "./helpers.js";
 import { createServices, createApp } from "../src/index.js";
-import { indexFor, review, reviewed } from "../src/ai/lineage.js";
+import { policyQuery, indexFor, review, reviewed } from "../src/ai/lineage.js";
 import { scenario, table } from "../../../evaluations/fixtures/payroll.js";
 import { examples, program } from "../../../evaluations/fixtures/examples.js";
 import { snapshot } from "../src/ai/sessions.js";
@@ -225,4 +225,12 @@ it("excludes copied baseline literals from repair options", () => {
   const o = literalOptions(ts, [{ ...ts[0]!, replacement: old + "\n" + prior }]);
   expect(o.catalogue.map((x) => x.id)).toEqual(["T1L2", "T1L3"]);
   expect(() => o.resolve({ id: "T1L1", value: ".35", reason: "outside change" })).toThrow();
+});
+
+it("requires positive unambiguous policy evidence within explicit scope", () => {
+  expect(policyQuery(idx, "unrelated", [table]).ids).toEqual([]);
+  expect(policyQuery(idx, "SLAB-RATE", ["src/FORM16.cbl"]).ids).toEqual([]);
+  expect(policyQuery(idx, "SLAB-RATE").ids).toEqual(roots);
+  expect(policyQuery(idx, "change rate", [table]).ids).toEqual(roots);
+  expect(policyQuery(idx, "slab", [table]).ids).toEqual([]);
 });

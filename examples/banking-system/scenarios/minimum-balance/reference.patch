@@ -1,0 +1,12 @@
+--- a/src/WITHDRAW.cbl
++++ b/src/WITHDRAW.cbl
+@@ -9,6 +9,9 @@
+        100-WITHDRAW.
+            MOVE "REJECT" TO LS-STATUS
+            IF TX-AMT > ZERO AND TX-AMT <= ACCT-BAL
++               IF ACCT-KIND = "S" AND ACCT-BAL - TX-AMT < 1000
++                   GOBACK
++               END-IF
+                SUBTRACT TX-AMT FROM ACCT-BAL
+                MOVE "ACCEPT" TO LS-STATUS
+            END-IF

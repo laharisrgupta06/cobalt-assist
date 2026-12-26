@@ -1,0 +1,40 @@
+{
+  "name": "banking-system",
+  "sourceFormat": "fixed",
+  "programDirs": ["src"],
+  "copybookDirs": ["copybooks"],
+  "cobcFlags": ["-Wall"],
+  "executables": [
+    {
+      "name": "bank",
+      "main": "src/PROCESS.cbl",
+      "link": ["src/WITHDRAW.cbl", "src/INTEREST.cbl", "src/STATEMENT.cbl"]
+    }
+  ],
+  "datasets": {
+    "ACCOUNTS": {
+      "role": "input",
+      "path": "data/ACCOUNTS.dat",
+      "layout": { "copybook": "ACCOUNT", "record": "ACCT-REC" },
+      "key": "ACCT-ID"
+    },
+    "TRANSACTIONS": {
+      "role": "input",
+      "path": "data/TRANSACTIONS.dat",
+      "layout": { "copybook": "TXN", "record": "TX-REC" },
+      "key": "TX-ID"
+    },
+    "STATEMENTS": {
+      "role": "output",
+      "layout": { "copybook": "RESULTS", "record": "OUT-REC" },
+      "key": "OUT-ID"
+    }
+  },
+  "jobSteps": [
+    {
+      "step": "post",
+      "executable": "bank",
+      "dd": { "ACCIN": "ACCOUNTS", "TXIN": "TRANSACTIONS", "STOUT": "STATEMENTS" }
+    }
+  ]
+}

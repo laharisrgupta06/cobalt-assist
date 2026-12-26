@@ -4,6 +4,7 @@
  * provenance (cached answers say so, with the time).
  */
 import { CircleAlert, FileCode2, RotateCw, Square, TextSelect } from "lucide-react";
+import type { ProposalV1 } from "../../api/v1";
 import type { Citation } from "../Markdown";
 import { Markdown } from "../Markdown";
 import {
@@ -16,6 +17,7 @@ import {
 import { Button } from "../../ui/Button";
 import { Spinner } from "../../ui/Feedback";
 import type { MessageContext } from "../../chat/useChat";
+import { originOf } from "../../chat/origin";
 import { CriteriaCard, ImpactCard, ProposalCard } from "./AnswerParts";
 import {
   Clarification,
@@ -83,6 +85,8 @@ interface Props {
   last: boolean;
   /** The user message this answers, for follow-ups such as a wider scope. */
   asked?: UserItem | undefined;
+  /** Every proposal in this conversation. */
+  proposals: readonly ProposalV1[];
   busy: boolean;
   onCite: (c: Citation) => void;
   onStop: () => void;
@@ -94,6 +98,7 @@ export function AssistantMessage({
   item,
   last,
   asked,
+  proposals,
   busy: chatBusy,
   onCite,
   onStop,
@@ -151,13 +156,37 @@ export function AssistantMessage({
       ) : null}
       {a?.clarification ? <Clarification text={a.clarification} /> : null}
       {a?.scopeExpansionRequired ? (
-        <ScopeExpansion answer={a} asked={asked} busy={chatBusy} onCite={onCite} onSend={onSend} />
+        <ScopeExpansion
+          answer={a}
+          asked={asked}
+          proposals={proposals}
+          busy={chatBusy}
+          onCite={onCite}
+          onSend={onSend}
+        />
       ) : null}
       {a?.proposal ? (
-        <ProposalCard p={a.proposal} {...(item.checks ? { checks: item.checks } : {})} />
+        <ProposalCard
+          p={a.proposal}
+          {...(item.checks ? { checks: item.checks } : {})}
+          {...(item.proposalIssue ? { issue: item.proposalIssue } : {})}
+        />
+      ) : a?.proposalId && item.proposalIssue ? (
+        <NotKept>
+          {item.proposalIssue.kind === "gone"
+            ? "The change proposal from this answer has expired: the server no longer holds it. Ask again for a new one."
+            : `The change proposal from this answer could not be loaded: ${item.proposalIssue.message}`}
+        </NotKept>
       ) : null}
-      {a?.criteria ? <CriteriaCard c={a.criteria} review={a.policyReview} /> : null}
-      {a?.impact ? <ImpactCard i={a.impact} /> : null}
+      {a?.criteria ? (
+        <CriteriaCard c={a.criteria} review={a.policyReview} />
+      ) : item.restored && a?.action === "assertions" && !a.clarification ? (
+        <NotKept>
+          The policy from this answer was not saved with the conversation, so it cannot be reviewed
+          again. Send /policy again to get a new one.
+        </NotKept>
+      ) : null}
+      {a?.impact ? <ImpactCard i={a.impact} summary={a.action !== "impact"} /> : null}
       {a?.warnings.length ? (
         <ul className="space-y-0.5 text-xs text-warn">
           {a.warnings.map((w, i) => (
@@ -165,21 +194,33 @@ export function AssistantMessage({
           ))}
         </ul>
       ) : null}
-      {a ? <Provenance a={a} last={last} onRetry={onRetry} /> : null}
+      {a ? <Provenance a={a} restored={!!item.restored} last={last} onRetry={onRetry} /> : null}
     </div>
+  );
+}
+
+/** A structured part of a past answer that the server did not keep. */
+function NotKept({ children }: { children: React.ReactNode }) {
+  return (
+    <p role="note" className="rounded-sm bg-warn-tint px-2 py-1 text-xs text-ink">
+      {children}
+    </p>
   );
 }
 
 function Provenance({
   a,
+  restored,
   last,
   onRetry,
 }: {
   a: NonNullable<AssistantItem["answer"]>;
+  restored: boolean;
   last: boolean;
   onRetry: () => void;
 }) {
   const m = a.meta;
+  const origin = originOf(m);
   const cachedAt = m?.cachedAt ? new Date(m.cachedAt).toLocaleString() : null;
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-3">
@@ -187,13 +228,30 @@ function Provenance({
       {m ? (
         <>
           <span>· {m.model}</span>
+          {origin === "fixture" ? (
+            <span
+              className="rounded-sm border border-hazard/60 px-1 text-hazard"
+              title="Returned by a scripted test provider. No AI model was asked."
+            >
+              test fixture, not AI
+            </span>
+          ) : null}
           {m.cached ? (
-            <span className="rounded-sm border border-warn/50 px-1 text-warn">
+            <span
+              className="rounded-sm border border-warn/50 px-1 text-warn"
+              title="An earlier reply to the same request, returned without asking the model again."
+            >
               cached{cachedAt ? ` ${cachedAt}` : ""}
             </span>
-          ) : (
-            <span>· live</span>
-          )}
+          ) : origin === "live" ? (
+            <span
+              className="rounded-sm border border-ok/50 px-1 text-ok"
+              title="The model generated this reply for this request."
+            >
+              live
+            </span>
+          ) : null}
+          {restored ? <span>· from saved conversation</span> : null}
           {!m.cached && !a.timings ? <span>· {(m.durationMs / 1000).toFixed(1)} s</span> : null}
         </>
       ) : (

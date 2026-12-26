@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   queryZ,
   indexFor,
@@ -122,7 +123,30 @@ export function intelligence(s: Services, execute: typeof validate = validate) {
     check(m.revision);
     res.status(201).json(sessions.create(m.title));
   });
-  r.get("/conversations/:id", (req, res) => res.json(sessions.get(req.params.id)));
+  r.get("/conversations/:id", (req, res) => {
+    const c = sessions.get(req.params.id);
+    const pending = new Map(
+      [...drafts].filter(
+        ([, p]) =>
+          p.conversationId === c.id &&
+          p.workspaceId === ws.id &&
+          p.revision === revision &&
+          p.status === "pending",
+      ),
+    );
+    // Include older pending IDs even after their messages rotate out of context.
+    res.json({
+      ...c,
+      pendingProposalIds: [...pending.keys()],
+      messages: c.messages.map((turn) => {
+        const p = turn.proposalId && pending.get(turn.proposalId);
+        if (!p) return turn;
+        const validation =
+          p.validation && reviewed.has(p.validation.result.runId) ? p.validation : undefined;
+        return { ...turn, proposal: { ...p, validation } };
+      }),
+    });
+  });
   r.delete("/conversations/:id", (req, res) => {
     const c = sessions.get(req.params.id);
     sessions.active.get(c.id)?.abort();
@@ -136,9 +160,9 @@ export function intelligence(s: Services, execute: typeof validate = validate) {
     res.sendStatus(204);
   });
   r.post("/conversations/:id/messages{/stream}", async (req, res) => {
-    const c = sessions.get(String(req.params.id));
     const m = messageZ.parse(req.body);
     check(m.revision);
+    const c = sessions.get(String(req.params.id));
     if (sessions.active.has(c.id)) throw new Fault(409, "busy", "Generation in progress");
     const parent = m.proposalId ? get(m.proposalId) : undefined;
     const approved = m.criteriaId ? loadCriteria(m.criteriaId) : undefined;
@@ -159,7 +183,8 @@ export function intelligence(s: Services, execute: typeof validate = validate) {
       const answer = await respond(s, c, m, control.signal, emit, parent, approved);
       control.signal.throwIfAborted();
       check(m.revision);
-      const { proposal, criteria: proposed, impact, ...turn } = answer;
+      if (answer.policyReview && answer.criteria) answer.policyReview.reviewId = randomUUID();
+      const { proposal, impact, ...turn } = answer;
       if (proposal) {
         if (parent) parent.status = "superseded";
         drafts.set(proposal.id, proposal);
@@ -198,20 +223,55 @@ export function intelligence(s: Services, execute: typeof validate = validate) {
     }
     res.json(idx.query(b.query ?? {}));
   });
+  // Session files are scoped to the current workspace and immutable revision.
+  function pendingReview(id: string) {
+    for (const c of sessions.conversations.values()) {
+      const turn = c.messages.find((t) => t.policyReview?.reviewId === id);
+      if (turn?.policyReview) {
+        if (turn.policyReview.criteriaId)
+          throw new Fault(409, "inactive", "Review already confirmed");
+        return turn;
+      }
+    }
+    throw new Fault(404, "missing", "Unknown review for this revision");
+  }
   r.post("/lineage/review", (req, res) => {
     const b = revisionZ
-      .extend({ query: queryZ, criteria: criteriaZ, decisions: z.array(decisionZ).optional() })
+      .extend({
+        reviewId: z.uuid().optional(),
+        query: queryZ,
+        criteria: criteriaZ,
+        decisions: z.array(decisionZ).optional(),
+      })
       .parse(req.body);
     check(b.revision);
     const impact = indexFor(s, revision).query({ ...b.query, direction: "forward" });
     const c = checked(s, b.criteria);
-    res.json({
+    const result = {
       ...review(s, impact, c),
       draftCriteria: b.decisions ? decide(s, impact, c, b.decisions) : undefined,
-    });
+    };
+    if (b.reviewId) {
+      const turn = pendingReview(b.reviewId);
+      requireValid(
+        isDeepStrictEqual(turn.criteria, c) &&
+          isDeepStrictEqual(turn.policyReview?.roots, result.roots),
+        "Review criteria or roots changed",
+      );
+      if (b.decisions) {
+        Object.assign(turn.policyReview!, {
+          decisions: b.decisions,
+          draftCriteria: result.draftCriteria,
+        });
+        sessions.save();
+      }
+    }
+    res.json(result);
   });
   r.post("/criteria", (req, res) => {
-    const b = revisionZ.extend({ confirmed: z.literal(true), criteria: criteriaZ }).parse(req.body);
+    const b = revisionZ
+      .extend({ confirmed: z.literal(true), reviewId: z.uuid().optional(), criteria: criteriaZ })
+      .parse(req.body);
     check(b.revision);
     let rules: Criteria;
     try {
@@ -219,11 +279,21 @@ export function intelligence(s: Services, execute: typeof validate = validate) {
     } catch (e) {
       throw new Fault(400, "invalid", e instanceof Error ? e.message : "Invalid criteria");
     }
+    const linked = b.reviewId ? pendingReview(b.reviewId).policyReview : undefined;
+    if (linked)
+      requireValid(
+        isDeepStrictEqual(linked.draftCriteria, rules),
+        "Confirm the reviewed draft exactly",
+      );
     const id = randomUUID(),
       dir = criteriaDir;
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, id + ".json"), JSON.stringify(rules), { flag: "wx" });
 
+    if (linked) {
+      linked.criteriaId = id;
+      sessions.save();
+    }
     res.json({ criteriaId: id });
   });
   r.get("/proposals/:id", (req, res) => res.json(get(req.params.id)));
@@ -241,14 +311,16 @@ export function intelligence(s: Services, execute: typeof validate = validate) {
       throw new Fault(409, "unvalidated", "Review a passing run first");
     lock(p);
     try {
-      for (const [file, text] of Object.entries(p.changes))
-        s.manager.writeWorkingFile(ws, file, text);
+      if (s.commitChanges) res.set("X-Workspace-Revision", s.commitChanges(p.changes));
+      else
+        for (const [file, text] of Object.entries(p.changes))
+          s.manager.writeWorkingFile(ws, file, text);
       p.status = "accepted";
       sessions.save();
       res.json(p);
     } catch (error) {
       p.status = "pending";
-      s.manager.reset(ws.id);
+      if (!s.commitChanges) s.manager.reset(ws.id);
       throw error;
     } finally {
       busy.delete(p.id);

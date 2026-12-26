@@ -5,9 +5,11 @@
 import type { MutableRefObject } from "react";
 import type { ProposalV1 } from "../../api/v1";
 import type { ProposalReview } from "../../chat/proposalReview";
+import { isScripted } from "../../chat/origin";
 import { PHASE_LABEL, type Selection } from "../../chat/reducer";
 import type { useChat } from "../../chat/useChat";
 import { proposalFiles } from "../../ide/proposals";
+import type { Execution } from "../../ide/execution";
 import { useProposals } from "../../ide/useProposals";
 import type { useValidation } from "../../ide/useValidation";
 import type { InlineAccess } from "./InlineLayer";
@@ -26,6 +28,9 @@ interface Deps {
   validation: ReturnType<typeof useValidation>;
   onValidated: () => void;
   onServerChange: () => void;
+  execution: Execution;
+  /** Opens the view that explains what this server can run. */
+  showExecution: () => void;
   localEdits: Set<string>;
   file: string | null;
   openFile: (path: string) => void;
@@ -39,6 +44,7 @@ export function useInlineEditing(d: Deps) {
     scope: d.scope,
     status: chat.status,
     busy: chat.busy,
+    asking: !!chat.asking,
     send: chat.send,
     read: d.read,
     load: d.load,
@@ -47,6 +53,9 @@ export function useInlineEditing(d: Deps) {
     validation: d.validation,
     onValidated: d.onValidated,
     onServerChange: d.onServerChange,
+    onRejected: chat.syncProposals,
+    conversation: chat.current,
+    openConversation: chat.open,
   });
   d.receive.current = (p) => {
     P.receive(p);
@@ -69,14 +78,19 @@ export function useInlineEditing(d: Deps) {
       ? (lastAnswer?.error?.error ??
         "The AI replied without proposing a change. Its reply is in the assistant panel.")
       : null,
-    disabled: chat.status ? null : "The AI assistant is unavailable",
+    disabled: !chat.status
+      ? "The AI assistant is unavailable"
+      : d.localEdits.size
+        ? "Save all (Ctrl+S) first: the AI works on the saved revision"
+        : null,
     pending: P.pending,
     conflicts: P.conflicts,
     localEdits: d.localEdits,
     onPrompt: P.open,
     onTests: (filePath: string, selection: Selection) => {
       d.showAssistant();
-      chat.send("/test Design tests for the selected code.", { filePath, selection });
+      if (!d.localEdits.size)
+        chat.send("/test Design tests for the selected code.", { filePath, selection });
     },
     onSubmit: (text) => {
       needConsent();
@@ -92,6 +106,11 @@ export function useInlineEditing(d: Deps) {
     stateOf: (id) =>
       P.pending?.id === id ? "reviewing" : P.history.some((h) => h.id === id) ? "applied" : null,
     review: (p) => d.receive.current(p),
+    evidence: (p) => {
+      d.validation.showStored(p);
+      d.onValidated();
+    },
+    revision: chat.status?.revision ?? null,
   };
 
   const banner = P.pending ? (
@@ -101,6 +120,8 @@ export function useInlineEditing(d: Deps) {
       loading={P.loading}
       conflicts={P.conflicts}
       notice={P.notice}
+      restored={P.restored}
+      fixture={isScripted(chat.status?.provider ?? "")}
       revising={P.prompt ? null : running}
       onAccept={P.accept}
       onReject={P.reject}
@@ -113,6 +134,7 @@ export function useInlineEditing(d: Deps) {
       validation={
         <ProposalValidation
           run={P.run}
+          execution={d.execution}
           block={P.validateBlock}
           canAccept={P.canAcceptValidated}
           accepting={P.accepting}
@@ -123,7 +145,11 @@ export function useInlineEditing(d: Deps) {
             P.repair(n);
           }}
           onAccept={() => void P.acceptValidated()}
-          onResults={d.onValidated}
+          onResults={() => {
+            if (P.pending) d.validation.showStored(P.pending);
+            d.onValidated();
+          }}
+          onExecution={d.showExecution}
         />
       }
     />

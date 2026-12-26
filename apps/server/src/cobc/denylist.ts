@@ -71,11 +71,11 @@ function scanTokens(file: string, tokens: Token[]): Scan {
 }
 
 function scanRepo(files: Record<string, string>): Scan {
-  const copybooks = Object.fromEntries(Object.entries(files).filter(([p]) => /\.cpy$/i.test(p)));
+  const copybooks = Object.fromEntries(Object.entries(files).filter(([p]) => /\.(cpy|copy)$/i.test(p)));
   const resolver = mapResolver(copybooks);
   const all: Scan = { findings: [], dynamicCalls: new Map() };
   for (const [path, content] of Object.entries(files)) {
-    if (!/\.(cbl|cob)$/i.test(path)) continue;
+    if (!/\.(cbl|cob|cobol)$/i.test(path)) continue;
     const s = scanTokens(
       path,
       tokenize(preprocess(path, content, resolver).lines, { splitParens: true }),

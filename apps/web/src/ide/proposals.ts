@@ -15,6 +15,10 @@ export function proposalFiles(p: Pick<ProposalV1, "changes" | "filePath">): stri
   return [...focus, ...files.filter((f) => f !== p.filePath)];
 }
 
+/** Files the request allowed the AI to change that this proposal leaves as they are. */
+export const untouched = (p: Pick<ProposalV1, "changes" | "scope">): string[] =>
+  p.scope.filter((f) => !(f in p.changes));
+
 /** Files whose working copy no longer matches what the model was given (they changed since). */
 export function conflicts(p: Pick<ProposalV1, "changes" | "originals">, read: ReadFile): string[] {
   return Object.keys(p.changes).filter((f) => {
@@ -72,4 +76,32 @@ export function lineStats(hunks: readonly Hunk[]) {
     (s, h) => ({ added: s.added + h.bEnd - h.bStart, removed: s.removed + h.aEnd - h.aStart }),
     { added: 0, removed: 0 },
   );
+}
+
+export interface PreviewLine {
+  kind: "add" | "del";
+  /** 1-based line number in the original (del) or the proposal (add). */
+  line: number;
+  text: string;
+}
+
+/** The first changed lines of one file in a proposal, for a compact preview; `more` counts the rest. */
+export function previewLines(
+  p: Pick<ProposalV1, "changes" | "originals">,
+  file: string,
+  max = 8,
+): { lines: PreviewLine[]; more: number; isNew: boolean } {
+  const before = splitLines(p.originals[file] ?? "");
+  const after = splitLines(p.changes[file] ?? "");
+  const all: PreviewLine[] = [];
+  for (const h of hunksFor(p, file)) {
+    for (let i = h.aStart; i < h.aEnd; i++)
+      all.push({ kind: "del", line: i + 1, text: before[i]! });
+    for (let i = h.bStart; i < h.bEnd; i++) all.push({ kind: "add", line: i + 1, text: after[i]! });
+  }
+  return {
+    lines: all.slice(0, max),
+    more: Math.max(0, all.length - max),
+    isNew: p.originals[file] === undefined,
+  };
 }

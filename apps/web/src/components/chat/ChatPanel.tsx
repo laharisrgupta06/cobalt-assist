@@ -6,9 +6,11 @@ import { History, MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { useChat } from "../../chat/useChat";
 import type { Selection, UserItem } from "../../chat/reducer";
+import { Button } from "../../ui/Button";
 import { ErrorNote } from "../../ui/ErrorNote";
 import { IconButton } from "../../ui/IconButton";
 import type { Citation } from "../Markdown";
+import { ProposalCard } from "./AnswerParts";
 import { AssistantMessage, UserMessage } from "./ChatMessage";
 import { Composer } from "./Composer";
 import { ConsentDialog } from "./ConsentDialog";
@@ -20,8 +22,10 @@ interface Props {
   selection: Selection | null;
   focusNonce: number;
   prefill: { text: string; nonce: number } | null;
-  /** Files edited only in this browser; the AI reads the server's copy of them. */
+  /** Files edited only in this browser; the server refuses AI requests until they are saved. */
   unsynced: ReadonlySet<string>;
+  /** Save all; absent when saving is not possible here. */
+  onSave?: () => void;
   onCite: (c: Citation) => void;
 }
 
@@ -42,12 +46,19 @@ export function ChatPanel({
   focusNonce,
   prefill,
   unsynced,
+  onSave,
   onCite,
 }: Props) {
   const [showHistory, setShowHistory] = useState(false);
   const [local, setLocal] = useState<{ text: string; nonce: number } | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const last = chat.items.at(-1);
+  const proposals = [
+    ...chat.earlier,
+    ...chat.items.flatMap((i) =>
+      i.kind === "assistant" && i.answer?.proposal ? [i.answer.proposal] : [],
+    ),
+  ];
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [chat.items.length, last?.kind === "assistant" ? last.text.length : 0]);
@@ -148,6 +159,16 @@ export function ChatPanel({
           </div>
         ) : (
           <div className="space-y-4">
+            {chat.earlier.length ? (
+              <section aria-label="Proposals from earlier messages" className="space-y-2">
+                <p className="text-xs text-ink-3">
+                  Proposals from earlier messages that this conversation no longer keeps:
+                </p>
+                {chat.earlier.map((p) => (
+                  <ProposalCard key={p.id} p={p} />
+                ))}
+              </section>
+            ) : null}
             {chat.items.map((it, i) =>
               it.kind === "user" ? (
                 <UserMessage key={it.id} item={it} />
@@ -160,6 +181,7 @@ export function ChatPanel({
                     .slice(0, i)
                     .reverse()
                     .find((x): x is UserItem => x.kind === "user")}
+                  proposals={proposals}
                   busy={chat.busy}
                   onCite={onCite}
                   onStop={chat.stop}
@@ -173,11 +195,18 @@ export function ChatPanel({
         <div ref={end} />
       </div>
 
-      {currentFile && unsynced.has(currentFile) ? (
-        <p className="border-t border-rule px-3 py-1.5 text-xs text-warn">
-          {currentFile.split("/").pop()} has unsynced local edits. The AI reads the server&apos;s
-          copy, not your edits.
-        </p>
+      {unsynced.size ? (
+        <div className="flex items-center gap-2 border-t border-rule px-3 py-1.5 text-xs text-warn">
+          <p className="min-w-0 flex-1">
+            {unsynced.size === 1 ? "1 file has" : `${unsynced.size} files have`} unsaved edits. The
+            AI reads the saved revision: save before asking.
+          </p>
+          {onSave ? (
+            <Button size="sm" variant="secondary" onClick={onSave}>
+              Save all
+            </Button>
+          ) : null}
+        </div>
       ) : null}
       {chat.asking && chat.status ? (
         <ConsentDialog status={chat.status} onAllow={chat.grant} onCancel={chat.decline} />
@@ -187,7 +216,8 @@ export function ChatPanel({
         currentFile={currentFile}
         selection={selection}
         busy={chat.busy}
-        disabled={!chat.status}
+        disabled={!chat.status || unsynced.size > 0}
+        {...(chat.status && unsynced.size ? { disabledReason: "Save your edits to ask" } : {})}
         focusNonce={focusNonce}
         prefill={local && (!prefill || local.nonce > prefill.nonce) ? local : prefill}
         onSend={chat.send}

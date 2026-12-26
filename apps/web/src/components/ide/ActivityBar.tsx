@@ -21,7 +21,7 @@ const ITEMS: { id: Activity; label: string; icon: LucideIcon; kbd?: string }[] =
   { id: "search", label: "Search", icon: Search, kbd: "Ctrl+Shift+F" },
   { id: "graph", label: "Dependency graph and impact", icon: Waypoints },
   { id: "dictionary", label: "Data dictionary", icon: BookOpenText },
-  { id: "tests", label: "Test suites", icon: FlaskConical },
+  { id: "tests", label: "Execution and tests", icon: FlaskConical },
   { id: "history", label: "Changes", icon: History },
 ];
 

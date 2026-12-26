@@ -161,6 +161,18 @@ describe("markdown", () => {
     expect(html).toContain("<strong>bold</strong>");
   });
 
+  it("renders italics and keeps the numbers of separated steps", () => {
+    const html = renderToStaticMarkup(
+      createElement(Markdown, {
+        text: "1. One\n\n*Evidence:* A * B * C\n\n2. Two",
+        citeStatus: () => ({ status: "pending" as const }),
+        onCite: () => {},
+      }),
+    );
+    expect(html).toContain("<em>Evidence:</em> A * B * C");
+    expect(html).toContain('<ol start="2"');
+  });
+
   it("renders tables with citations in cells, and horizontal rules", () => {
     const html = renderToStaticMarkup(
       createElement(Markdown, {

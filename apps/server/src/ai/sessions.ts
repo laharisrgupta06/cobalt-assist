@@ -23,12 +23,14 @@ export function digest(value: unknown) {
 }
 export function snapshot(s: Services) {
   const ws = s.repo.workspace;
+  if (ws.revision) return ws.revision;
   const files = listFiles(ws.baseline).map((f) => [f, s.manager.readFile(ws, "baseline", f)]);
   return digest([ws.id, files]);
 }
 export function guard(s: Services, revision: string, current: string) {
   if (
     revision !== current ||
+    s.repo.workspace.isCurrent?.() === false ||
     snapshot(s) !== current ||
     Object.keys(s.manager.changedFiles(s.repo.workspace)).length ||
     listFiles(s.repo.workspace.working).length !== listFiles(s.repo.workspace.baseline).length

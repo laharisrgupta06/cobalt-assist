@@ -2,8 +2,10 @@
  * Title bar: brand, project, panel toggles and live status of the AI provider and the compiler. Status
  * chips state facts from the server (configured provider, compiler version), never assumed values.
  */
-import { Bot, Cpu, PanelBottom, PanelLeft, PanelRight } from "lucide-react";
+import { Bot, ChevronDown, Cpu, PanelBottom, PanelLeft, PanelRight, Save } from "lucide-react";
 import type { AiStatus } from "../../api/v1";
+import type { Execution } from "../../ide/execution";
+import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { Tooltip } from "../../ui/Tooltip";
 
@@ -13,12 +15,20 @@ interface Props {
   aiError: string | null;
   consented: boolean;
   cobc: string | null;
+  execution: Execution;
+  onExecution: () => void;
   sidebarOpen: boolean;
   bottomOpen: boolean;
   assistantOpen: boolean;
   onSidebar: () => void;
   onBottom: () => void;
   onAssistant: () => void;
+  onProjects: () => void;
+  /** Unsaved files; Save all appears while there are any. */
+  unsaved: number;
+  canSave: boolean;
+  saving: boolean;
+  onSave: () => void;
 }
 
 export function BrandMark({ className = "size-5" }: { className?: string }) {
@@ -59,6 +69,13 @@ function Chip({
   );
 }
 
+const DOT: Record<Execution["tone"], string> = {
+  ok: "bg-ok",
+  warn: "bg-warn",
+  hazard: "bg-hazard",
+  muted: "bg-ink-3",
+};
+
 export function TitleBar(p: Props) {
   const cobcOk = p.cobc === null ? null : !/not found/i.test(p.cobc);
   const ai = p.ai;
@@ -68,13 +85,32 @@ export function TitleBar(p: Props) {
         <BrandMark />
         CobaltAssist
       </span>
-      {p.project ? (
-        <span className="truncate text-sm text-ink-3">
-          <span aria-hidden className="px-1">
-            /
-          </span>
-          {p.project}
-        </span>
+      <span aria-hidden className="text-sm text-ink-3">
+        /
+      </span>
+      <Tooltip label="Open another project">
+        <button
+          type="button"
+          onClick={p.onProjects}
+          className="flex h-7 min-w-0 items-center gap-1 rounded-sm px-1.5 text-sm text-ink-2 hover:bg-accent-tint hover:text-ink"
+        >
+          <span className="truncate">{p.project ?? "Open project"}</span>
+          <ChevronDown size={13} strokeWidth={1.75} aria-hidden />
+        </button>
+      </Tooltip>
+      {p.unsaved ? (
+        <Tooltip label="Commit every unsaved file as one new revision" kbd="Ctrl+S">
+          <Button
+            size="sm"
+            variant="primary"
+            icon={Save}
+            loading={p.saving}
+            disabled={!p.canSave}
+            onClick={p.onSave}
+          >
+            Save all ({p.unsaved})
+          </Button>
+        </Tooltip>
       ) : null}
       <div className="ml-auto flex items-center gap-1">
         <Chip
@@ -105,6 +141,16 @@ export function TitleBar(p: Props) {
           }
           detail={p.cobc ?? "Checking the compiler"}
         />
+        <Tooltip label="What this server can compile and run">
+          <button
+            type="button"
+            onClick={p.onExecution}
+            className="flex h-6 items-center gap-1.5 rounded-sm px-2 text-xs text-ink-2 hover:bg-accent-tint"
+          >
+            <span aria-hidden className={`size-1.5 rounded-full ${DOT[p.execution.tone]}`} />
+            {p.execution.label}
+          </button>
+        </Tooltip>
         <span aria-hidden className="mx-1 h-5 w-px bg-rule" />
         <IconButton
           label={p.sidebarOpen ? "Hide sidebar" : "Show sidebar"}

@@ -115,7 +115,7 @@ export function parseCopyStatement(stmt: string): Omit<CopyDirective, "origin" |
   });
   let i = 1; // parts[0] is COPY
   const nameTok = parts[i++];
-  const name = (nameTok?.text ?? "").replace(/\.(cpy|cbl|cob)$/i, "");
+  const name = (nameTok?.text ?? "").replace(/\.(cpy|copy|cbl|cob|cobol)$/i, "");
   let library: string | undefined;
   const replacing: Replacement[] = [];
   while (i < parts.length) {
@@ -274,7 +274,7 @@ export function mapResolver(files: Record<string, string>): CopybookResolver {
       const want = name.toUpperCase();
       for (const [file, content] of entries) {
         const base = (file.split("/").pop() ?? file).toUpperCase();
-        if (base === want || base.replace(/\.(CPY|CBL|COB)$/, "") === want)
+        if (base === want || base.replace(/\.(CPY|COPY|CBL|COB|COBOL)$/, "") === want)
           return { file, content };
       }
       return undefined;

@@ -6,6 +6,12 @@ import { ChevronRight, FilePen, ListChecks, Waypoints } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Answer } from "../../api/v1";
 import { usePolicyReview, useProposalReview } from "../../chat/proposalReview";
+import type { AssistantItem } from "../../chat/reducer";
+import { STANDING, standingOf } from "../../chat/restore";
+import { ruleText } from "../../ide/ruleText";
+import { stageOf } from "../../ide/usePolicyReview";
+import { storedRun } from "../../ide/useValidation";
+import { VerdictBadge } from "../ide/VerdictBadge";
 import { CodeBlock } from "../CodeBlock";
 
 function Card({
@@ -50,20 +56,24 @@ function List({ title, items, mono = false }: { title: string; items: string[]; 
 export function ProposalCard({
   p,
   checks,
+  issue,
 }: {
   p: NonNullable<Answer["proposal"]>;
   checks?: string[];
+  issue?: AssistantItem["proposalIssue"];
 }) {
   const [diff, setDiff] = useState(false);
   const files = Object.keys(p.changes);
   const review = useProposalReview();
   const state = review?.stateOf(p.id) ?? null;
+  const standing = standingOf(p, review?.revision ?? null, issue);
   const badge =
     state === "reviewing"
       ? "under review in the editor"
       : state === "applied"
         ? "applied locally"
-        : p.status;
+        : STANDING[standing].label;
+  const evidence = storedRun(p);
   return (
     <Card
       icon={FilePen}
@@ -71,7 +81,12 @@ export function ProposalCard({
       badge={<span className="text-ink-3">{badge}</span>}
     >
       {p.summary ? <p className="text-ink">{p.summary}</p> : null}
-      {review && p.status === "pending" && state === null ? (
+      {STANDING[standing].why && state === null ? (
+        <p role="note" className="rounded-sm bg-warn-tint px-2 py-1 text-xs text-ink">
+          {STANDING[standing].why}
+        </p>
+      ) : null}
+      {review && standing === "open" && state === null ? (
         <button
           type="button"
           onClick={() => review.review(p)}
@@ -110,6 +125,20 @@ export function ProposalCard({
         </div>
       ) : null}
       <List title="Validation required" items={checks ?? p.requiredValidation} />
+      {evidence ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <VerdictBadge run={evidence} />
+          {review ? (
+            <button
+              type="button"
+              className="text-accent hover:underline"
+              onClick={() => review.evidence(p)}
+            >
+              Show evidence
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {p.diff ? (
         <div>
           <button
@@ -137,6 +166,12 @@ export function ProposalCard({
   );
 }
 
+const STAGE = {
+  open: "needs your review",
+  drafted: "reviewed, not confirmed",
+  confirmed: "confirmed by you",
+} as const;
+
 export function CriteriaCard({
   c,
   review,
@@ -145,23 +180,27 @@ export function CriteriaCard({
   review?: Answer["policyReview"] | undefined;
 }) {
   const policy = usePolicyReview();
+  const stage = review ? (policy?.stage(review) ?? stageOf(review)) : "open";
   return (
     <Card
       icon={ListChecks}
       title="Proposed acceptance criteria"
-      badge={<span className="text-ink-3">needs your review</span>}
+      badge={<span className="text-ink-3">{STAGE[stage]}</span>}
     >
       <p className="text-ink">
         <span className="font-mono text-xs text-ink-3">{c.intent.kind}</span> {c.intent.description}
       </p>
       <List
         title={`Rules (${c.rules.length})`}
-        items={c.rules.map(
-          (r) => `${r.id}: ${r.description} — ${r.dataset}.${r.field} (${r.mode})`,
-        )}
+        items={c.rules.map((r) => {
+          const t = ruleText(r);
+          return t
+            ? `${r.id}: ${t.sentence}${t.caution ? ` ${t.caution}` : ""}`
+            : `${r.id}: ${r.description} — ${r.dataset}.${r.field} (${r.mode})`;
+        })}
       />
       <List title="Assumptions" items={c.assumptions} />
-      <List title="Examples" items={c.examples} />
+      <List title="The AI's own examples (not checked)" items={c.examples} />
       {review ? (
         <div className="rounded-sm border border-rule bg-sunken px-2 py-1.5 text-xs">
           <p className="text-ink-2">
@@ -178,7 +217,7 @@ export function CriteriaCard({
               onClick={() => policy.open(c, review)}
               className="mt-1 rounded-sm border border-accent px-2 py-0.5 text-accent hover:bg-accent-tint"
             >
-              Review business impact
+              {stage === "open" ? "Review business impact" : "Open the saved review"}
             </button>
           ) : null}
         </div>
@@ -191,7 +230,29 @@ export function CriteriaCard({
   );
 }
 
-export function ImpactCard({ i }: { i: NonNullable<Answer["impact"]> }) {
+/** `summary`: the answer is not about impact, so the detail starts folded under a one-line count. */
+export function ImpactCard({
+  i,
+  summary = false,
+}: {
+  i: NonNullable<Answer["impact"]>;
+  summary?: boolean;
+}) {
+  const [open, setOpen] = useState(!summary);
+  if (!open)
+    return (
+      <button
+        type="button"
+        aria-expanded={false}
+        onClick={() => setOpen(true)}
+        className="flex items-center gap-1.5 text-xs text-ink-3 hover:text-ink"
+      >
+        <Waypoints size={13} strokeWidth={1.75} aria-hidden />
+        Impact (analyser): {i.programs.length} programs, {i.datasets.length} datasets,{" "}
+        {i.hazards.length} hazards
+        <ChevronRight size={12} strokeWidth={2} aria-hidden />
+      </button>
+    );
   return (
     <Card icon={Waypoints} title="Impact (analyser)">
       <List title="Programs" items={i.programs} mono />
