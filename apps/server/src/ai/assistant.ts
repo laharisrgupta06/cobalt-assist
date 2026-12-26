@@ -20,10 +20,12 @@ import type { Conversation, Turn, MessageRequest, EventName, StreamPayloads } fr
 import { digest, route, requireValid, Fault } from "./sessions.js";
 import { retrieve, citations } from "./grounding.js";
 import { checked, criteriaZ, type Criteria } from "./criteria.js";
-import { allowed, draft, editsZ, failureEvidence, type ProposalV1 } from "./drafts.js";
+import { allowed, draft, editsZ, type ProposalV1 } from "./drafts.js";
+import { changedLines, failureEvidence } from "./repair.js";
+import { hasUnknownLabel, resolveSnippets } from "./snippets.js";
 import { impactSummary, outputCatalogue } from "./tasks/change.js";
 import { fitToBudget, promptTokens } from "./fit.js";
-import { system, version, rulesPrompt, editPrompt } from "./prompts/assistant.js";
+import { system, version, rulesPrompt, editPrompt, repairPrompt } from "./prompts/assistant.js";
 import { cobol } from "./language.js";
 import type { ChatMessage } from "./provider.js";
 import { LlmUnavailableError } from "./llm.js";
@@ -183,17 +185,12 @@ async function generate(
   const compact = s.llm.providerId === "groq" || process.env.COBALT_COMPACT === "1";
   const constrained = (compact || !!parent?.targets || !!m.targets) && ts.length > 0;
   const literal =
-    m.repairMode &&
-    repair &&
-    parent?.targets &&
-    constrained &&
-    parent.validation?.business === "failed"
-      ? literalOptions(ts, parent.edits)
+    m.repairMode && repair && parent?.validation?.business === "failed"
+      ? literalOptions(parent.edits)
       : undefined;
-  requireValid(
-    !m.repairMode || literal,
-    "Literal repair needs failed business checks and approved ranges",
-  );
+  requireValid(!m.repairMode || literal, "Literal repair needs failed business checks");
+  /** The answer may only fill approved lines or one number, so the prompt needs little context. */
+  const pinned = constrained || !!literal;
   const policy = compact && fs.some((x) => x.type !== "report");
   const idx = action === "assertions" || repair ? indexFor(s, revision) : undefined;
   const query =
@@ -220,7 +217,7 @@ async function generate(
           s.cfg.LLM_MAX_OUTPUT_PROPOSE,
           policy
             ? 1450
-            : constrained && ts.length === 1 && ts[0]!.startLine === ts[0]!.endLine
+            : literal || (constrained && ts.length === 1 && ts[0]!.startLine === ts[0]!.endLine)
               ? 950
               : repair && constrained
                 ? 1600
@@ -248,7 +245,7 @@ async function generate(
         selection: limits?.selection ?? m.selection,
         memory,
         numericLiterals: literal?.catalogue,
-        targets: constrained ? ts : undefined,
+        targets: constrained && !literal ? ts : undefined,
         primaryEvidence:
           !edit && m.filePath
             ? context.pack.items.flatMap((item, i) =>
@@ -256,7 +253,7 @@ async function generate(
               )
             : undefined,
         originalRequirement: parent?.criteria.intent.description,
-        limits: constrained ? undefined : limits,
+        limits: pinned ? undefined : limits,
         criteria: edit ? criteria : undefined,
         tables:
           action === "assertions"
@@ -279,7 +276,7 @@ async function generate(
                 fields: d.fields.map((f) => f.name),
               }))
             : undefined,
-        baselineAnchors: !constrained
+        baselineAnchors: !pinned
           ? parent?.edits.map(({ file, startLine, endLine, originalText }) => ({
               file,
               startLine,
@@ -296,6 +293,7 @@ async function generate(
             (t) => t.file === e.file && t.startLine === e.startLine && t.endLine === e.endLine,
           )?.targetId,
         })),
+        changedLines: repair && parent ? changedLines(parent.diff) : undefined,
         failure: parent?.validation ? failureEvidence(parent.validation) : undefined,
         dependencies: context.paths.slice(0, action === "assertions" ? 2 : 6),
         hazards: summary.hazards.slice(0, 5),
@@ -306,7 +304,7 @@ async function generate(
           content: [
             system,
             cobol.prompt,
-            constrained
+            pinned
               ? literal
                 ? "Choose a single numericLiterals ID responsible for the failing business check. Return its corrected plain unsigned decimal value only in value, without a terminating period. Preserve all other candidate values."
                 : targetPrompt
@@ -317,6 +315,7 @@ async function generate(
                   : action === "assertions"
                     ? rulesPrompt
                     : "",
+            repair && !literal ? repairPrompt : "",
           ].join("\n"),
         },
         {
@@ -336,7 +335,7 @@ async function generate(
         s.cfg.LLM_CONTEXT_TOKENS,
         policy
           ? 950
-          : constrained
+          : pinned
             ? 800
             : edit
               ? 2200
@@ -379,7 +378,14 @@ async function generate(
   emit("generating", { action });
   const mode =
     process.env.AI_JSON_MODE === "json_object" ? ("json_object" as const) : ("strict" as const);
-  const req = { messages: built.messages, maxTokens, signal, mode };
+  const req = {
+    messages: built.messages,
+    maxTokens,
+    signal,
+    mode,
+    // Tracing a failed run needs more thought than writing an edit; small answers have no room for it.
+    ...(repair && !literal && maxTokens >= 1600 ? { reasoningEffort: "medium" as const } : {}),
+  };
   const opts = {
     purpose: action,
     preferred:
@@ -415,15 +421,22 @@ async function generate(
       text: value.clarification ?? value.criteria!.intent.description,
     };
   }
+  if (literal) {
+    const { value, meta } = await s.llm.json(
+      req,
+      measure("schema", () => schema("literal", literal.schema)),
+      (x) => draft(s, c.id, m, criteria, literal.resolve(x), parent, repair),
+      opts,
+    );
+    return { ...base, meta, text: value.summary, proposal: value, proposalId: value.id };
+  }
   if (constrained) {
     const zod = targetZ(ts);
     const { value, meta } = await s.llm.json(
       req,
-      measure("schema", () =>
-        literal ? schema("literal", literal.schema) : schema("replacement", zod),
-      ),
+      measure("schema", () => schema("replacement", zod)),
       (x) => {
-        const parsed = zod.parse(literal ? literal.resolve(x) : x);
+        const parsed = zod.parse(x);
         if (parsed.scopeExpansionRequired) {
           requireValid(!parsed.edits.length, "Scope expansion cannot include edits");
           return { reason: parsed.reason, proposal: undefined };
@@ -507,9 +520,11 @@ async function generate(
       warnings: ["Insufficient context"],
     };
   const { text: raw, meta } = await s.llm.stream(req, opts, (text) => emit("token", { text }));
-  const text = resolveSnippets(raw, built.info.refs);
+  const known = s.repo.knownNames();
+  const text = resolveSnippets(raw, built.info.refs, known);
   const refs = citations(s.repo, built.pack, text, revision);
-  if (/\[S\d+\]/.test(text)) refs.warnings.push("Unknown snippet identifier");
+  if (/\[S\d+\]/.test(text) || hasUnknownLabel(text, known))
+    refs.warnings.push("Unknown snippet identifier");
   return {
     ...base,
     text,
@@ -520,22 +535,4 @@ async function generate(
       interpretation: true,
     },
   };
-}
-
-export function normalizeCitations(raw: string) {
-  return raw
-    .replace(/【([^【】\n]+)】/g, "[[$1]]")
-    .replace(
-      /(?<!\[)\[?\[([A-Za-z0-9_./-]+\.(?:cbl|cpy|cob)):\s*L?(\d+)(?:\s*[-–]\s*L?(\d+))?\]\]?(?!\])/gi,
-      (_, file, start, end) => "[[" + file + ":" + start + "-" + (end ?? start) + "]]",
-    );
-}
-
-export function resolveSnippets(raw: string, refs: string[]) {
-  return normalizeCitations(
-    raw.replace(/\[\[S(\d+)\]\]|\[S(\d+)\]|【S(\d+)】/g, (whole, a, b, c) => {
-      const ref = refs[Number(a ?? b ?? c) - 1];
-      return ref ? "[[" + ref + "]]" : whole;
-    }),
-  );
 }
