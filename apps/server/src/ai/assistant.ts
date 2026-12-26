@@ -14,7 +14,7 @@ import {
 } from "./constrained.js";
 import { selection } from "./grounding.js";
 import { z } from "zod";
-import { renderContextPack } from "@cobalt/core";
+import { splitLines } from "@cobalt/core";
 import type { Services } from "../services.js";
 import type { Conversation, Turn, MessageRequest, EventName, StreamPayloads } from "./contracts.js";
 import { digest, route, requireValid, Fault } from "./sessions.js";
@@ -22,6 +22,7 @@ import { retrieve, citations } from "./grounding.js";
 import { checked, criteriaZ, type Criteria } from "./criteria.js";
 import { allowed, draft, editsZ, type ProposalV1 } from "./drafts.js";
 import { changedLines, failureEvidence } from "./repair.js";
+import { withoutMargins } from "./anchors.js";
 import { hasUnknownLabel, resolveSnippets } from "./snippets.js";
 import { impactSummary, outputCatalogue } from "./tasks/change.js";
 import { fitToBudget, promptTokens } from "./fit.js";
@@ -136,7 +137,8 @@ async function generate(
     signal,
     AbortSignal.timeout(Number(process.env.AI_DEADLINE_MS) || 95000),
   ]);
-  const action = route(m),
+  const outputs = outputCatalogue(s).length > 0;
+  const action = route(m, outputs),
     repair = action === "repair",
     revision = m.revision;
   const edit = ["edit", "generate", "refactor", "revise", "repair"].includes(action);
@@ -150,6 +152,12 @@ async function generate(
       requireValid(parent.repairs < s.cfg.AI_MAX_REPAIRS, "Repair limit reached");
     }
   } else requireValid(!parent, "Use revise or repair for existing proposals");
+  if (action === "assertions" && !outputs)
+    throw new Fault(
+      409,
+      "no_outputs",
+      "A business policy is checked against the output files a project's jobs write. This project has none that the server can run, so ask a question or ask for a change instead.",
+    );
   if (m.criteriaId) requireValid(edit, "Use criteriaId only with an edit");
   requireValid(!parent || !m.targets, "Cannot change approved targets");
   if (m.targets && !parent) {
@@ -232,6 +240,8 @@ async function generate(
     recent: c.messages.slice(-6).map((t) => [t.role, t.text.slice(0, 420)]),
     lastValidation: c.lastValidation,
   };
+  const plain = (file: string, text: string) =>
+    withoutMargins(splitLines(s.repo.analysis.files[file] ?? ""), text);
   const built = fitToBudget(
     (budget) => {
       const context = measure("retrieval", () =>
@@ -245,7 +255,10 @@ async function generate(
         selection: limits?.selection ?? m.selection,
         memory,
         numericLiterals: literal?.catalogue,
-        targets: constrained && !literal ? ts : undefined,
+        targets:
+          constrained && !literal
+            ? ts.map((t) => ({ ...t, originalText: plain(t.file, t.originalText) }))
+            : undefined,
         primaryEvidence:
           !edit && m.filePath
             ? context.pack.items.flatMap((item, i) =>
@@ -281,7 +294,7 @@ async function generate(
               file,
               startLine,
               endLine,
-              originalText,
+              originalText: plain(file, originalText),
             }))
           : undefined,
         candidateReplacements: parent?.edits.map((e) => ({

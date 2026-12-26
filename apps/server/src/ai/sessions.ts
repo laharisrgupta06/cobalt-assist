@@ -37,7 +37,8 @@ export function guard(s: Services, revision: string, current: string) {
   )
     throw new Fault(409, "stale", "Refresh workspace");
 }
-export function route(m: MessageRequest): Action {
+/** `policies`: the project's outputs are known, so a sentence about business rules can mean a policy. */
+export function route(m: MessageRequest, policies = true): Action {
   const [command] = m.instruction.toLowerCase().split(/\s/);
   const commands = new Map<string, Action>([
     ["/explain", "explain"],
@@ -68,7 +69,8 @@ export function route(m: MessageRequest): Action {
     [/\b(defined|definition|references)\b/i, "lookup"],
     [/\bexplain\b/i, "explain"],
   ];
-  return routes.find(([r]) => r.test(m.instruction))?.[1] ?? (m.selection ? "explain" : "question");
+  const found = routes.find(([r, a]) => (policies || a !== "assertions") && r.test(m.instruction));
+  return found?.[1] ?? (m.selection ? "explain" : "question");
 }
 export class Sessions {
   readonly drafts = new Map<string, ProposalV1>();
