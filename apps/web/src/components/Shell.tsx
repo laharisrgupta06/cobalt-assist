@@ -123,7 +123,7 @@ export function EditorStart({
                 ? "Trace monthly tax from the payroll program to the shared tax slabs."
                 : projectMode === "banking"
                   ? "Explore withdrawals, interest and account statements. Only reviewed sample changes can run."
-                  : "Analysis only. Explore source files and dependencies. AI requests and execution are disabled for imports."}
+                  : "Analysis only. Explore source files and dependencies. Imported code is never run, and AI questions are in the main editor."}
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               {programFile && (

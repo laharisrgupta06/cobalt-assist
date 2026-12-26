@@ -185,8 +185,8 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
   if (projectMode === "analysis")
     return (
       <p className="p-6">
-        Analysis only. Imported code cannot be sent to AI or executed. Return to Code to browse
-        files.
+        Imported code is never run, so changes to it cannot be validated here. Open the project in
+        the main editor to ask the AI for a suggestion.
       </p>
     );
   return (

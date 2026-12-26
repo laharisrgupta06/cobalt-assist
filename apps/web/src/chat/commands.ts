@@ -8,6 +8,8 @@ export interface Command {
   hint: string;
   /** Needs the AI provider (and so the user's consent). `/impact` is deterministic. */
   usesModel: boolean;
+  /** Works on what the programs write when they run, which an imported project never does here. */
+  needsRun?: boolean;
 }
 
 export const COMMANDS: readonly Command[] = [
@@ -47,14 +49,20 @@ export const COMMANDS: readonly Command[] = [
     label: "Business policy",
     hint: "Draft a business change policy and review its impact",
     usesModel: true,
+    needsRun: true,
   },
   {
     name: "/fix",
     label: "Fix",
     hint: "Repair a failed proposal from its evidence",
     usesModel: true,
+    needsRun: true,
   },
 ];
+
+/** The commands to offer: an imported project (`runs` false) gets only those that work without a run. */
+export const commandsFor = (runs: boolean): readonly Command[] =>
+  runs ? COMMANDS : COMMANDS.filter((c) => !c.needsRun);
 
 /** The command at the start of `text`, if it is a known one. */
 export function commandOf(text: string): Command | undefined {
@@ -63,11 +71,11 @@ export function commandOf(text: string): Command | undefined {
 }
 
 /** Commands matching a partial `/word` the user is typing at the start of the composer. */
-export function matchCommands(text: string): Command[] {
+export function matchCommands(text: string, among: readonly Command[] = COMMANDS): Command[] {
   const m = /^\/(\S*)$/.exec(text.trimStart());
   if (!m) return [];
   const q = (m[1] ?? "").toLowerCase();
-  return COMMANDS.filter((c) => c.name.slice(1).startsWith(q));
+  return among.filter((c) => c.name.slice(1).startsWith(q));
 }
 
 /** Whether sending `text` shares code with the model provider (everything but `/impact`). */

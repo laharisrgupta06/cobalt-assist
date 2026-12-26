@@ -3,6 +3,7 @@
  * code goes and ask. The answer is remembered for this workspace and can be withdrawn in Settings.
  */
 import { ShieldCheck } from "lucide-react";
+import { projectMode } from "../../api/client";
 import type { AiStatus } from "../../api/v1";
 import { Button } from "../../ui/Button";
 
@@ -37,6 +38,12 @@ export function ConsentDialog({ status, onAllow, onCancel }: Props) {
         <dt className="text-ink-3">Models</dt>
         <dd className="font-mono break-all text-ink">{status.models.join(", ")}</dd>
       </dl>
+      {projectMode === "analysis" ? (
+        <p className="mt-2 text-xs text-warn">
+          This is code you imported, not a bundled sample. Allow this only if you may share it with
+          that provider. Data files are never sent, and imported code is never run here.
+        </p>
+      ) : null}
       <p className="mt-2 text-xs text-ink-3">
         Impact analysis (/impact) never leaves this machine. You can withdraw consent in Settings.
       </p>
