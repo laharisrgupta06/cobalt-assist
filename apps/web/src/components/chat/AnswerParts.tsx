@@ -4,10 +4,12 @@
  */
 import { ChevronRight, FilePen, ListChecks, Waypoints } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { projectMode } from "../../api/client";
 import type { Answer } from "../../api/v1";
 import { usePolicyReview, useProposalReview } from "../../chat/proposalReview";
 import type { AssistantItem } from "../../chat/reducer";
 import { STANDING, standingOf } from "../../chat/restore";
+import { NOT_RUN } from "../../ide/execution";
 import { ruleText } from "../../ide/ruleText";
 import { stageOf } from "../../ide/usePolicyReview";
 import { storedRun } from "../../ide/useValidation";
@@ -124,7 +126,11 @@ export function ProposalCard({
           </table>
         </div>
       ) : null}
-      <List title="Validation required" items={checks ?? p.requiredValidation} />
+      {projectMode === "analysis" ? (
+        <p className="text-xs font-semibold text-warn">{NOT_RUN}</p>
+      ) : (
+        <List title="Validation required" items={checks ?? p.requiredValidation} />
+      )}
       {evidence ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <VerdictBadge run={evidence} />

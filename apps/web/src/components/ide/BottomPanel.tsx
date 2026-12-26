@@ -95,12 +95,15 @@ interface Props {
   run: ValidationRun | null;
   /** A compile of the saved code that is newer than that run. */
   compile: SavedCompile | null;
+  /** False for an imported project: its code is never compiled or run, so nothing will appear here. */
+  runs: boolean;
 }
 
+const NEVER = "Nothing appears here for an imported project: its code is never compiled or run.";
 const ICON = { error: CircleAlert, warning: TriangleAlert, info: Info };
 const TONE = { error: "text-hazard", warning: "text-warn", info: "text-accent" };
 
-export function BottomPanel({ tab, onTab, onClose, problems, onOpen, run, compile }: Props) {
+export function BottomPanel({ tab, onTab, onClose, problems, onOpen, run, compile, runs }: Props) {
   const current = TABS.find((t) => t.id === tab) ?? TABS[0];
   return (
     <section aria-label="Panel" className="flex h-full min-h-0 flex-col bg-surface">
@@ -180,7 +183,7 @@ export function BottomPanel({ tab, onTab, onClose, problems, onOpen, run, compil
           <SavedCompileOutput c={compile} onOpen={onOpen} />
         ) : (
           (runOutput(tab, run, onOpen) ?? (
-            <p className="p-3 text-sm text-ink-3">{current?.empty}</p>
+            <p className="p-3 text-sm text-ink-3">{runs ? current?.empty : NEVER}</p>
           ))
         )}
       </div>

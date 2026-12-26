@@ -24,6 +24,8 @@ interface Props {
   /** Written by a scripted test provider, so it must not be called an AI proposal. */
   fixture: boolean;
   revising: string | null;
+  /** The server can run this project; false for imports, where nothing can be validated. */
+  runnable: boolean;
   onAccept: () => void;
   onReject: () => void;
   onRevise: (instruction: string) => void;
@@ -119,7 +121,7 @@ export function ProposalBar(p: Props) {
           ))}
         </ul>
       ) : null}
-      {p.proposal.requiredValidation.length ? (
+      {p.runnable && p.proposal.requiredValidation.length ? (
         <p className="mt-1 text-xs text-ink-3">
           Required before approval: {p.proposal.requiredValidation.join(", ")}.
         </p>
@@ -134,7 +136,8 @@ export function ProposalBar(p: Props) {
       ) : null}
       {p.restored && !p.notice ? (
         <p role="status" className="mt-1 text-xs text-ink-2">
-          Restored after the page reloaded. Nothing was applied; validate it again before accepting.
+          Restored after the page reloaded. Nothing was applied
+          {p.runnable ? "; validate it again before accepting." : "."}
         </p>
       ) : null}
       {p.notice ? (

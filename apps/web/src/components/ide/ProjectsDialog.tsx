@@ -21,7 +21,10 @@ const SAMPLES: Record<string, string> = {
 function describe(id: string, isolated: boolean) {
   const name = SAMPLES[id];
   if (!name)
-    return { name: `Imported ${id.slice(0, 8)}`, note: "Analysis only: no AI, no execution" };
+    return {
+      name: `Imported ${id.slice(0, 8)}`,
+      note: "AI can explain and suggest, if you allow it · never compiled or run",
+    };
   return {
     name,
     note: isolated
@@ -127,7 +130,8 @@ export function ProjectsDialog({ isolated, onClose }: Props) {
       <div className="border-t border-rule px-4 py-3">
         <p className="text-xs text-ink-2">
           Import COBOL sources, copybooks, text datasets and an optional cobalt.json for analysis.
-          Use a clean folder without secrets or build output; it stays on this server.
+          Use a clean folder without secrets or build output. The code stays on this server and is
+          never run. Parts of it go to the AI provider only after you allow that for the project.
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <ImportButton

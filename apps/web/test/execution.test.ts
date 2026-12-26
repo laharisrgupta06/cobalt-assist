@@ -10,10 +10,11 @@ import type { Assessment, ProposalV1, Readiness } from "../src/api/v1";
 import { lookupProposals, proposalIds, standingOf, withProposals } from "../src/chat/restore";
 import type { ChatItem } from "../src/chat/reducer";
 import { widerRequest } from "../src/components/chat/AnswerExtras";
+import { ProposalBar } from "../src/components/ide/ProposalBar";
 import { ProposalValidation } from "../src/components/ide/ProposalValidation";
 import { runOutput } from "../src/components/ide/RunOutputs";
 import { evidenceMarkdown } from "../src/ide/evidence";
-import { executionOf, resultOf, verdictOf } from "../src/ide/execution";
+import { executionOf, NOT_RUN, resultOf, verdictOf } from "../src/ide/execution";
 import { untouched } from "../src/ide/proposals";
 import { policyScope } from "../src/ide/policyScope";
 import { isRefusal, passingRun, storedRun, type ValidationRun } from "../src/ide/useValidation";
@@ -74,10 +75,16 @@ describe("execution state", () => {
     expect(x.detail).toBe("unavailable: ENOENT");
     expect(x.block).not.toBeNull();
   });
-  it("offers neither AI nor execution for imported projects", () => {
+  it("offers AI but never execution for imported projects", () => {
     const x = executionOf({ ...base, project: "analysis" });
     expect(x.kind).toBe("analysis-only");
-    expect(x.available.join()).not.toMatch(/AI|Compil/);
+    expect(x.available.join()).toMatch(/AI explanations and change suggestions \(only after you/);
+    expect(x.available.join()).not.toMatch(/Compil|polic/);
+    expect(x.block).toBe(NOT_RUN);
+    for (const readiness of [null, { ...ready, configured: false }])
+      expect(executionOf({ ...base, project: "analysis", readiness }).available.join()).not.toMatch(
+        /AI/,
+      );
   });
   it("is unknown until the server answers, and on a server that states no rules", () => {
     expect(executionOf({ ...base, readiness: null }).kind).toBe("unknown");
@@ -113,6 +120,62 @@ const refused: ValidationRun = {
   status: "refused",
   error: "Not run: only reviewed samples",
 };
+
+describe("a suggestion for an imported project", () => {
+  const nothing = () => undefined;
+  const show = (project: "analysis" | "banking") => {
+    const execution = executionOf({ ...base, project });
+    const validation = createElement(ProposalValidation, {
+      run: undefined,
+      execution,
+      block: null,
+      repairs: 0,
+      numberRepair: false,
+      canAccept: false,
+      accepting: false,
+      busy: false,
+      onValidate: nothing,
+      onRepair: nothing,
+      onAccept: nothing,
+      onResults: nothing,
+      onExecution: nothing,
+    });
+    const p = { ...proposal, edits: [], warnings: [], scope: [], newFiles: [] };
+    return renderToStaticMarkup(
+      createElement(ProposalBar, {
+        proposal: { ...p, requiredValidation: ["compile"] } as unknown as ProposalV1,
+        file: null,
+        loading: [],
+        conflicts: [],
+        notice: null,
+        restored: true,
+        fixture: false,
+        revising: null,
+        runnable: execution.kind !== "analysis-only",
+        onAccept: nothing,
+        onReject: nothing,
+        onRevise: nothing,
+        onOpen: nothing,
+        onDiff: nothing,
+        validation,
+      }),
+    );
+  };
+  it("is marked as not validated and offers no validation or server accept", () => {
+    const html = show("analysis");
+    expect(html).toContain(NOT_RUN);
+    expect(html).toContain("Apply locally");
+    expect(html).toContain("Nothing was applied.");
+    expect(html).not.toMatch(/>Validate|Not validated yet|Required before approval|accept/i);
+  });
+  it("leaves bundled projects as they were", () => {
+    const html = show("banking");
+    expect(html).toMatch(/Validate/);
+    expect(html).toContain("Required before approval: compile.");
+    expect(html).toContain("Nothing was applied; validate it again before accepting.");
+    expect(html).not.toContain(NOT_RUN);
+  });
+});
 
 describe("repairing a failed proposal", () => {
   const bar = (repairs: number, numberRepair = true) =>

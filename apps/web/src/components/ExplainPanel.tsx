@@ -143,7 +143,8 @@ export function ExplainPanel(p: Props) {
   if (projectMode === "analysis")
     return (
       <p className="p-4">
-        AI is disabled for imported code. Use Impact or Data dictionary to explore locally.
+        This older screen has no AI for imported code: open the project in the main editor to ask
+        questions. Impact and Data dictionary work here.
       </p>
     );
   return (

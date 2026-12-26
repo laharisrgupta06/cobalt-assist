@@ -394,6 +394,7 @@ export function IdeApp() {
                 onOpen={open}
                 run={V.current}
                 compile={compiled}
+                runs={execution.kind !== "analysis-only"}
               />
             }
             assistant={
@@ -436,7 +437,10 @@ export function IdeApp() {
         <FileDialogs ops={FO} files={files} repo={W.repo} graph={W.mapGraph} added={WS.added} />
         <IdeOverlay
           overlay={overlay}
-          isolated={execution.kind === "isolated"}
+          isolated={
+            // About the bundled samples, whichever project is open: an import itself never runs.
+            execution.kind === "isolated" || !!R.readiness?.isolatedRunnerOperational
+          }
           files={fileList}
           modified={B.modified}
           onOpen={(p) => open(p)}

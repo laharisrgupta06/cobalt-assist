@@ -5,7 +5,7 @@
  */
 import { FlaskConical, ShieldCheck, Wrench } from "lucide-react";
 import { useState } from "react";
-import type { Execution } from "../../ide/execution";
+import { NOT_RUN, type Execution } from "../../ide/execution";
 import type { ValidationRun } from "../../ide/useValidation";
 import { Button } from "../../ui/Button";
 import { Spinner } from "../../ui/Feedback";
@@ -41,6 +41,16 @@ export function ProposalValidation(p: Props) {
   const block = p.execution.block ?? p.block;
   const refused = run?.status === "refused";
   const repairable = p.repairs < MAX_REPAIRS;
+  if (p.execution.kind === "analysis-only")
+    return (
+      <div className="mt-1.5 border-t border-accent/30 pt-1.5 text-xs">
+        <p className="font-semibold text-warn">{NOT_RUN}</p>
+        <p className="mt-0.5 text-ink-2">
+          Read the full diff, then revise, reject or apply it to your local copy. Compile and test
+          it yourself before you rely on it.
+        </p>
+      </div>
+    );
   return (
     <div className="mt-1.5 space-y-1 border-t border-accent/30 pt-1.5 text-xs">
       <div className="flex flex-wrap items-center gap-2">

@@ -375,6 +375,24 @@ Live results (Groq, Docker, temporary copy of the samples):
 - **For the demo:** wait about a minute between AI change requests. One request uses most of the free limit per minute of the
   main model, and the next one then goes to the weaker backup model. The answer always shows which model wrote it.
 
+### AI on imported projects (26 Dec, `feat/ai-imported-projects`)
+
+Server changes (for Abhiram to know): `workspace/projects.ts` gives imports the AI provider, and `ai/assistant.ts`,
+`ai/sessions.ts`, `ai/drafts.ts`, `ai/grounding.ts` and `ai/anchors.ts` changed. The rule that imported code is never
+compiled, validated or accepted is unchanged, and tested.
+
+- **Asking and suggesting** work as on the samples, after **Allow for this project**. The box says that this is your
+  own code and where it goes. Allowing one project never allows another. Data files are never sent, and answers are
+  not cached.
+- **Every suggestion says "Not validated: imported code is never run here."** It can be revised, rejected or applied
+  to your local copy. There is no Validate, repair or accept button.
+- **`/policy` and `/fix` are not offered**, because both need a run. Typing `/policy` gets a plain explanation, and
+  nothing is sent.
+- **Tagged sources.** Many real COBOL files number or tag their lines in columns 1-6 and 73-80. The AI now sees only
+  the code columns. A changed line loses its tags, and the suggestion says so.
+- **Limits.** Only fixed-format sources are analysed. The AI has no test results to learn from on these projects, so
+  compile and test a suggestion yourself.
+
 ## Checks
 
 - `tsc --noEmit` passes at the root and in `apps/web`. Prettier passes.
@@ -421,6 +439,11 @@ Live results (Groq, Docker, temporary copy of the samples):
   and `demo:verify` pass. Checked in the browser with real Docker runs on a temporary copy: PAYRPT alone passed and
   named the FORM16 edit it did not test; doubling the cess in TAXCALC gave 23 unexpected changes of 41; the whole
   project and Banking still run everything.
+- 26 Dec, AI on imported projects: 602 tests pass, none skipped (with `COBALT_TEST_IMAGE`). Types, Prettier, the web build and `demo:verify` pass. Checked live in the
+  browser with two imported copies of the Banking sample: the Allow box appears per project and Cancel sends
+  nothing; one question was answered correctly with verified sources; two changes were right. With tags in columns
+  1-6 and 73-80 the first try was refused, because the model dropped the tags from its quote. It now sees only the
+  code columns, and the same request worked.
 - `pnpm --filter @cobalt/web build` succeeds.
 
 ## Outstanding requirements
@@ -434,7 +457,8 @@ Live results (Groq, Docker, temporary copy of the samples):
    revisions, and the UI is wired to them.
 2. ~~File service~~ **Done** in `feat/file-operations`: create, rename and delete, and new files from the AI.
 3. **Workspace import:** folder/ZIP import, a project list and the banking sample are done (picker in the
-   IDE). Still missing: indexing progress, and AI for imported projects (analysis only today).
+   IDE). ~~AI for imported projects~~ is **done** in `feat/ai-imported-projects`: it explains and suggests, and
+   imported code is still never run. Still missing: indexing progress.
 4. **Test generation, and running one paragraph** (`B4` in the frontend plan). The Tests tab currently shows the
    validation run's real inputs only. ~~Running one program~~ is **done** in `feat/test-one-program`.
 5. ~~Compile without a proposal~~ **Done** in `feat/workspace-execution` for the saved revision, and wired in the UI.

@@ -8,6 +8,7 @@ import {
 } from "@cobalt/core";
 import type { RepoService } from "../repo-service.js";
 import type { Conversation, MessageRequest, Action } from "./contracts.js";
+import { withoutMargins } from "./anchors.js";
 import { requireValid } from "./sessions.js";
 import { packRanges, verifyAnswer } from "./verify.js";
 
@@ -84,8 +85,8 @@ export function retrieve(
     if (start < 1 || end > lines.length || start > end) return;
     if (ranges.some((r) => r.file === file && r.start <= end && r.end >= start)) return;
     const ref = file + ":" + start + "-" + end;
-    const text = lines
-      .slice(start - 1, end)
+    const text = withoutMargins(lines, lines.slice(start - 1, end).join("\n"))
+      .split("\n")
       .map((l, i) => i + start + "|" + l)
       .join("\n");
     const tokens = estimateTokens(text + label + ref) + 6;

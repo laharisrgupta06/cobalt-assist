@@ -189,6 +189,16 @@ Related fields, all optional for existing clients:
 
 **Refused before any run.** Two mistakes that the analyser can prove now make the answer invalid, and the next model is told why (`ai/candidate.ts`). The first is new data with a VALUE in the LINKAGE SECTION, where it gets no storage. The compiler accepts that silently, and the program then crashes. The second is a repair or revision that still uses a name whose declaration it left out.
 
+## AI on imported projects (26 Dec)
+
+GET /status and GET /readiness now report `configured: true` on an imported project when the server has a provider. Explain, question, edit, generate, refactor, revise and test design work as on a bundled project, with these differences.
+
+- **Consent is per project.** As everywhere, a message without the configured `provider` gets 403 `consent` before anything is sent. Ask again for every imported project, and say that this is the user's own code. Only COBOL programs and copybooks can be sent, never data files. Answers are never cached.
+- **Nothing runs.** POST /execution/compile, /execution/validate, /proposals/:id/validate and the older /explain and /change routes still answer 403. Accept needs a passing run, so it answers 409 `unvalidated`. Mark every suggestion as not validated, whatever `requiredValidation` lists, and offer only a local edit.
+- **No policies.** The server uses an empty job description for an import, so `catalogue` is empty. Action `assertions` answers 409 `no_outputs` before any model call. A plain question that mentions business rules is answered as a question.
+
+**Tags outside the code columns.** On any project, when a file is in fixed format, text in columns 1-6 and a single word in columns 73-80 are left out of what the model sees and of the lines it changes. The proposal then has a warning. The quoted code must still match exactly, `originalText` in the proposal is the real line, and all other lines keep their tags. The column check covers the lines an edit writes, so older overlong lines no longer block an edit elsewhere in the file.
+
 ## Testing one program (26 Dec)
 
 POST /execution/validate takes an optional `program`: the source path of a program, such as `src/PAYRPT.cbl`. It then builds, runs and compares only the job steps which that program needs. Those are the steps that run it, directly or as a called program, plus every earlier step that shares an output dataset with them. cobalt.json does not say which step writes a dataset, so no such step is left out. Without `program` nothing changes.

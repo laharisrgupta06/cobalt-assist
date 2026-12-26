@@ -7,7 +7,7 @@ import { selection } from "./grounding.js";
 import type { Draft, MessageRequest } from "./contracts.js";
 import { impactSummary } from "./tasks/change.js";
 import { legacyIntent, type Criteria, type Assessment } from "./criteria.js";
-import { quotedEnd, withoutLineNumbers } from "./anchors.js";
+import { quotedEnd, withoutLineNumbers, withoutMargins } from "./anchors.js";
 import { canRepairNumber } from "./literal.js";
 import { candidateProblem } from "./candidate.js";
 import { looseText } from "./repair.js";
@@ -104,6 +104,7 @@ export function draft(
   const files = { ...s.repo.analysis.files };
   const body = editsZ.parse(output);
   for (const f of limits.newFiles) files[f] = "";
+  let untagged = false;
   for (const e of body.edits) {
     requireValid(
       [...limits.scope, ...limits.newFiles].includes(e.file),
@@ -128,9 +129,13 @@ export function draft(
       );
     inSelection();
     // Models sometimes copy the prompt's line numbers, or count the lines they quote wrongly.
-    e.originalText = withoutLineNumbers(e.originalText.replace(/\r\n/g, "\n"));
-    e.replacement = withoutLineNumbers(e.replacement.replace(/\r\n/g, "\n"));
-    const end = quotedEnd(lines, e.startLine, e.originalText);
+    const plain = (text: string) =>
+      withoutMargins(lines, withoutLineNumbers(text.replace(/\r\n/g, "\n")));
+    e.originalText = plain(e.originalText);
+    e.replacement = plain(e.replacement);
+    // The lines as the model saw them: without tags outside the code columns, otherwise exact.
+    const shown = withoutMargins(lines, lines.join("\n")).split("\n");
+    const end = quotedEnd(shown, e.startLine, e.originalText);
     if (end !== undefined && end !== e.endLine) {
       e.endLine = end;
       inSelection();
@@ -140,7 +145,7 @@ export function draft(
         !e.replacement.split("\n").some((line) => /^.{6}-/.test(line) && line.length > 72),
       "Invalid continuation or NUL",
     );
-    const actual = lines.slice(e.startLine - 1, e.endLine).join("\n");
+    const actual = shown.slice(e.startLine - 1, e.endLine).join("\n");
     const supplied = e.originalText;
     if (
       actual !== supplied &&
@@ -173,7 +178,8 @@ export function draft(
           )),
       `Anchor mismatch at ${e.file} line ${e.startLine}: originalText is not an exact copy of lines ${e.startLine}-${e.endLine}`,
     );
-    e.originalText = actual;
+    e.originalText = lines.slice(e.startLine - 1, e.endLine).join("\n");
+    untagged ||= e.originalText !== actual;
     const replacements = e.replacement.split("\n");
     if (replacements.length === expected.length)
       e.replacement = replacements.map((line, i) => alignRename(expected[i]!, line)).join("\n");
@@ -195,7 +201,10 @@ export function draft(
       content.trim() && content !== original.replace(/\r\n/g, "\n"),
       "Empty or unchanged edit",
     );
-    const issues = checkColumns(content);
+    // Imported sources may already use columns the formatter does not. Only lines the edit wrote must comply.
+    const kept = new Set(splitLines(original)),
+      now = splitLines(content);
+    const issues = checkColumns(content).filter((i) => !kept.has(now[i.line - 1]!));
     requireValid(!issues.some((i) => i.severity === "error"), "Invalid fixed-format columns");
     if (original.includes("\r\n")) changes[f] = content.replace(/\n/g, "\r\n");
     originals[f] = original;
@@ -236,6 +245,9 @@ export function draft(
     warnings: [
       ...body.warnings,
       ...results.flatMap((r) => r.formatterNotes),
+      ...(untagged
+        ? ["Changed lines lose their tags in columns 1-6 and 73-80, which are not code."]
+        : []),
       "Structural comparison does not establish equivalence.",
     ],
     impact: impactSummary(analyzeImpact(a.graph, seeds, a.hazards)),

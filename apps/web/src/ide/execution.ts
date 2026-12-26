@@ -75,6 +75,8 @@ const reasonText = (reason: string, dockerAvailable?: boolean) =>
 const BROWSE = "Browsing, search, dependency graph, impact and the data dictionary";
 const AI = "AI explanations, change proposals and policy reviews (with your consent)";
 const EDIT = "Editing, saving and comparing with the original";
+/** Shown on every AI suggestion for an imported project, where no server check can ever run. */
+export const NOT_RUN = "Not validated: imported code is never run here.";
 const SAMPLE = "Compiling and testing the bundled reviewed sample change";
 
 export function executionOf({ project, readiness, error, projectServer }: Input): Execution {
@@ -83,9 +85,15 @@ export function executionOf({ project, readiness, error, projectServer }: Input)
       kind: "analysis-only",
       label: "Analysis only",
       tone: "warn",
-      why: "This project was imported. Imported code is never compiled, run or sent to an AI provider on this server.",
-      available: [BROWSE, EDIT],
-      block: "This is an imported, analysis-only project: its code is not compiled or run here.",
+      why: "This project was imported. Its code is never compiled or run here, so nothing the AI suggests can be tested on this server.",
+      available: [
+        BROWSE,
+        EDIT,
+        ...(readiness?.configured
+          ? ["AI explanations and change suggestions (only after you allow it for this project)"]
+          : []),
+      ],
+      block: NOT_RUN,
       hint: null,
       sample: false,
     };
