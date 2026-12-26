@@ -26,6 +26,8 @@ import { useSampleChange } from "../../ide/useSampleChange";
 import { useValidation } from "../../ide/useValidation";
 import { useWorkspaceSave } from "../../ide/useWorkspaceSave";
 import { mapHighlight, seedIdFor } from "../../impactView";
+import { monaco } from "../../monaco/setup";
+import { editorThemeId } from "../../monaco/themes";
 import { useDisplayPrefs } from "../../theme/prefs";
 import { useDictionary } from "../../useDictionary";
 import { useWorkspace } from "../../useWorkspace";
@@ -53,6 +55,8 @@ import { WorkspaceNotice } from "./WorkspaceNotice";
 
 export function IdeApp() {
   const { prefs, theme, update } = useDisplayPrefs();
+  // Code in chat answers uses the editor colours too, even before any file is open.
+  useEffect(() => monaco.editor.setTheme(editorThemeId(theme)), [theme]);
   const L = useIdeLayout();
   const W = useWorkspace();
   // Proposals arrive on the chat stream; the handler is set once the proposal state exists below.
