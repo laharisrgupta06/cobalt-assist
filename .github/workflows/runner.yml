@@ -1,7 +1,7 @@
 name: Isolated COBOL checks
 on:
   push:
-    branches: [feat/workspace-execution]
+    branches: [feat/workspace-execution, integration/release-candidate]
   workflow_dispatch:
 permissions:
   contents: read
