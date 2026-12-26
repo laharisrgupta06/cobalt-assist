@@ -1,0 +1,265 @@
+import { Revisions, fingerprint } from "./revisions.js";
+import { intelligence } from "../routes/intelligence.js";
+import { Fault } from "../ai/sessions.js";
+import { validate } from "../characterize/harness.js";
+import type { LlmProvider } from "../ai/provider.js";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import express, { Router, type ErrorRequestHandler } from "express";
+import { applyFilePatch, parsePatch } from "@cobalt/core";
+import { Governor } from "../ai/governor.js";
+import { ResponseCache } from "../ai/cache.js";
+import { LlmService } from "../ai/llm.js";
+import { OpenAICompatibleProvider } from "../ai/openai-compatible.js";
+import { apiKey, REPO_ROOT, type Config } from "../config.js";
+import { type Services } from "../services.js";
+import { RepoService } from "../repo-service.js";
+import { readRoutes } from "../routes/read.js";
+import { aiRoutes } from "../routes/ai.js";
+import { reviewRoutes } from "../routes/review.js";
+import { cobcVersion } from "../cobc/runner.js";
+import { importFiles, unzip } from "./import.js";
+import { WorkspaceManager } from "./manager.js";
+import { boundaries } from "./values.js";
+
+function summary(s: Services) {
+  const { workspace: w, analysis: a } = s.repo;
+  const meta = join(w.root, "analysis.json");
+  const imported = existsSync(meta);
+  const info = imported ? JSON.parse(readFileSync(meta, "utf8")) : { issues: [] };
+  const calls = a.graph.edges.filter((e) => e.kind === "CALLS" && e.from.startsWith("program:"));
+  const ids = a.programs.map((p) => p.model.programId);
+  const called = new Set(calls.map((e) => e.to.slice(8)));
+  const issues: string[] = [...info.issues];
+  for (const callee of called) if (!ids.includes(callee)) issues.push("Unresolved CALL " + callee);
+  if (new Set(ids).size !== ids.length || ids.includes(""))
+    issues.push("Missing or duplicate PROGRAM-ID");
+  const books = a.copybooks.map((c) => c.name);
+  if (new Set(books).size !== books.length) issues.push("Ambiguous copybook names");
+  const possibleMains = a.programs
+    .filter((p) => !called.has(p.model.programId) && !p.model.procedureUsing.length)
+    .map((p) => p.model.file);
+  if (possibleMains.length !== 1 && !w.manifest.jobSteps.length) issues.push("Confirm entry point");
+  if (imported)
+    issues.push(
+      "Imported projects are analysis only. Review format, dependencies, inputs and isolation before running.",
+    );
+  return {
+    id: w.id,
+    mode: imported ? "analysis" : "sample",
+    issues,
+    possibleMains,
+    calls,
+    declared: info.declared,
+    suggested: w.manifest,
+    programs: a.programs.map(({ model: m }) => ({
+      file: m.file,
+      id: m.programId,
+      selects: m.selects,
+      copies: m.copies,
+    })),
+    copybooks: books,
+    diagnostics: a.diagnostics,
+  };
+}
+
+function projectRouter(s: Services, store: Revisions, scenario?: string) {
+  const r = Router();
+  const ws = s.repo.workspace;
+  const revision = ws.revision!;
+  const identity = () => ({ workspaceId: ws.id, revision, modified: !store.head().clean });
+  r.get("/summary", (_q, res) => res.json({ ...summary(s), ...identity() }));
+  r.get("/workspace", (_q, res) => res.json(identity()));
+  r.put("/workspace/files", (q, res) => {
+    if (q.body?.revision !== revision) throw new Fault(409, "stale", "Refresh workspace");
+    res.json(store.save(revision, q.body.changes));
+  });
+  r.post("/workspace/reset", (q, res) => {
+    if (q.body?.confirm !== true) return res.sendStatus(400);
+    if (q.body.revision !== undefined && q.body.revision !== revision)
+      throw new Fault(409, "stale", "Refresh workspace");
+    res.set("X-Workspace-Revision", store.reset(revision).revision).sendStatus(204);
+  });
+  r.get("/files/content", (q, res, next) => {
+    if (q.query.side !== "baseline") return next();
+    const path = String(q.query.path ?? "");
+    res.json({
+      path,
+      side: "baseline",
+      content: s.manager.readFile(store.source, "baseline", path),
+    });
+  });
+  const approved: { request: string; intent: unknown; changes: Record<string, string> }[] = [];
+  const allowed = (changes: Record<string, string>) =>
+    !!scenario &&
+    store.head().clean &&
+    fingerprint(ws.baseline) === fingerprint(s.cfg.DEMO_REPO) &&
+    approved.some((a) => isDeepStrictEqual(changes, a.changes));
+  const controlled: typeof validate = async (req, deps, events) => {
+    store.current(revision);
+    if (!allowed(req.changes))
+      throw new Fault(403, "restricted", "Only reviewed sample patches can execute");
+    return validate(req, deps, events);
+  };
+  r.use("/ai/v1", intelligence(s, controlled));
+  r.get("/tests/boundaries", (_q, res) => res.json(boundaries(s.repo.analysis)));
+  r.get("/health", async (_q, res) =>
+    res.json({
+      ok: true,
+      cobc: await cobcVersion({ cobc: s.cfg.COBC_PATH, timeoutMs: 5000 }),
+      ai: s.llm.configured,
+    }),
+  );
+  r.use(readRoutes(s));
+  if (!scenario) {
+    r.use((_q, res) => res.status(403).json({ error: "Analysis only" }));
+    return r;
+  }
+  const read = (file: string) => readFileSync(join(scenario, file), "utf8");
+  const draft = (name: string) => {
+    const changes: Record<string, string> = {};
+    for (const fp of parsePatch(read(name)))
+      changes[fp.path] = applyFilePatch(s.manager.readFile(store.source, "baseline", fp.path), fp);
+    const intent = JSON.parse(read("intent.json"));
+    return { request: intent.description, intent, changes };
+  };
+  approved.push(draft("reference.patch"));
+  if (existsSync(join(scenario, "naive.patch"))) approved.unshift(draft("naive.patch"));
+  r.get("/change/draft", (q, res) =>
+    res.json(q.query.variant === "reference" ? approved.at(-1) : approved[0]),
+  );
+  r.get("/export", (_q, res) =>
+    res.attachment(ws.id + ".json").json({ id: ws.id, changes: store.head().approved }),
+  );
+  // Explicit route allow-list. No proposal or arbitrary source reaches the compiler.
+  const review = reviewRoutes(s);
+  r.post("/change/validate", (q, res, next) => {
+    if (
+      q.body?.proposalId ||
+      !allowed(q.body?.changes) ||
+      !approved.some(
+        (a) =>
+          isDeepStrictEqual(q.body?.changes, a.changes) &&
+          isDeepStrictEqual(q.body?.intent, a.intent),
+      )
+    )
+      return res.status(403).json({ error: "Only reviewed sample patches can run" });
+    return review(q, res, next);
+  });
+  r.post("/change/approve", review);
+  r.post(["/explain", "/change/intent", "/change/intent/check", "/change/propose"], aiRoutes(s));
+  return r;
+}
+
+export function projectApp(cfg: Config, scripted?: LlmProvider) {
+  const app = express();
+  const home = join(cfg.COBALT_HOME, "projects");
+  const manager = new WorkspaceManager(home);
+  const key = apiKey(cfg);
+  const governor = new Governor(cfg.LLM_MODELS, cfg.LLM_TPM_BUDGET, cfg.LLM_RPM_BUDGET);
+  const provider = key
+    ? new OpenAICompatibleProvider(cfg.LLM_PROVIDER, cfg.LLM_BASE_URL, key, cfg.LLM_TIMEOUT_MS)
+    : undefined;
+  const samples = new Map([
+    ["payroll", ["demo-repo", "budget-2027"]],
+    ["banking", ["examples/banking-system", "minimum-balance"]],
+  ] as const);
+  const cache = new Map<string, Router>();
+  function get(id: string) {
+    const old = cache.get(id);
+    if (old) return old;
+    const spec = samples.get(id as "payroll" | "banking");
+    const root = join(home, "workspaces", id);
+    if (!spec && (!/^[a-f0-9-]{36}$/.test(id) || !existsSync(join(root, "analysis.json")))) return;
+    const path = spec ? join(REPO_ROOT, spec[0]) : "";
+    const source = spec && !existsSync(root) ? manager.create(path, id) : manager.get(id);
+    const store = new Revisions(source);
+    const ws = store.open();
+    const scoped = { ...cfg, DEMO_REPO: path, COBALT_HOME: join(root, "state") };
+    const llm = new LlmService(
+      spec ? (scripted ?? provider) : undefined,
+      governor,
+      new ResponseCache(join(root, "ai-cache"), !!spec && cfg.LLM_CACHE === "on"),
+    );
+    const commitChanges = (changes: Record<string, string>) => {
+      const next = store.save(ws.revision!, changes, true);
+      cache.delete(id);
+      return next.revision;
+    };
+    const service: Services = {
+      commitChanges,
+      llm,
+      cfg: scoped,
+      manager,
+      repo: new RepoService(ws),
+      proposals: new Map(),
+    };
+    const router = projectRouter(
+      service,
+      store,
+      spec ? join(path, "scenarios", spec[1]) : undefined,
+    );
+    if (!spec && cache.size >= 10) {
+      for (const key of cache.keys())
+        if (key !== "banking" && key !== "payroll") {
+          cache.delete(key);
+          break;
+        }
+    }
+    const dispatch = Router();
+    dispatch.use((q, res, next) => {
+      if (!ws.isCurrent()) {
+        cache.delete(id);
+        return get(id)!(q, res, next);
+      }
+      return router(q, res, next);
+    });
+    cache.set(id, dispatch);
+    return dispatch;
+  }
+  app.disable("x-powered-by");
+  app.get("/projects", (_q, res) => res.sendFile(join(REPO_ROOT, "scripts/projects.html")));
+  app.use(express.static(join(REPO_ROOT, "apps/web/dist"), { dotfiles: "deny" }));
+  app.use(express.json({ limit: "20mb" }));
+  app.get("/api/health", async (_q, res) =>
+    res.json({
+      ok: true,
+      cobc: await cobcVersion({ cobc: cfg.COBC_PATH, timeoutMs: 5000 }),
+      ai: !!provider,
+    }),
+  );
+  app.get("/api/projects", (_q, res) =>
+    res.json([
+      ...samples.keys(),
+      ...(existsSync(join(home, "workspaces"))
+        ? readdirSync(join(home, "workspaces")).filter((n) => /^[a-f0-9-]{36}$/.test(n))
+        : []),
+    ]),
+  );
+  app.post(
+    "/api/projects",
+    express.raw({ type: "application/zip", limit: "20mb" }),
+    async (q, res) => {
+      const files = q.is("application/zip") ? await unzip(q.body) : q.body?.files;
+      if (!files || Array.isArray(files) || typeof files !== "object") return res.sendStatus(400);
+      const ws = importFiles(home, files);
+      res.status(201).json({ id: ws.id, mode: "analysis" });
+    },
+  );
+  app.use("/api/projects/:id", (q, res, next) => {
+    const router = get(q.params.id);
+    if (!router) return res.sendStatus(404);
+    router(q, res, next);
+  });
+  app.use("/api", (q, res, next) => get("payroll")!(q, res, next));
+  const errors: ErrorRequestHandler = (err, _q, res, _next) => {
+    if (err instanceof Fault)
+      return res.status(err.status).json({ code: err.code, error: err.message });
+    res
+      .status(err.status === 413 ? 413 : 400)
+      .json({ error: err instanceof Error ? err.message : "Invalid request" });
+  };
+  app.use(errors);
+  return app;
+}

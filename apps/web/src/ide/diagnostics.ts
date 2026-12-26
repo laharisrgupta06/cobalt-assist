@@ -2,6 +2,9 @@
  * Compiler diagnostics from a validation run, placed on the editor only when the editor shows exactly the
  * text cobc compiled (otherwise line numbers could point at the wrong code, so nothing is shown).
  */
+import { resultOf } from "./execution";
+import type { CompileResult } from "../api/v1";
+import type { SavedCompile } from "./useRunner";
 import type { ValidationRun } from "./useValidation";
 
 export interface LineDiagnostic {
@@ -21,12 +24,27 @@ export function runDiagnostics(
   value: string | undefined,
   locallyEdited: boolean,
 ): LineDiagnostic[] {
-  if (!run?.assessment || value === undefined) return [];
+  const result = resultOf(run);
+  if (!run || !result || value === undefined) return [];
   const changed = run.changes?.[file];
   const matches = changed !== undefined ? changed === value : !locallyEdited;
-  if (!matches) return [];
+  return matches ? forFile(result.compile.candidate, file) : [];
+}
+
+/** The same for a compile of the saved revision: shown only on files without unsaved edits. */
+export const savedDiagnostics = (
+  c: SavedCompile | null,
+  file: string,
+  locallyEdited: boolean,
+): LineDiagnostic[] => (c?.results && !locallyEdited ? forFile(c.results, file) : []);
+
+/** The saved compile, when it is newer than the latest validation run; otherwise null. */
+export const latestCompile = (c: SavedCompile | null, run: ValidationRun | null) =>
+  c && (!run || c.startedAt > run.startedAt) ? c : null;
+
+function forFile(builds: readonly CompileResult[], file: string): LineDiagnostic[] {
   const out: LineDiagnostic[] = [];
-  for (const b of run.assessment.result.compile.candidate)
+  for (const b of builds)
     for (const d of b.diagnostics)
       if (d.file === file && d.line)
         out.push({

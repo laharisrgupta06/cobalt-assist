@@ -1,12 +1,14 @@
 /**
  * Review bar for the AI proposal under review, above the editor: what it changes, Apply locally
- * (Alt+Enter), Reject (Esc in the editor), Revise with a follow-up instruction, the full diff, other files,
+ * (Alt+Enter), Reject (Esc in the editor), Revise with a follow-up instruction, the full diff, other files
+ * with a preview of their changed lines,
  * and the validation row (validate, results, repair, server accept).
  */
 import { Check, CircleAlert, GitCompareArrows, RotateCcw, Sparkles, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { ProposalV1 } from "../../api/v1";
-import { hunksFor, lineStats, proposalFiles } from "../../ide/proposals";
+import { hunksFor, lineStats, proposalFiles, untouched } from "../../ide/proposals";
+import { ProposalOtherFiles } from "./ProposalOtherFiles";
 import { Button } from "../../ui/Button";
 import { Kbd, Spinner } from "../../ui/Feedback";
 
@@ -17,6 +19,10 @@ interface Props {
   loading: string[];
   conflicts: string[];
   notice: string | null;
+  /** Brought back after a page reload. */
+  restored: boolean;
+  /** Written by a scripted test provider, so it must not be called an AI proposal. */
+  fixture: boolean;
   revising: string | null;
   onAccept: () => void;
   onReject: () => void;
@@ -34,6 +40,7 @@ export function ProposalBar(p: Props) {
   const here = p.file !== null && files.includes(p.file);
   const others = files.filter((f) => f !== p.file);
   const stats = p.file && here ? lineStats(hunksFor(p.proposal, p.file)) : null;
+  const left = untouched(p.proposal);
   const ready = !p.loading.length && !p.revising;
 
   return (
@@ -44,7 +51,9 @@ export function ProposalBar(p: Props) {
     >
       <div className="flex flex-wrap items-center gap-2">
         <Sparkles size={14} strokeWidth={1.75} aria-hidden className="text-accent" />
-        <span className="font-semibold text-ink">AI proposal</span>
+        <span className="font-semibold text-ink">
+          {p.fixture ? "Test fixture proposal, not AI" : "AI proposal"}
+        </span>
         {stats ? (
           <span className="font-mono text-xs">
             <span className="text-ok">+{stats.added}</span>{" "}
@@ -90,21 +99,17 @@ export function ProposalBar(p: Props) {
         </div>
       </div>
       {p.proposal.summary ? <p className="mt-1 text-ink-2">{p.proposal.summary}</p> : null}
-      {others.length ? (
-        <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-ink-2">
-          {here
-            ? `Also changes ${others.length} other file${others.length > 1 ? "s" : ""}:`
-            : "Open to review:"}
-          {others.map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => p.onOpen(f)}
-              className="rounded-sm border border-rule bg-surface px-1.5 font-mono text-ink hover:border-accent"
-            >
-              {name(f)}
-            </button>
-          ))}
+      <ProposalOtherFiles
+        proposal={p.proposal}
+        files={here ? others : files}
+        others={here}
+        onOpen={p.onOpen}
+        onDiff={p.onDiff}
+      />
+      {left.length ? (
+        <p className="mt-1 text-xs text-warn">
+          Not changed, although the request included {left.length > 1 ? "them" : "it"}:{" "}
+          {left.map(name).join(", ")}. Check that the change is complete.
         </p>
       ) : null}
       {p.proposal.warnings.length ? (
@@ -125,6 +130,11 @@ export function ProposalBar(p: Props) {
           <CircleAlert size={13} strokeWidth={1.75} aria-hidden className="mt-px shrink-0" />
           {p.conflicts.map(name).join(", ")} changed since the AI read{" "}
           {p.conflicts.length > 1 ? "them" : "it"}. Accepting is blocked; reject and ask again.
+        </p>
+      ) : null}
+      {p.restored && !p.notice ? (
+        <p role="status" className="mt-1 text-xs text-ink-2">
+          Restored after the page reloaded. Nothing was applied; validate it again before accepting.
         </p>
       ) : null}
       {p.notice ? (

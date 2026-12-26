@@ -1,23 +1,25 @@
-# Frontend status · 21 December 2026
+# Frontend status · 25 December 2026
 
-Branch `feat/web-ide` (Sushant). It includes `feat/ai-intelligence` at `bf5ded0`, merged locally with no
-conflicts. The UI uses only the AI v1 routes in [API contracts](API_CONTRACTS.md); no backend, core or
-shared validation code was changed.
+Branch `feat/web-ide` (Sushant). It includes `feat/ai-intelligence` at `bf5ded0` and Chethana's
+`feat/workspace-execution` at `5ebf5e7` (revisions, save contract, projects; see
+[workspace integration](WORKSPACE_INTEGRATION.md)), and is built on `integration/phase5c` at `d0d87da`. All merged
+with no conflicts. The UI uses only
+the documented routes; no backend, core or shared validation code was changed by the frontend.
 
 ## What works now
 
 Everything below was tested in the browser against the real backend: `cobc` 3.2.0 and Groq models. In the
 tests, "live" means a fresh model call, not a cached one.
 
-| Area                        | What the user can do                                                                                                                                                                                                                                                                                                                                                                                                                      | Tested live                                                                                                       |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| IDE shell                   | Explorer, search, tabs, editable working copies, bottom panel, assistant, shortcuts, context menu                                                                                                                                                                                                                                                                                                                                         | 21 Dec                                                                                                            |
-| Inline edit (Ctrl+K)        | Select code → prompt → red/green preview → Apply locally (Alt+Enter, one undo step), Reject (Esc), Revise, Full diff                                                                                                                                                                                                                                                                                                                      | 22 Dec                                                                                                            |
-| Proposal lifecycle          | **Validate** → verdict + separate compiler / regression / business-rule badges → **Ask AI to repair** (optionally "one number only", `repairMode: numeric_literal`) → **Accept validated change** (server accept with `runId`, after an explicit confirmation) → files re-read from the server                                                                                                                                            | Validate and Accept: yes. Repair: not run live (see below)                                                        |
-| Validation outputs          | Bottom panel tabs filled from the returned `ValidationResult` / `Assessment`, verbatim: Compiler (both builds, commands, diagnostics, logs), Execution (job steps, exit codes, coverage), Tests (sample and boundary inputs, thresholds), Comparison (record-by-record differences with classification), Validation log (verdict, verification, assertions, coverage gaps, stages). Candidate `cobc` diagnostics also appear in Problems. | yes                                                                                                               |
-| Working copy                | Unsynced local edits are marked in Changes, the status bar and the assistant. Validation is blocked when the proposal's files have local edits. `/readiness` drives an "AI paused: server copy changed" indicator after accept. A confirmed **Reset server working copy** keeps browser edits.                                                                                                                                            | yes                                                                                                               |
-| Phase 3 stream              | `waiting_for_rate_limit` (countdown, Stop stays available); completed text replaces streamed tokens; `verification` badge; `timings`; `clarification`; `scopeExpansionRequired` with selectable `suggestedTargets` sent as `targets` in a fresh message; 422 `invalid_output` message that keeps the selection                                                                                                                            | Verification and timings: yes. The rest: unit-tested only; the server did not produce those events during testing |
-| Business policy and lineage | `/policy <change>` (sent as action `assertions`) → **Business impact review** tab                                                                                                                                                                                                                                                                                                                                                         | yes                                                                                                               |
+| Area                        | What the user can do                                                                                                                                                                                                                                                                                                                                                                                                                      | Tested live                                                                                                           |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| IDE shell                   | Explorer, search, tabs, editable working copies, bottom panel, assistant, shortcuts, context menu                                                                                                                                                                                                                                                                                                                                         | 21 Dec                                                                                                                |
+| Inline edit (Ctrl+K)        | Select code → prompt → red/green preview → Apply locally (Alt+Enter, one undo step), Reject (Esc), Revise, Full diff                                                                                                                                                                                                                                                                                                                      | 22 Dec                                                                                                                |
+| Proposal lifecycle          | **Validate** → verdict + separate compiler / regression / business-rule badges → **Ask AI to repair** (optionally "one number only", `repairMode: numeric_literal`) → **Accept validated change** (server accept with `runId`, after an explicit confirmation) → files re-read from the server                                                                                                                                            | Validate and Accept: yes. Repair: not run live (see below)                                                            |
+| Validation outputs          | Bottom panel tabs filled from the returned `ValidationResult` / `Assessment`, verbatim: Compiler (both builds, commands, diagnostics, logs), Execution (job steps, exit codes, coverage), Tests (sample and boundary inputs, thresholds), Comparison (record-by-record differences with classification), Validation log (verdict, verification, assertions, coverage gaps, stages). Candidate `cobc` diagnostics also appear in Problems. | yes                                                                                                                   |
+| Working copy                | Unsynced local edits are marked in Changes, the status bar and the assistant. Validation is blocked when the proposal's files have local edits. `/readiness` drives an "AI paused: server copy changed" indicator after accept. A confirmed **Reset server working copy** keeps browser edits.                                                                                                                                            | yes                                                                                                                   |
+| Phase 3 stream              | `waiting_for_rate_limit` (countdown, Stop stays available); completed text replaces streamed tokens; `verification` badge; `timings`; `clarification`; `scopeExpansionRequired` with selectable `suggestedTargets` sent as `targets` in a fresh message; 422 `invalid_output` message that keeps the selection                                                                                                                            | Verification, timings, rate-limit wait and scope expansion: yes. Clarification and `invalid_output`: unit-tested only |
+| Business policy and lineage | `/policy <change>` (sent as action `assertions`) → **Business impact review** tab                                                                                                                                                                                                                                                                                                                                                         | yes                                                                                                                   |
 
 ### What the business impact review shows
 
@@ -78,6 +80,209 @@ All tested in the browser against the real backend; one extra live model call (g
 - **Compiler errors as squiggles.** After a validation, cobc's diagnostics are underlined in the editor, but only while the editor holds exactly the text that was compiled. Otherwise nothing is shown, so a squiggle never points at the wrong line. Tested with a proposal that renamed `WS-PORTION` in its declaration only: cobc reported `src/TAXCALC.cbl:51 error: 'WS-PORTION' is not defined`, and line 51 was underlined after Apply locally. One more keystroke removed it, as intended.
 - **Export from the Validation log:** evidence as Markdown (built only from returned fields; missing data says "not provided"), the raw assessment as JSON, and the server's diff as a `.patch`. Downloads only; nothing is uploaded.
 
+### Workspace save, projects and other-files preview (21 Dec, evening)
+
+Built on Chethana's save contract. Tested in the browser against the real project server (no model call:
+the new `payroll` workspace id asks for AI consent again, and that grant was left to you).
+
+- **Save all / Ctrl+S.** "Save all (n)" appears in the title bar and the Changes view while files have
+  unsaved edits; Ctrl+S (also inside Monaco) commits them as one new revision via `PUT /workspace/files` and
+  reloads. Tested: a comment edit in TAXCALC saved as revision `24e0f126`, the server copy matched, the
+  status bar showed "1 modified" and no unsaved files.
+- **Stale save.** If another save lands first, the 409 is shown as "Save failed. Someone saved a newer
+  revision first…" with **Download edits** (a JSON of the unsaved texts and their revision) and **Reload**.
+  Nothing is resubmitted. Tested by saving a revision from outside the tab, then Ctrl+S.
+- **Restore original** (Changes view, confirmed inline): `POST /workspace/reset` with the revision. Tested:
+  TAXCALC came back byte-identical to `demo-repo`, `modified: false`.
+- **Unsaved edits and the AI.** The server refuses AI and validation while edits are unsaved, so the UI
+  says so first: the chat shows "N files have unsaved edits… save before asking" with a Save button and
+  disables the composer; Ctrl+K shows the same reason; explain/tests shortcuts open the assistant instead
+  of sending. The old "AI paused: server copy changed" state no longer occurs (saved code is re-indexed).
+- **Projects.** The project name in the title bar opens a picker: Payroll and Banking samples, imported
+  projects, and import of a ZIP or folder (`POST /api/projects`, analysis only). A project opens in the same
+  tab via `?project=`. Editor tabs are now stored per project (they leaked from Payroll into Banking before
+  the fix). Tested: Banking opens with its own files, graph and hazard badge (BANKINT L1).
+- **Validation refusals in plain words.** The project server compiles only the bundled reviewed sample
+  patches; for an AI proposal it answers 403 `restricted`. The run now says "Not run: … Nothing was
+  compiled" with the server's message, instead of a bare error. (Unit-tested; not reached live, see above.)
+- **"Other files (n)"** under the proposal bar: each other file with +/− counts, a "new file" tag and a
+  preview of its first changed lines, with Open and Full diff. Rendered in unit tests with a hand-built
+  proposal; a live multi-file proposal was not produced in this session.
+- **Code size.** Save logic, sidebar wiring, editor actions and overlays moved out of `IdeApp.tsx` (468
+  lines after the merge, now 343; the rest is prop wiring). `PolicyReviewView.tsx` is 218 lines, with the
+  decision and implement steps in `PolicyDecision.tsx`.
+
+### Execution states, restored conversations and live AI checks (24 Dec)
+
+No backend, core or shared validation code was changed. The server's execution restrictions are untouched.
+
+- **Execution states.** The title bar and the **Execution and tests** view say what this server can run, why,
+  and what still works: isolated execution, reviewed samples only, analysis-only import, compiler unavailable,
+  Docker unavailable, or unknown.
+  - "Isolated" and "Docker unavailable" come from the fields that `feat/workspace-execution` adds to
+    `GET /ai/v1/readiness` (`mode`, `dockerAvailable`, `isolatedRunnerOperational`, `reason`, ...). That branch is
+    not in `integration/phase5c`; both states were checked in a local trial merge (25 Dec, below). Without the
+    fields the UI assumes the current reviewed-samples-only rule.
+- **Refused is never success.** A refused run shows **Not validated**, the reason and the server's message, with
+  no verdict or check badges. Tested live: an AI proposal got 403 `restricted`.
+- **Reviewed sample change.** The Payroll sample can be loaded, validated and approved, labelled as a bundled
+  sample and not AI output. Tested with real `cobc`: 3 of 3 builds on each side, jobs exit 0, coverage 22/22,
+  89 outputs compared (80 unchanged, 5 expected, 0 unexpected, 4 missing expected), verdict **Needs review**.
+  Approval stays locked until the findings are acknowledged. The original was restored afterwards.
+- **Restored conversations.** Reopening a conversation loads its proposals by `proposalId` and shows each as
+  waiting, accepted, rejected, replaced, stale or expired. Tested live: a restored proposal was reopened and
+  rejected, and its card updated.
+- **Automatic `/policy` scope.** Known files that are attached, `@`-mentioned, named in the text or copied by the
+  selection are sent as `scope`. Tested live: naming TAXSLAB sent `copybooks/TAXSLAB.cpy`, and the review came back
+  with roots and 5 possibly missing fields, with no manual scope.
+- **Wider scope after a revision.** The form now starts a new edit that repeats the earlier instructions; before,
+  it resent only the last one as a revision. Proposals also list requested files they leave unchanged.
+
+#### Live AI run on Payroll (24 Dec, Groq, bundled demo source only)
+
+| Check                                | Result                                                                                                           |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Explanation and follow-up            | Worked. The follow-up had a verified citation; the first answer did not (Advaith, item 5)                        |
+| Selected-code edit                   | Worked, but moved `PIC` 5 columns right (Advaith, item 3)                                                        |
+| Revise                               | Worked: `PIC` realigned, no `invalid_output`                                                                     |
+| Reject                               | Worked, from the editor and from a restored conversation                                                         |
+| `/policy` → review → draft → confirm | Worked, criteria ID returned                                                                                     |
+| Multi-file proposal and Other files  | First attempt changed only FORM16. Regenerate changed TAXSLAB and FORM16, and Other files showed the second file |
+| Scope expansion                      | Shown and resent correctly, but the change could not be completed (Advaith, item 6)                              |
+| `waiting_for_rate_limit`             | Seen live (26 s)                                                                                                 |
+| Clarification                        | **Not seen.** Two vague requests got invented values instead (Advaith, item 7)                                   |
+
+Not run live: repair, `invalid_output`, and validating or accepting an AI proposal (refused by design).
+
+### Safeguards and recovery on Phase 5C (24 Dec, evening)
+
+Tested in the browser against the real Phase 5C server with a **scripted provider** and a temporary data folder:
+no AI credits were used, and the answers below are fixtures, not AI output. No backend file was changed.
+
+| Check                     | Result                                                                                                                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Discard confirmation      | Names the file and focuses **Keep edits**. Keep and Esc leave the edit; only **Discard edits** removes it                                                                                                                |
+| Unsaved edits             | The assistant is disabled and offers **Save all**. The client also refuses AI, lineage, criteria, validate, accept and the legacy `change/*` requests (unit-tested per route)                                            |
+| Save all                  | One new revision; the page reloads on it                                                                                                                                                                                 |
+| Conflict between two tabs | The second save got 409, was not resubmitted, and the edits survived the reload as a notice with Download and Discard. **Bug fixed:** saving in one tab used to delete the other tab's stored edits on the same revision |
+| Consent continuation      | The question waits, then continues after **Allow**. Cancelling during Revise leaves the proposal unchanged with no false error                                                                                           |
+| Proposal recovery         | The proposal under review came back after a page reload and after a server restart, with "Nothing was applied; validate it again". One whose message had left the 16-message history was restored and rejected           |
+| Revise after recovery     | From another conversation, the UI opens the proposal's own one and asks to send again; the revision then replaced it                                                                                                     |
+| Repeated revision         | The server answered 422 `invalid_output`; shown with Retry, proposal unchanged                                                                                                                                           |
+| Policy review recovery    | Decisions, reasons, the reviewed draft and the confirmation came back after a reload. A confirmed review is read-only                                                                                                    |
+| Clarification             | Shown for a policy whose field the server could not place                                                                                                                                                                |
+| Answer labels             | live, cached with its time, or test fixture; "from saved conversation" on restored ones. The live label was seen in the live run below                                                                                   |
+
+- **`/policy` scope.** Phase 5C looks for a policy's field only inside a non-empty `scope`. With only a program attached,
+  "using SLAB-RATE" was answered with a clarification, because the field is declared in TAXSLAB. The UI now also
+  sends the files that declare the named fields, or else the attached program's copybooks.
+- **Limits.** A review traced with "Trace from file" has no `reviewId`, so the server does not save its decisions.
+  Fixture answers are recognised by provider id (`fake`, `mock`, ...), because the server sends no explicit flag.
+
+#### Live AI check of the Phase 5C fixes (24 Dec, Groq, bundled Payroll source only)
+
+Run on `bdc4e05` with five live model calls, none cached. Nothing was applied; the test conversations and their
+proposals were deleted afterwards. One run per check, so a pass is not a guarantee.
+
+| Check                       | Result                                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PIC` alignment on a rename | **Fixed.** `WS-PORTION` to `WS-SLAB-PORTION` changed one line and `PIC` kept its column (gpt-oss-120b)                                           |
+| Vague `/policy`             | **Fixed.** "Make high earners pay more tax" returned a clarification with no model call                                                          |
+| Insert a comment line       | **Not fixed.** Asked for a wider scope both as a revision and as a fresh edit (gpt-oss-120b)                                                     |
+| Vague `/edit`               | **Not fixed.** "Change the rate to the new value" proposed `VALUE <NEW-RATE>`, which is not valid COBOL, with no clarification (gpt-oss-20b)     |
+| Source labels               | **Not fixed.** The explanation wrote "Evidence: S4 lines 41-50" without brackets, so it had no citations and was marked unverified (gpt-oss-20b) |
+
+### Isolated Docker runner (25 Dec)
+
+The runner is still only on `feat/workspace-execution`. It was tested in a **local trial merge** of `760a69d` into
+this branch (no conflicts, not pushed), with a locally built `cobalt-runner` image. No backend, core or shared
+validation code was changed.
+
+Everything below appears only when `/readiness` reports `aiGeneratedExecution` or `standaloneCompilation`. On the
+current `feat/web-ide` server the UI still says **Reviewed samples only**.
+
+- **Test your edits** (Execution and tests). Runs unsaved edits against the saved code through
+  `POST /execution/validate`, after a review checkbox for each run. The person says what should change: nothing, or
+  chosen outputs, optionally only for records that match a condition. A run never saves or approves anything, and it
+  is marked outdated when the edits change.
+  - The server compares with the saved revision, so edits have to be tested **before** saving. This is the only
+    execution route the UI allows while there are unsaved edits.
+  - "Nothing" is sent as a scope that matches every record with an empty `expectChange`, because the server rejects
+    an empty scope.
+- **Compile saved code.** `POST /execution/compile`, with the compiler's verbatim output, Problems and editor markers.
+- **Where it ran.** Results and exported evidence say "ran in Docker" or "ran without Docker" when the server
+  sends `executionMode`, and nothing otherwise.
+- **Plain reasons.** Runner codes are explained (for example, start Docker, then **Check again**). Unknown codes are
+  shown as the server sent them. A runner that never started ("Not run") is separate from one that failed ("No result").
+- **Saved code does not compile.** The server then stops with `compile-failed` before compiling the change, so the UI
+  says that the saved code is at fault, for proposals too.
+
+| Browser check (Payroll, real Docker runs)       | Result                                                                 |
+| ----------------------------------------------- | ---------------------------------------------------------------------- |
+| Add 1 to every tax amount, "nothing" expected   | **Needs review**: 83 outputs compared, 42 unexpected                   |
+| Same edit, affected outputs chosen              | **Passed**                                                             |
+| Add 5 only above 10 lakh, matching condition    | **Passed**: 27 expected, 0 unexpected, 0 missing                       |
+| Misspelt data name                              | **Compilation failed**, marked on line 23 and listed in Problems       |
+| Compile saved code, good and broken             | 3 of 3 programs, then the real `cobc` error                            |
+| AI proposal (scripted model, not a live one)    | Broken edit blocked from accepting; its repair passed and was accepted |
+| Docker unreachable (server on a missing socket) | **Docker unavailable** with the reason; the runner tools are hidden    |
+
+#### Release candidate (25 Dec)
+
+`integration/release-candidate` is `integration/phase5c` plus `feat/workspace-execution` at `760a69d`, with no conflicts.
+
+- **Checks:** typecheck, build, `check:env` and `demo:verify` pass, and so do 492 tests (2 skipped). With Docker on, the
+  runner's own suites pass (20 tests), including the banking CRLF case that failed before. A fresh clone installs and builds.
+- **Rehearsal:** 45 of 45 API steps on Payroll and banking, with a scripted model, real Docker runs and server
+  restarts: citations, recovery, 409 and 403 refusals, approval, export and reset. An edit made after approval is
+  deliberately left out of the export.
+- **Banking in the browser:** opens, compiles, and a scripted proposal survives a reload. A rule change sent as `/edit`
+  is flagged and cannot be accepted, because `/edit` expects unchanged output. Use `/policy` for rule changes.
+- **One live AI change** (Groq `gpt-oss-120b`, one call, Payroll, temporary copy): proposed, validated in Docker (83 of 83
+  outputs unchanged, 22 of 22 paragraphs run) and accepted as a new revision, original untouched. **The edit was not
+  what was asked:** asked to swap the factors of a multiplication, the model added a `MOVE` that the next line
+  overwrites. It passed because it changes no output. A pass proves the output is unchanged, not that the request was
+  met, so the diff still needs a person's review.
+
+#### Live `/policy` rule change through Docker (25 Dec)
+
+Release candidate, Payroll, temporary copy, Groq. Rule: raise the top slab (above 2400000) from 30% to 32%. Four live
+calls: three to draft the policy and one for the code.
+
+| Attempt                                            | Model        | Drafted rule                                                                    |
+| -------------------------------------------------- | ------------ | ------------------------------------------------------------------------------- |
+| "Raise the top slab SLAB-RATE from 30% to 32% ..." | gpt-oss-120b | **Wrong:** tax rises by exactly 0.02, not 2% of the excess; example also wrong  |
+| "... marginal SLAB-RATE ... Check PAY-TAX-ANN"     | gpt-oss-20b  | **Wrong:** compared 2400000 with the tax, not the taxable income; example wrong |
+| The wording below, after a minute's wait           | gpt-oss-120b | **Right**                                                                       |
+
+> /policy For PAY-TAXABLE-ANN above 2400000, change the marginal tax rate on the excess from 0.30 to 0.32. PAY-TAX-ANN
+> rises by the rate difference times the excess.
+
+- **Review:** that wording does not name `SLAB-RATE`, so the analysis first found one extra field. **Trace from file** on
+  `copybooks/TAXSLAB.cpy` (no AI) found ten. Seven were included and three excluded; each needs a typed reason.
+- **Code:** with only `TAXSLAB.cpy` allowed, the AI changed `.30` to `.32` on the right line and nothing else.
+- **Validation in Docker:** compiler, regression and business rules verified; 83 outputs, 66 unchanged, 17 expected,
+  0 unexpected, 0 missing. All 8 payslip tax increases were recalculated separately and match exactly. Accepted as a
+  new revision, original untouched.
+- **Limits seen:** the wrong rules would have blocked a correct change, and only the reviewer could notice. Requests
+  close together can fall back to the smaller model.
+
+**Rules in plain words (added after this run):** the review and the chat card now say what the server will check, for
+example "PAY-TAX-ANN must go up by 2% (0.32 − 0.30) of the part of the original PAY-TAXABLE-ANN above 2400000", with a
+worked example, and warn when a change is a fixed amount below 1. The text comes from the rule itself
+(`apps/web/src/ide/ruleText.ts`), not from the AI's description, which is shown separately with the exact rule one click
+away. Checked in the browser on the three saved policies above, without a new AI call: both wrong ones are now visible.
+It explains the rule; it does not decide whether the rule is what was asked for.
+
+A live repair through Docker was tested on the banking project by Abhiram, through the API and on commit `760a69d` of
+`feat/workspace-execution` (`docs/LIVE_BANKING_VERIFICATION.md`). That run also found two limits to avoid in a demo:
+
+- A question containing "business rules" is routed to rule drafting. Start it with `/explain` to get an explanation.
+- Automatic policy drafting failed on the banking minimum balance rule, and it can express only one numeric condition.
+
+Not tested: a live repair started from the new UI, and setup of the release candidate on a second computer. The new UI
+has no button for `GET /export`.
+
 ## Checks
 
 - `tsc --noEmit` passes at the root and in `apps/web`. Prettier passes.
@@ -86,43 +291,51 @@ All tested in the browser against the real backend; one extra live model call (g
   - The 3 failures are the known cobc-heavy server tests that hit the 5 s timeout under parallel load (`harness.test.ts`, `propose.test.ts`). Those two files pass alone, 9 of 9.
   - Web: 129 of 129 pass, 9 of them new in `test/lifecycle.test.ts`.
 - After the later additions: `vitest run` 402 of 404 (the 2 failures are the same `propose.test.ts` timeouts; that file passes alone, 2 of 2). Web: 138 of 138, 9 more in `test/graph.test.ts`.
+- After the workspace integration: `vitest run` 418 of 421 (the 3 failures are the same cobc timeouts in
+  `harness.test.ts` and `propose.test.ts`; those files pass alone, 9 of 9). Web: 147 of 147, 9 more in
+  `test/workspace.test.ts`. Root and web `tsc` pass; Prettier passes.
+- 24 Dec: all 441 tests pass (web: 167). The cobc-heavy `harness.test.ts` and `propose.test.ts` (9 tests) were
+  run separately from the other 432 to avoid the timeouts above. Root and web `tsc` and Prettier pass.
+- On Phase 5C (24 Dec, evening): all 468 tests pass (459, plus the 9 cobc-heavy ones run separately). Web: 190,
+  23 of them new. Root and web `tsc` pass, and Prettier passes on the changed files.
+- 25 Dec: all 484 tests pass in one run with a 30 s timeout and 4 workers. Web: 206, 16 of them new in
+  `test/runner.test.ts`; the same 206 pass in the trial merge. Root and web `tsc`, Prettier (changed files) and the
+  web build pass. In the trial merge with Docker on, the runner's own Docker suites also passed (20 tests).
 - `pnpm --filter @cobalt/web build` succeeds.
 
 ## Outstanding requirements
 
-### Needs Abhiram (workspace and files)
+### Needs Abhiram / Chethana (workspace and files)
 
-1. **Synchronise the working copy (the main blocker).**
-   - Every saved edit and every accepted proposal must produce a new indexed revision.
-   - Until then, after one server accept every AI v1 call returns `409 stale` until the server copy is reset.
-   - Manual edits stay unsynced in the browser, and the UI says so.
-2. **File service:** create, rename, delete, save and revert. Generating new files (`newFiles`) needs it, because the UI can't create files yet.
-3. **Workspace import:** open a folder or ZIP, a recent-projects list, indexing progress, and the banking sample.
+0. **Isolated runner.** It is on `feat/workspace-execution`, not in `integration/phase5c`. Until it is merged and
+   verified, AI proposals cannot be compiled, run or accepted, and the UI says so. The UI is ready for it and was
+   tested against it in a local trial merge (25 Dec), which had no conflicts. Left: team review and the merge.
+1. ~~Synchronise the working copy~~ **Done** in `feat/workspace-execution`: saves and accepts create indexed
+   revisions, and the UI is wired to them.
+2. **File service:** save is done; create, rename and delete remain. Generating new files (`newFiles`)
+   still needs create.
+3. **Workspace import:** folder/ZIP import, a project list and the banking sample are done (picker in the
+   IDE). Still missing: indexing progress, and AI for imported projects (analysis only today).
 4. **Test generation and running per program or paragraph** (`B4` in the frontend plan). The Tests tab currently shows the validation run's real inputs only.
-5. **Compile without a proposal**, for Problems while editing.
+5. ~~Compile without a proposal~~ **Done** in `feat/workspace-execution` for the saved revision, and wired in the UI.
 6. **Export** of the code and the evidence.
 
 ### Needs Advaith (AI v1)
 
-1. **Policy without roots.** A `/policy` request with no named fields and no `scope` returns `policyReview.roots: []`, so the lineage review is empty.
-   - Should `assertions` infer scope, or must the client always send `scope`?
-   - The UI works around it with "Trace from file".
-2. **Policy reviews and proposals are lost on refresh.** `policyReview`, `criteria` and `proposal` are not part of the stored `Turn`. A conversation reopened from history shows the text but can't reopen its policy review or validate its proposal.
-3. **Revise reliability**, from 22 Dec. A revised proposal was often rejected as `invalid_output`, because its anchors were written against the already-revised text. Please confirm whether Phase 3 fixed this.
-4. **Formatter output.** One AI edit came back wrapped past column 72 (the server warned). Earlier proposals put a comment marker outside column 7. A rename (`WS-PORTION` → `WS-SLAB-PORTION`) kept the old padding, so `PIC` moved right instead of staying aligned with the lines around it.
+1. ~~Policy without roots~~ **Done in the UI:** `scope` is sent automatically when files are known.
+2. ~~Conversation persistence~~ **Done** in Phase 5C: proposals, criteria and policy reviews are stored, and the UI
+   restores them.
+3. **Three AI fixes still needed** (live check, 24 Dec evening). `PIC` alignment and vague policies are fixed.
+   - **Inserting a line:** `targetPrompt` in `ai/constrained.ts` says "Do not add terminators, enclosing statements or
+     comments", which is the likely reason the model asks for a wider scope instead.
+   - **Vague edits:** the edit output has no clarification field, only `scopeExpansionRequired`. Placeholders such as
+     `<NEW-RATE>` could also be refused.
+   - **Bare labels:** `resolveSnippets` in `ai/assistant.ts` matches only bracketed labels, not "S2" or
+     "S4 lines 41-50".
+4. **Optional:** an explicit fixture flag in `meta`, and a `reviewId` for reviews from `POST /lineage/review` without one.
 
 ### Frontend still to do
 
-- **Not yet run live:**
-  - repair, including the numeric-literal mode
-  - scope-expansion and clarification replies
-  - `waiting_for_rate_limit`
-
-  The server didn't produce these during testing; they are unit-tested only.
-
-- **Missing features:**
-  - an "Other files (n)" preview for multi-file proposals beyond opening them
-  - Ctrl+S (needs Abhiram's save route)
-  - a welcome or open-project screen, which waits on Abhiram's routes
-- **Code size:** `IdeApp.tsx` (389 lines) and `PolicyReviewView.tsx` (329) are over the ~300-line guideline. `RunOutputs.tsx` was split (the validation log is now its own file). Split the rest during the integration days.
+- **Not yet run live from the UI:** repair, including the numeric-literal mode. A repair passed live through the API.
+- **Deferred by agreement:** the size of `IdeApp.tsx` (about 400 lines) and unused hook cleanup.
 - **Mocks:** none exist. Every screen uses the real backend, or says that a backend route is missing.

@@ -80,6 +80,24 @@ export function allowed(s: Services, m: MessageRequest, parent?: ProposalV1) {
     selection: parent ? parent.selection : m.selection,
   };
 }
+// Only adjust a plain fixed-format declaration when the name alone changes.
+function alignRename(original: string, replacement: string) {
+  const declaration =
+    /^([ 0-9]{6} +(?:0[1-9]|[1-4][0-9]|77) +)([A-Z0-9][A-Z0-9-]*)( +)(PIC(?:TURE)? +[^\r\n]*)$/i;
+  const before = declaration.exec(original),
+    after = declaration.exec(replacement);
+  if (
+    !before ||
+    !after ||
+    before[1] !== after[1] ||
+    before[2] === after[2] ||
+    before[4] !== after[4]
+  )
+    return replacement;
+  const gap = before[2]!.length + before[3]!.length - after[2]!.length;
+  requireValid(gap > 0, "Rename leaves no space before PIC. Choose a shorter name.");
+  return after[1]! + after[2]! + " ".repeat(gap) + after[4]!;
+}
 export function draft(
   s: Services,
   conversationId: string,
@@ -121,6 +139,20 @@ export function draft(
     );
     const actual = lines.slice(e.startLine - 1, e.endLine).join("\n");
     const supplied = e.originalText.replace(/\r\n/g, "\n");
+    if (
+      actual !== supplied &&
+      parent?.edits.some(
+        (old) =>
+          old.file === e.file &&
+          old.startLine === e.startLine &&
+          old.endLine === e.endLine &&
+          old.replacement === supplied,
+      )
+    )
+      requireValid(
+        false,
+        "Anchor mismatch: use baseline originalText, not the previous replacement",
+      );
     // Only normalize whitespace in ordinary code lines at the exact requested position.
     const ordinary = (line: string) =>
       /^ {7}/.test(line) && !line.includes("'") && !line.includes('"');
@@ -140,6 +172,9 @@ export function draft(
     );
     e.originalText = actual;
     e.replacement = e.replacement.replace(/\r\n/g, "\n");
+    const replacements = e.replacement.split("\n");
+    if (replacements.length === expected.length)
+      e.replacement = replacements.map((line, i) => alignRename(expected[i]!, line)).join("\n");
     requireValid(
       lines.length * (lines.length + e.replacement.split("\n").length) < 12_000_000,
       "File too large for line diff",

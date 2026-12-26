@@ -2,6 +2,7 @@
  * Evidence export for a validation run: the server's assessment as JSON (verbatim), a Markdown report built
  * only from returned fields (absent data says "not provided"), and the proposal's unified diff as a patch.
  */
+import { RAN_IN, ranIn, resultOf, savedCodeBroken, verdictOf } from "./execution";
 import type { ValidationRun } from "./useValidation";
 
 const NP = "not provided";
@@ -14,21 +15,36 @@ export function evidenceMarkdown(run: ValidationRun): string {
   const out: string[] = [
     `# Validation evidence: ${run.summary || run.proposalId}`,
     "",
-    `- Proposal: \`${run.proposalId}\``,
+    run.source === "sample"
+      ? "- Change: reviewed sample, written by hand (not AI output)"
+      : run.source === "edits"
+        ? "- Change: the person's own unsaved edits (not AI output); a preview that approves nothing"
+        : `- Proposal: \`${run.proposalId}\``,
     `- Started: ${run.startedAt}`,
   ];
-  if (!a) {
-    out.push(`- Result: no assessment returned (${v(run.error)})`);
+  const r = resultOf(run);
+  if (!r) {
+    out.push(
+      run.status === "refused"
+        ? `- Result: not validated (${v(run.error)})`
+        : `- Result: no assessment returned (${v(run.error)})`,
+    );
     return out.join("\n") + "\n";
   }
-  const r = a.result;
+  const where = ranIn(r);
+  if (run.stored)
+    out.push("- Source: evidence saved with the proposal, not a run from this session");
   out.push(
     `- Run: \`${v(r.runId)}\``,
-    `- Verdict: **${v(a.verdict)}**`,
-    `- Verification: compiler ${v(a.verification?.compiler)}, regression ${v(a.verification?.regression)}, business rules ${v(a.verification?.business)}`,
-    `- Compiled: ${v(a.compiled)} · Executed: ${v(a.executed)}`,
+    `- Verdict: **${v(verdictOf(run))}**`,
+    ...(savedCodeBroken(resultOf(run))
+      ? ["- The saved code did not compile, so the change itself was not compiled or run."]
+      : []),
+    `- Verification: compiler ${v(a?.verification?.compiler)}, regression ${v(a?.verification?.regression)}, business rules ${v(a?.verification?.business)}`,
+    `- Compiled: ${v(a?.compiled)} · Executed: ${v(a?.executed)}`,
     `- Files changed: ${r.changedFiles.length ? r.changedFiles.map((f) => `\`${f}\``).join(", ") : "none"}`,
     `- Compiler: ${v(r.cobcVersion)}`,
+    `- Ran in: ${where ? RAN_IN[where] : NP}`,
     "",
     "A successful compile and regression run cover only the inputs listed here; they say nothing about untested inputs.",
     "",
@@ -76,7 +92,7 @@ export function evidenceMarkdown(run: ValidationRun): string {
     "## Business rule checks",
     "",
   );
-  if (a.assertions.length) {
+  if (a?.assertions.length) {
     out.push(
       "| Rule | Record | Field | Baseline | Expected | Actual | Difference | Result |",
       "|---|---|---|---|---|---|---|---|",
@@ -86,7 +102,7 @@ export function evidenceMarkdown(run: ValidationRun): string {
         `| ${cell(x.description || x.id)} | ${cell(x.key)} | ${cell(`${x.dataset}.${x.field}`)} | ${cell(x.baseline)} | ${cell(x.expected)} | ${cell(x.actual)} | ${cell(x.difference)} | ${cell(x.status)} |`,
       );
   } else out.push("No business rule checks were part of this run.");
-  if (a.coverage.length) out.push("", "## Coverage gaps", "", ...a.coverage.map((g) => `- ${g}`));
+  if (a?.coverage.length) out.push("", "## Coverage gaps", "", ...a.coverage.map((g) => `- ${g}`));
   if (r.safety.length)
     out.push(
       "",
@@ -106,7 +122,7 @@ export function evidenceMarkdown(run: ValidationRun): string {
 
 /** A file name stem for this run's exports. */
 export const exportName = (run: ValidationRun) =>
-  `cobalt-evidence-${(run.assessment?.result.runId ?? run.startedAt).replace(/[^\w.-]+/g, "-")}`;
+  `cobalt-evidence-${(resultOf(run)?.runId ?? run.startedAt).replace(/[^\w.-]+/g, "-")}`;
 
 /** Starts a browser download of text content (nothing is sent anywhere). */
 export function download(name: string, text: string, type: string) {

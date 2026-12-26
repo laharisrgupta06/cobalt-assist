@@ -1,0 +1,187 @@
+/**
+ * Open a project: the bundled samples and imported projects from GET /api/projects, and an import of a
+ * ZIP or a folder (POST /api/projects) for analysis. A project opens in this tab via `?project=`, which
+ * every API request then uses. What each kind of project allows is the server's rule, stated here as such.
+ */
+import { FolderOpen, Upload } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api, currentProject } from "../../api/client";
+import { Button } from "../../ui/Button";
+import { Spinner } from "../../ui/Feedback";
+import { Modal } from "./Overlays";
+
+const LIMIT_BYTES = 20 * 1024 * 1024;
+const LIMIT_FILES = 1000;
+
+const SAMPLES: Record<string, { name: string; note: string }> = {
+  payroll: {
+    name: "Payroll (sample)",
+    note: "AI available · only its bundled reviewed patches compile",
+  },
+  banking: {
+    name: "Banking (sample)",
+    note: "AI available · only its bundled reviewed patches compile",
+  },
+};
+
+function describe(id: string) {
+  return (
+    SAMPLES[id] ?? {
+      name: `Imported ${id.slice(0, 8)}`,
+      note: "Analysis only: no AI, no execution",
+    }
+  );
+}
+
+export function ProjectsDialog({ onClose }: { onClose: () => void }) {
+  const [list, setList] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const here = currentProject ?? "payroll";
+
+  const refresh = () =>
+    api
+      .projects()
+      .then(setList)
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  const go = (id: string) => {
+    const url = new URL(window.location.href);
+    if (id === "payroll") url.searchParams.delete("project");
+    else url.searchParams.set("project", id);
+    window.location.assign(url.toString());
+  };
+
+  const upload = async (files: FileList | null, zip: boolean) => {
+    if (!files?.length) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const all = Array.from(files);
+      const size = all.reduce((n, f) => n + f.size, 0);
+      if (size > LIMIT_BYTES || all.length > LIMIT_FILES)
+        throw new Error("Use up to 20 MiB and 1,000 files.");
+      let body: Blob | Record<string, string>;
+      if (zip) body = all[0]!;
+      else {
+        const texts: Record<string, string> = {};
+        for (const f of all) texts[f.webkitRelativePath || f.name] = await f.text();
+        body = texts;
+      }
+      const { id } = await api.importProject(body);
+      setNote(`Imported as ${id.slice(0, 8)}. Open it below.`);
+      await refresh();
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal label="Open a project" onClose={onClose}>
+      <div className="border-b border-rule px-4 py-3">
+        <h2 className="text-sm font-semibold text-ink">Open a project</h2>
+        <p className="mt-0.5 text-xs text-ink-3">
+          Opens in this tab. Save or download local edits first: they stay with the project they
+          were made in.
+        </p>
+      </div>
+      <ul className="max-h-72 overflow-auto py-1" aria-label="Projects">
+        {error ? (
+          <li className="px-4 py-2 text-sm text-hazard">Could not list projects: {error}</li>
+        ) : !list ? (
+          <li className="px-4 py-2">
+            <Spinner label="Loading projects" />
+          </li>
+        ) : (
+          list.map((id) => {
+            const d = describe(id);
+            const active = id === here;
+            return (
+              <li key={id}>
+                <button
+                  type="button"
+                  disabled={active}
+                  onClick={() => go(id)}
+                  className="flex w-full items-center gap-3 px-4 py-2 text-left enabled:hover:bg-accent-tint disabled:cursor-default"
+                >
+                  <FolderOpen size={15} strokeWidth={1.75} aria-hidden className="text-ink-3" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm text-ink">{d.name}</span>
+                    <span className="block text-xs text-ink-3">{d.note}</span>
+                  </span>
+                  {active ? <span className="text-xs text-ink-3">Open now</span> : null}
+                </button>
+              </li>
+            );
+          })
+        )}
+      </ul>
+      <div className="border-t border-rule px-4 py-3">
+        <p className="text-xs text-ink-2">
+          Import COBOL sources, copybooks, text datasets and an optional cobalt.json for analysis.
+          Use a clean folder without secrets or build output; it stays on this server.
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <ImportButton
+            label="Import ZIP"
+            disabled={busy}
+            accept=".zip"
+            onFiles={(f) => upload(f, true)}
+          />
+          <ImportButton
+            label="Import folder"
+            disabled={busy}
+            folder
+            onFiles={(f) => upload(f, false)}
+          />
+          {busy ? <Spinner label="Importing" /> : null}
+        </div>
+        {note ? (
+          <p role="status" className="mt-2 text-xs text-ink-2">
+            {note}
+          </p>
+        ) : null}
+        <div className="mt-3 flex justify-end">
+          <Button size="sm" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function ImportButton(p: {
+  label: string;
+  disabled: boolean;
+  accept?: string;
+  folder?: boolean;
+  onFiles: (f: FileList | null) => void;
+}) {
+  return (
+    <label
+      className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm border border-rule bg-surface px-2.5 text-xs text-ink hover:bg-accent-tint ${p.disabled ? "pointer-events-none opacity-50" : ""}`}
+    >
+      <Upload size={13} strokeWidth={1.75} aria-hidden />
+      {p.label}
+      <input
+        type="file"
+        className="sr-only"
+        accept={p.accept}
+        disabled={p.disabled}
+        multiple={p.folder}
+        {...(p.folder ? { webkitdirectory: "" } : {})}
+        onChange={(e) => {
+          p.onFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+    </label>
+  );
+}

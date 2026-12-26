@@ -1,0 +1,75 @@
+/**
+ * The two things a person can ask of the isolated runner without an AI proposal: compile the saved
+ * revision (POST /execution/compile), and test unsaved edits against it (POST /execution/validate).
+ * Neither saves, accepts or approves anything.
+ */
+import type { IntentSpec } from "@cobalt/core";
+import { useState } from "react";
+import { execution, type AiStatus, type CompileResult } from "../api/v1";
+import { NOTHING, sameEdits, type Expectation } from "./ownEdits";
+import { isRefusal, validationError, type useValidation } from "./useValidation";
+
+export const OWN_EDITS_ID = "own-edits";
+
+/** One compile of the saved revision. `results` exist only when the server returned them. */
+export interface SavedCompile {
+  startedAt: string;
+  status: "running" | "done" | "error" | "refused";
+  ok?: boolean;
+  results?: CompileResult[];
+  error?: string;
+}
+
+export function useRunner(
+  validation: ReturnType<typeof useValidation>,
+  status: AiStatus | null,
+  edits: Record<string, string>,
+) {
+  const [compile, setCompile] = useState<SavedCompile | null>(null);
+  // Kept here, not in the view, so it survives closing the sidebar to look at the results.
+  const [expect, setExpect] = useState<Expectation>(NOTHING);
+  const revision = status?.revision;
+  const run = validation.latest(OWN_EDITS_ID);
+
+  const compileSaved = async (): Promise<boolean> => {
+    if (!revision || compile?.status === "running") return false;
+    const startedAt = new Date().toISOString();
+    setCompile({ startedAt, status: "running" });
+    try {
+      const { ok, results } = await execution.compile(revision);
+      setCompile({ startedAt, status: "done", ok, results });
+      return true;
+    } catch (e) {
+      const status = isRefusal(e) ? "refused" : "error";
+      setCompile({ startedAt, status, error: validationError(e) });
+      return false;
+    }
+  };
+
+  const testEdits = async (intent: IntentSpec): Promise<boolean> => {
+    if (!revision || run?.status === "running") return false;
+    const changes = { ...edits };
+    const out = await validation.track(
+      { proposalId: OWN_EDITS_ID, source: "edits", summary: intent.description, changes },
+      async () => {
+        const result = await execution.preview(revision, changes, intent);
+        return { result, diff: result.diff };
+      },
+    );
+    return !!out;
+  };
+
+  return {
+    catalogue: status?.catalogue ?? [],
+    expect,
+    setExpect,
+    compile,
+    compileSaved,
+    run,
+    /** The edits changed after the shown run, so its result no longer describes them. */
+    outdated: run?.status === "done" && !sameEdits(run.changes, edits),
+    testEdits,
+  };
+}
+
+export type Runner = ReturnType<typeof useRunner>;

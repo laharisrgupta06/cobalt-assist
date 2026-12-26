@@ -6,7 +6,10 @@
 import { ChevronDown, CircleAlert, Info, TriangleAlert } from "lucide-react";
 import type { Hazard, RepoInfo } from "../../api/types";
 import type { BottomTab } from "../../ide/useIdeLayout";
+import { resultOf } from "../../ide/execution";
+import type { SavedCompile } from "../../ide/useRunner";
 import type { ValidationRun } from "../../ide/useValidation";
+import { SavedCompileOutput } from "./CompilerOutput";
 import { runOutput } from "./RunOutputs";
 import { IconButton } from "../../ui/IconButton";
 
@@ -49,15 +52,20 @@ export function problemsOf(
   repo: RepoInfo | null,
   hazards: Hazard[],
   run: ValidationRun | null = null,
+  compile: SavedCompile | null = null,
 ): Problem[] {
   const out: Problem[] = [];
-  for (const b of run?.assessment?.result.compile.candidate ?? [])
+  for (const b of (compile ? compile.results : resultOf(run)?.compile.candidate) ?? [])
     for (const d of b.diagnostics)
       out.push({
         severity: d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "info",
         message: d.message,
         ...(d.file ? { file: d.file, line: d.line } : {}),
-        source: "cobc (proposed change)",
+        source: compile
+          ? "cobc (saved code)"
+          : run?.source === "edits"
+            ? "cobc (your edits)"
+            : "cobc (proposed change)",
       });
   for (const d of repo?.diagnostics ?? [])
     out.push({
@@ -85,12 +93,14 @@ interface Props {
   onOpen: (file: string, line?: number) => void;
   /** Latest validation run in this session, if any. */
   run: ValidationRun | null;
+  /** A compile of the saved code that is newer than that run. */
+  compile: SavedCompile | null;
 }
 
 const ICON = { error: CircleAlert, warning: TriangleAlert, info: Info };
 const TONE = { error: "text-hazard", warning: "text-warn", info: "text-accent" };
 
-export function BottomPanel({ tab, onTab, onClose, problems, onOpen, run }: Props) {
+export function BottomPanel({ tab, onTab, onClose, problems, onOpen, run, compile }: Props) {
   const current = TABS.find((t) => t.id === tab) ?? TABS[0];
   return (
     <section aria-label="Panel" className="flex h-full min-h-0 flex-col bg-surface">
@@ -166,6 +176,8 @@ export function BottomPanel({ tab, onTab, onClose, problems, onOpen, run }: Prop
           ) : (
             <p className="p-3 text-sm text-ink-3">No problems detected in the project.</p>
           )
+        ) : tab === "compiler" && compile ? (
+          <SavedCompileOutput c={compile} onOpen={onOpen} />
         ) : (
           (runOutput(tab, run, onOpen) ?? (
             <p className="p-3 text-sm text-ink-3">{current?.empty}</p>

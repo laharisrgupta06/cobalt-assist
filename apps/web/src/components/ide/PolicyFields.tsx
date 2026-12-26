@@ -4,7 +4,7 @@
  * dependency path, and takes the developer's own decision. Suggested fields are never preselected.
  */
 import { ChevronRight, Waypoints } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { PolicyReview } from "../../api/v1";
 import type { Decision } from "../../ide/usePolicyReview";
 
@@ -53,6 +53,8 @@ interface Props {
   review: PolicyReview;
   decisions: Record<string, Decision>;
   onDecide: (key: string, d: Partial<Decision>) => void;
+  /** The policy is confirmed; decisions are shown but cannot change. */
+  locked?: boolean;
   onInspect: (key: string, id: string) => void;
   inspecting: string | null;
   onOpen: Open;
@@ -62,6 +64,7 @@ export function PolicyFields({
   review,
   decisions,
   onDecide,
+  locked = false,
   onInspect,
   inspecting,
   onOpen,
@@ -146,7 +149,7 @@ export function PolicyFields({
                 )}
               </td>
               <td className="py-1.5">
-                <div className="flex gap-1">
+                <fieldset disabled={locked} className="flex gap-1">
                   {ai ? (
                     <>
                       <Choice
@@ -180,10 +183,11 @@ export function PolicyFields({
                       </Choice>
                     </>
                   )}
-                </div>
+                </fieldset>
                 {(!ai && d?.accept != null) || (ai && d?.accept === false) ? (
                   <input
                     value={d?.reason ?? ""}
+                    readOnly={locked}
                     onChange={(e) => onDecide(key, { reason: e.target.value })}
                     aria-label={`Reason for ${key}`}
                     placeholder="Reason (required)"
@@ -218,7 +222,7 @@ function Choice({
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`rounded-sm border px-1.5 py-0.5 ${
+      className={`rounded-sm border px-1.5 py-0.5 disabled:opacity-60 ${
         on
           ? danger
             ? "border-hazard bg-hazard-tint text-hazard"
@@ -228,5 +232,14 @@ function Choice({
     >
       {children}
     </button>
+  );
+}
+
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="border-t border-rule px-4 py-3">
+      <h3 className="mb-1.5 text-xs font-semibold text-ink-2">{title}</h3>
+      {children}
+    </section>
   );
 }

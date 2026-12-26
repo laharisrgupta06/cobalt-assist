@@ -7,12 +7,15 @@ import type {
   AiStatus,
   Answer,
   Assessment,
+  CompileResult,
   Conversation,
   Criteria,
   MessageRequest,
   ProposalV1,
+  StageEvent,
+  ValidationResult,
 } from "@cobalt/server";
-import type { FieldImpact, FieldQuery } from "@cobalt/core";
+import type { FieldImpact, FieldQuery, IntentSpec } from "@cobalt/core";
 import { ApiError, post, postSse, request } from "./client";
 
 export type {
@@ -20,12 +23,15 @@ export type {
   AiStatus,
   Answer,
   Assessment,
+  CompileResult,
   Conversation,
   Criteria,
   FieldImpact,
   FieldQuery,
   MessageRequest,
   ProposalV1,
+  StageEvent,
+  ValidationResult,
 };
 
 /** The deterministic business-impact review attached to a policy answer (`policyReview`). */
@@ -40,6 +46,19 @@ export interface Readiness {
   compilerAvailable: boolean;
   configured: boolean;
   models: unknown;
+  /**
+   * Execution permissions from the project server with the Docker runner (docs/ISOLATED_EXECUTION.md on
+   * feat/workspace-execution). Absent on servers without it; the UI then never claims isolation.
+   */
+  mode?: "isolated" | "reviewed-only" | "analysis";
+  dockerAvailable?: boolean;
+  isolatedRunnerOperational?: boolean;
+  nativeCompilerAvailable?: boolean;
+  reviewedSampleExecution?: boolean;
+  aiGeneratedExecution?: boolean;
+  standaloneCompilation?: boolean;
+  /** Why the isolated runner is not in use (a short code). */
+  reason?: string | null;
 }
 
 const BASE = "/ai/v1";
@@ -89,19 +108,37 @@ export const v1 = {
     query: FieldQuery,
     criteria: Criteria,
     decisions?: FieldDecision[],
+    reviewId?: string,
   ) =>
     post<PolicyReview & { draftCriteria?: Criteria }>(`${ws(workspaceId)}/lineage/review`, {
       revision,
       query,
+      reviewId,
       criteria,
       ...(decisions ? { decisions } : {}),
     }),
-  confirmCriteria: (workspaceId: string, revision: string, criteria: Criteria) =>
+  confirmCriteria: (workspaceId: string, revision: string, criteria: Criteria, reviewId?: string) =>
     post<{ criteriaId: string }>(`${ws(workspaceId)}/criteria`, {
       revision,
       confirmed: true,
+      reviewId,
       criteria,
     }),
+};
+
+/** The isolated runner's own routes; servers without it answer 404 and the UI does not offer them. */
+export const execution = {
+  /** Compiles the saved revision in the runner. Approves nothing. */
+  compile: (revision: string) =>
+    post<{ revision: string; ok: boolean; results: CompileResult[] }>("/execution/compile", {
+      revision,
+    }),
+  /**
+   * Runs unsaved edits (full file texts) against the saved revision in the runner. `confirmed` states that
+   * the person reviewed them. A preview only: it cannot be used to accept or approve anything.
+   */
+  preview: (revision: string, changes: Record<string, string>, intent: IntentSpec) =>
+    post<ValidationResult>("/execution/validate", { revision, confirmed: true, changes, intent }),
 };
 
 const EVENTS = new Set<AiEvent["event"]>([
