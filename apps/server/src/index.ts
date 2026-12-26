@@ -10,6 +10,7 @@ export {
   validate,
   type ValidationRequest,
   type ValidationResult,
+  type PartialRun,
   type StageEvent,
   type Verdict,
 } from "./characterize/harness.js";

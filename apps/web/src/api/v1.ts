@@ -135,10 +135,22 @@ export const execution = {
     }),
   /**
    * Runs unsaved edits (full file texts) against the saved revision in the runner. `confirmed` states that
-   * the person reviewed them. A preview only: it cannot be used to accept or approve anything.
+   * the person reviewed them. With `program`, only the jobs that this source file needs are run. A preview
+   * only: it cannot be used to accept or approve anything.
    */
-  preview: (revision: string, changes: Record<string, string>, intent: IntentSpec) =>
-    post<ValidationResult>("/execution/validate", { revision, confirmed: true, changes, intent }),
+  preview: (
+    revision: string,
+    changes: Record<string, string>,
+    intent: IntentSpec,
+    program?: string,
+  ) =>
+    post<ValidationResult>("/execution/validate", {
+      revision,
+      confirmed: true,
+      changes,
+      intent,
+      ...(program ? { program } : {}),
+    }),
 };
 
 const EVENTS = new Set<AiEvent["event"]>([

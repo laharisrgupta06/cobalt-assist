@@ -3,10 +3,11 @@
  * revision (POST /execution/compile), and test unsaved edits against it (POST /execution/validate).
  * Neither saves, accepts or approves anything.
  */
-import type { IntentSpec } from "@cobalt/core";
+import type { IntentSpec, ProgramTest } from "@cobalt/core";
 import { useState } from "react";
 import { execution, type AiStatus, type CompileResult } from "../api/v1";
 import { NOTHING, sameEdits, type Expectation } from "./ownEdits";
+import { keepOutputs, outputsOf } from "./programTest";
 import { isRefusal, validationError, type useValidation } from "./useValidation";
 
 export const OWN_EDITS_ID = "own-edits";
@@ -26,10 +27,15 @@ export function useRunner(
   edits: Record<string, string>,
   /** Edited files that are not in the saved project yet. The server tests only changes to saved files. */
   created: readonly string[] = [],
+  /** Programs that can be tested alone. Servers without this option do not send any list. */
+  tests?: readonly ProgramTest[],
 ) {
   const [compile, setCompile] = useState<SavedCompile | null>(null);
   // Kept here, not in the view, so it survives closing the sidebar to look at the results.
   const [expect, setExpect] = useState<Expectation>(NOTHING);
+  const [program, setProgram] = useState<string | null>(null);
+  // A saved change can take the chosen program away; the whole project is tested then.
+  const test = tests?.find((t) => t.file === program);
   const revision = status?.revision;
   const run = validation.latest(OWN_EDITS_ID);
 
@@ -54,7 +60,7 @@ export function useRunner(
     const out = await validation.track(
       { proposalId: OWN_EDITS_ID, source: "edits", summary: intent.description, changes },
       async () => {
-        const result = await execution.preview(revision, changes, intent);
+        const result = await execution.preview(revision, changes, intent, test?.file);
         return { result, diff: result.diff };
       },
     );
@@ -62,7 +68,16 @@ export function useRunner(
   };
 
   return {
-    catalogue: status?.catalogue ?? [],
+    /** The outputs that the chosen test compares. */
+    catalogue: outputsOf(status?.catalogue ?? [], test),
+    tests,
+    test,
+    /** Tests one program, or the whole project (null). */
+    choose: (file: string | null) => {
+      setProgram(file);
+      const next = tests?.find((t) => t.file === file);
+      if (next) setExpect((x) => keepOutputs(x, next.outputs));
+    },
     expect,
     setExpect,
     compile,

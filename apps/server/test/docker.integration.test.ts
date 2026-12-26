@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import request from "supertest";
-import { describe, it, expect, afterAll, beforeAll } from "vitest";
+import { describe, it, expect, afterAll, beforeAll, vi } from "vitest";
 import { projectApp } from "../src/workspace/projects.js";
 import { inSandbox, probe } from "../src/cobc/docker.js";
 import { testEnv } from "./helpers.js";
@@ -18,7 +18,12 @@ describe.skipIf(!image)("real isolated Docker engine", () => {
   beforeAll(() => {
     prior = list();
   });
-  afterAll(() => expect(list().filter((id) => !prior.includes(id))).toEqual([]));
+  // Other test files run containers at the same time and remove their own; a real leftover stays.
+  afterAll(async () => {
+    const seen = list().filter((id) => !prior.includes(id));
+    const left = () => list().filter((id) => seen.includes(id));
+    await vi.waitFor(() => expect(left()).toEqual([]), { timeout: 30000, interval: 500 });
+  }, 40000);
   it("checks effective restrictions, distinct containers and cleanup", async () => {
     expect(await probe(image)).toMatchObject({ isolatedRunnerOperational: true });
     await inSandbox(image!, (one) =>

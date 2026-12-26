@@ -11,10 +11,12 @@ import { join } from "node:path";
 import {
   analyzeRepo,
   boundaryRecords,
+  builtSources,
   classify,
   collectThresholds,
   compareRecords,
   compareReport,
+  jobFor,
   unifiedDiff,
   type BoundaryRecord,
   type Counts,
@@ -60,11 +62,27 @@ export interface ValidationRequest {
   source: "manual" | "patch" | "ai";
   label: string;
   request?: string;
+  /** Test only the job steps that this program's source file needs. For previews: it proves less. */
+  program?: string;
+}
+
+/** What a run left out, when it tested one program instead of the whole project. */
+export interface PartialRun {
+  /** The program's source file and PROGRAM-ID. */
+  file: string;
+  name: string;
+  steps: string[];
+  /** Job steps that did not run. */
+  skipped: string[];
+  /** Changed files that no program in this run was built from. */
+  untested: string[];
 }
 
 export interface ValidationResult {
   executionMode?: "docker" | "native";
   runId: string;
+  /** Present only when part of the job was left out; absent means the whole project was tested. */
+  only?: PartialRun;
   impact?: Proposal["impact"];
   model?: Proposal["meta"];
   approval?: { at: string; acknowledged: boolean };
@@ -106,10 +124,18 @@ interface ParagraphCoverage {
   total: number;
   missed: string[];
 }
-function coverage(dir: string, ws: Workspace, visited: Set<string>): ParagraphCoverage {
-  const names = analyzeRepo(sourceFiles(dir), ws.manifest).programs.flatMap((p) =>
-    p.proc.paragraphs.map((x) => x.id),
-  );
+function coverage(
+  dir: string,
+  ws: Workspace,
+  visited: Set<string>,
+  partial: boolean,
+): ParagraphCoverage {
+  const { programs } = analyzeRepo(sourceFiles(dir), ws.manifest);
+  // A program that a partial run never built was left out on purpose; it is not a gap in the coverage.
+  const built = builtSources({ programs }, ws.manifest);
+  const names = programs
+    .filter((p) => !partial || built.has(p.model.file))
+    .flatMap((p) => p.proc.paragraphs.map((x) => x.id));
   const missed = names.filter((name) => !visited.has(name.toUpperCase()));
   return { hit: names.length - missed.length, total: names.length, missed };
 }
@@ -171,7 +197,10 @@ async function validateRun(
   run: ReturnType<WorkspaceManager["newRun"]>,
 ): Promise<ValidationResult> {
   const { cfg, boxes } = deps;
-  const ws = req.workspace;
+  const job = req.program ? jobFor(req.workspace.manifest, req.program) : undefined;
+  if (req.program && !job) throw new Error(`No job step runs ${req.program}`);
+  const partial = !!job?.skipped.length;
+  const ws = partial ? { ...req.workspace, manifest: job!.manifest } : req.workspace;
   const stages: StageEvent[] = [];
   const emit = (e: StageEvent): void => {
     stages.push(e);
@@ -229,6 +258,17 @@ async function validateRun(
       result.diff += unifiedDiff(rel, before, content);
     }
     writeFileSync(join(run.dir, "intent.json"), JSON.stringify(req.intent, null, 2));
+    if (partial) {
+      const after = analyzeRepo(sourceFiles(candDir), ws.manifest);
+      const built = builtSources(after, ws.manifest);
+      result.only = {
+        file: req.program!,
+        name: after.programs.find((p) => p.model.file === req.program)?.model.programId ?? "",
+        steps: job!.steps,
+        skipped: job!.skipped,
+        untested: result.changedFiles.filter((f) => !built.has(f)),
+      };
+    }
   });
 
   // 2. Static safety check before any candidate code runs.
@@ -331,8 +371,8 @@ async function validateRun(
 
   if (baseRun.visited.size && candRun.visited.size) {
     result.coverage = {
-      baseline: coverage(baseDir, ws, baseRun.visited),
-      candidate: coverage(candDir, ws, candRun.visited),
+      baseline: coverage(baseDir, ws, baseRun.visited, partial),
+      candidate: coverage(candDir, ws, candRun.visited, partial),
     };
   }
   // 6. Compare outputs and classify against the intent.

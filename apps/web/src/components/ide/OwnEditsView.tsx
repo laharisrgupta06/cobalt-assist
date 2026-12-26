@@ -6,10 +6,12 @@ import { FlaskConical } from "lucide-react";
 import { useState } from "react";
 import { intentOf } from "../../ide/ownEdits";
 import { resultOf, savedCodeBroken } from "../../ide/execution";
+import { leftOut, testPlan } from "../../ide/programTest";
 import type { Runner } from "../../ide/useRunner";
 import { Button } from "../../ui/Button";
 import { Spinner } from "../../ui/Feedback";
 import { ExpectationFields } from "./ExpectationFields";
+import { TestScope } from "./TestScope";
 import { RanInBadge, VerdictBadge } from "./VerdictBadge";
 
 interface Props {
@@ -25,6 +27,8 @@ export function OwnEditsView({ runner: r, files, onCompare, onResults }: Props) 
   const [reviewed, setReviewed] = useState(false);
   const { intent, problem } = intentOf(r.expect, r.catalogue);
   const run = r.run;
+  const only = resultOf(run)?.only;
+  const unusable = !!r.test && !!testPlan(r.test, files).problem;
   return (
     <section
       aria-label="Test your edits"
@@ -51,6 +55,9 @@ export function OwnEditsView({ runner: r, files, onCompare, onResults }: Props) 
               </li>
             ))}
           </ul>
+          {r.tests ? (
+            <TestScope tests={r.tests} value={r.test} files={files} onChange={r.choose} />
+          ) : null}
           <ExpectationFields value={r.expect} catalogue={r.catalogue} onChange={r.setExpect} />
           <label className="flex items-start gap-2 border-t border-rule pt-2 text-xs text-ink">
             <input
@@ -66,7 +73,7 @@ export function OwnEditsView({ runner: r, files, onCompare, onResults }: Props) 
             variant={run?.status === "done" && !r.outdated ? "secondary" : "primary"}
             icon={FlaskConical}
             loading={run?.status === "running"}
-            disabled={!intent || !reviewed || r.created.length > 0}
+            disabled={!intent || !reviewed || unusable || r.created.length > 0}
             onClick={() => {
               if (!intent) return;
               // Each run needs its own review: the edits may change before the next one.
@@ -108,6 +115,7 @@ export function OwnEditsView({ runner: r, files, onCompare, onResults }: Props) 
           {run.error}
         </p>
       ) : null}
+      {only ? <p className="text-xs text-warn">{leftOut(only)}</p> : null}
       {run && savedCodeBroken(resultOf(run)) ? (
         <p className="text-xs text-ink-3">
           Your edits were not compiled: there is nothing to compare them with until the saved code
