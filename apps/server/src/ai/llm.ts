@@ -44,10 +44,22 @@ export interface LlmMeta {
 
 export class LlmUnavailableError extends Error {}
 
+/** A well-formed answer that the server's own checks refused. */
+class RefusedAnswer extends ProviderError {
+  constructor(readonly reason: string) {
+    super("invalid_output", "schema validation failed: " + reason);
+  }
+}
+
 export function parseStructured(raw: string): unknown {
   const text = raw.trim();
   const fenced = /^\x60{3}(?:json)?\s*\n([\s\S]*?)\n\x60{3}$/i.exec(text);
   return JSON.parse(fenced?.[1] ?? text);
+}
+/** The same request with the reason the previous model's answer was refused, so the next can avoid it. */
+export function withCorrection(req: ChatRequest, reason: string): ChatRequest {
+  const content = `Another model's answer to this request was refused by the server's checks: ${reason}. Answer the request again without that fault.`;
+  return { ...req, messages: [...req.messages, { role: "user", content }] };
 }
 export class LlmService {
   activity?: { model: string; cached: boolean; waitingUntil?: number };
@@ -76,7 +88,10 @@ export class LlmService {
   private async run<T>(
     req: ChatRequest,
     opts: CallOptions,
-    attempt: (model: string) => Promise<{ value: T; text: string; usage?: Usage }>,
+    attempt: (
+      model: string,
+      req: ChatRequest,
+    ) => Promise<{ value: T; text: string; usage?: Usage }>,
     schemaName?: string,
   ): Promise<{ value: T; text: string; meta: LlmMeta; fromCache?: string }> {
     if (!this.provider)
@@ -118,7 +133,8 @@ export class LlmService {
         },
       };
     }
-    const tokens = this.estimate(req);
+    let sent = req;
+    let tokens = this.estimate(sent);
     const tried = new Set<string>();
     // Qwen repeatedly returned HTTP 400 json_validate_failed in strict mode.
     // Leave it available for streams, explicit selection and JSON object mode.
@@ -181,7 +197,7 @@ export class LlmService {
       const begin = performance.now(),
         priorLocal = (timing?.parse ?? 0) + (timing?.validation ?? 0);
       try {
-        const r = await attempt(model);
+        const r = await attempt(model, sent);
         if (r.usage?.inputTokens && r.usage.outputTokens)
           settle(r.usage.inputTokens + r.usage.outputTokens);
         req.signal?.throwIfAborted();
@@ -232,6 +248,14 @@ export class LlmService {
           ].includes(String(category)),
         });
         attempts.push({ model, outcome: e.kind });
+        if (e instanceof RefusedAnswer) {
+          const corrected = withCorrection(req, e.reason);
+          // Near the per-minute budget the plain request is still better than none.
+          if (this.governor.fits(this.estimate(corrected))) {
+            sent = corrected;
+            tokens = this.estimate(sent);
+          }
+        }
         if (
           category === "invalid_schema" ||
           category === "provider_tokens" ||
@@ -273,7 +297,7 @@ export class LlmService {
     onDelta: (text: string) => void,
   ): Promise<{ text: string; meta: LlmMeta }> {
     const provider = this.provider;
-    const r = await this.run<string>(req, opts, async (model) => {
+    const r = await this.run<string>(req, opts, async (model, req) => {
       if (!provider) throw new LlmUnavailableError("no provider");
       const trace = traces.getStore(),
         start = performance.now();
@@ -320,7 +344,7 @@ export class LlmService {
     const r = await this.run<T>(
       req,
       opts,
-      async (model) => {
+      async (model, req) => {
         if (!provider) throw new LlmUnavailableError("no provider");
         const out = await provider.completeJson(model, req, schema);
         this.governor.observe(model, out.rate);
@@ -337,9 +361,10 @@ export class LlmService {
             ...(out.usage ? { usage: out.usage } : {}),
           };
         } catch (err) {
-          throw new ProviderError(
-            "invalid_output",
-            `schema validation failed: ${err instanceof Error && "status" in err ? err.message.slice(0, 120) : "invalid fields or unsupported expression"}`,
+          throw new RefusedAnswer(
+            err instanceof Error && "status" in err
+              ? err.message.slice(0, 160)
+              : "invalid fields or unsupported expression",
           );
         }
       },

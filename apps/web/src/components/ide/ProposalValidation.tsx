@@ -20,6 +20,8 @@ interface Props {
   block: string | null;
   /** How many times the AI has already repaired this proposal, as counted by the server. */
   repairs: number;
+  /** The server found a changed number in a VALUE clause, so a repair can be limited to one number. */
+  numberRepair: boolean;
   canAccept: boolean;
   accepting: boolean;
   busy: boolean;
@@ -105,7 +107,7 @@ export function ProposalValidation(p: Props) {
           >
             Ask AI to repair
           </Button>
-          {a.business === "failed" ? (
+          {a.business === "failed" && p.numberRepair ? (
             <Button size="sm" variant="ghost" disabled={p.busy} onClick={() => p.onRepair(true)}>
               Repair one number only
             </Button>

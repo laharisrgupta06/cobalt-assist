@@ -9,6 +9,9 @@ import { selection } from "./grounding.js";
 import type { Draft, MessageRequest } from "./contracts.js";
 import { impactSummary } from "./tasks/change.js";
 import { legacyIntent, type Criteria, type Assessment } from "./criteria.js";
+import { quotedEnd, withoutLineNumbers } from "./anchors.js";
+import { canRepairNumber } from "./literal.js";
+import { looseText } from "./repair.js";
 import type { Services } from "../services.js";
 
 export const editsZ = z.strictObject({
@@ -40,6 +43,8 @@ export interface ProposalV1 extends Draft {
   history: string[];
   semantic: ReturnType<typeof semanticChanges>;
   impact: ReturnType<typeof impactSummary>;
+  /** A repair limited to one number (`repairMode: "numeric_literal"`) has a number to choose from. */
+  numberRepair?: boolean;
   validation?: Assessment;
   selection?: MessageRequest["selection"];
   filePath?: string;
@@ -127,18 +132,29 @@ export function draft(
         e.startLine === 1 && e.endLine === 0 && !e.originalText,
         "Use insertion for new files",
       );
-    if (range && e.file === range.file)
+    const inSelection = () =>
       requireValid(
-        e.startLine >= range.start && e.startLine <= range.end + 1 && e.endLine <= range.end,
+        !range ||
+          e.file !== range.file ||
+          (e.startLine >= range.start && e.startLine <= range.end + 1 && e.endLine <= range.end),
         "Edit outside selected lines",
       );
+    inSelection();
+    // Models sometimes copy the prompt's line numbers, or count the lines they quote wrongly.
+    e.originalText = withoutLineNumbers(e.originalText.replace(/\r\n/g, "\n"));
+    e.replacement = withoutLineNumbers(e.replacement.replace(/\r\n/g, "\n"));
+    const end = quotedEnd(lines, e.startLine, e.originalText);
+    if (end !== undefined && end !== e.endLine) {
+      e.endLine = end;
+      inSelection();
+    }
     requireValid(
       !e.replacement.includes("\u0000") &&
         !e.replacement.split("\n").some((line) => /^.{6}-/.test(line) && line.length > 72),
       "Invalid continuation or NUL",
     );
     const actual = lines.slice(e.startLine - 1, e.endLine).join("\n");
-    const supplied = e.originalText.replace(/\r\n/g, "\n");
+    const supplied = e.originalText;
     if (
       actual !== supplied &&
       parent?.edits.some(
@@ -168,10 +184,9 @@ export function draft(
                 /^ *[A-Za-z0-9]/.test(given[i]!) &&
                 line.trim() === given[i]!.trim()),
           )),
-      "Anchor mismatch at " + e.file + " line " + e.startLine,
+      `Anchor mismatch at ${e.file} line ${e.startLine}: originalText is not an exact copy of lines ${e.startLine}-${e.endLine}`,
     );
     e.originalText = actual;
-    e.replacement = e.replacement.replace(/\r\n/g, "\n");
     const replacements = e.replacement.split("\n");
     if (replacements.length === expected.length)
       e.replacement = replacements.map((line, i) => alignRename(expected[i]!, line)).join("\n");
@@ -200,7 +215,16 @@ export function draft(
     diff += unifiedDiff(f, original, changes[f]!);
   }
   const hash = digest(Object.entries(changes).sort());
-  requireValid(!parent?.history.includes(hash), "Repeated proposal");
+  // A repair that only moves spaces or line breaks would fail the same way.
+  const loose = digest(
+    Object.entries(changes)
+      .map(([f, text]) => [f, looseText(text)])
+      .sort(),
+  );
+  requireValid(
+    !parent?.history.includes(hash) && !(repair && parent?.history.includes(loose)),
+    "Repeated proposal: this is the code that already failed",
+  );
   const a = s.repo.analysis;
   const seeds = body.edits.flatMap((e) => [
     ...seedsForLines(a.graph, e.file, [e.startLine, e.endLine]),
@@ -228,43 +252,10 @@ export function draft(
     impact: impactSummary(analyzeImpact(a.graph, seeds, a.hazards)),
     semantic: semanticChanges(a, changes),
     status: "pending",
+    numberRepair: canRepairNumber(body.edits),
     parentId: parent?.id,
-    history: [...(parent?.history ?? []), hash],
+    history: [...(parent?.history ?? []), hash, loose],
     repairs: (parent?.repairs ?? 0) + Number(repair),
     requiredValidation: ["compile", "regression", ...(criteria.rules.length ? ["assertions"] : [])],
-  };
-}
-export function failureEvidence(v: Assessment) {
-  const r = v.result;
-  return {
-    verdict: v.verdict,
-    diagnostics: r.compile.candidate.filter((x) => !x.ok).map((x) => x.stderr.slice(0, 800)),
-    runs: r.runs.candidate.filter((x) => x.exitCode !== 0).map((x) => x.stderr.slice(0, 400)),
-    failures: v.assertions
-      .filter((x) => x.status !== "passed")
-      .slice(0, 3)
-      .map(({ id, key, field, expected, actual, difference, status }) => ({
-        id,
-        key,
-        field,
-        expected,
-        actual,
-        difference,
-        status,
-      })),
-    regression: r.characterization?.datasets.flatMap((d) =>
-      d.records
-        .filter((x) => ["missing-expected", "unexpected"].includes(x.classification))
-        .slice(0, 3)
-        .map((x) => ({
-          dataset: d.dataset,
-          key: x.key,
-          classification: x.classification,
-          fields: x.unexpectedFields,
-          values: x.diffs.slice(0, 2),
-        })),
-    ),
-    safety: r.safety.slice(0, 5),
-    coverage: v.coverage.slice(0, 6),
   };
 }

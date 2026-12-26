@@ -2,7 +2,8 @@ import { it, expect } from "vitest";
 import { testEnv } from "./helpers.js";
 import { createServices } from "../src/index.js";
 import { FakeProvider } from "./fake-provider.js";
-import { resolveSnippets, schema } from "../src/ai/assistant.js";
+import { schema } from "../src/ai/assistant.js";
+import { resolveSnippets } from "../src/ai/snippets.js";
 import { auditSchema, classifyError, sanitized } from "../src/ai/diagnostics.js";
 import {
   targets,

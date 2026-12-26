@@ -15,7 +15,7 @@ tests, "live" means a fresh model call, not a cached one.
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | IDE shell                   | Explorer, search, tabs, editable working copies, bottom panel, assistant, shortcuts, context menu                                                                                                                                                                                                                                                                                                                                         | 21 Dec                                                                                                                |
 | Inline edit (Ctrl+K)        | Select code → prompt → red/green preview → Apply locally (Alt+Enter, one undo step), Reject (Esc), Revise, Full diff                                                                                                                                                                                                                                                                                                                      | 22 Dec                                                                                                                |
-| Proposal lifecycle          | **Validate** → verdict + separate compiler / regression / business-rule badges → **Ask AI to repair** (optionally "one number only", `repairMode: numeric_literal`) → **Accept validated change** (server accept with `runId`, after an explicit confirmation) → files re-read from the server                                                                                                                                            | Validate and Accept: yes. Repair: not run live (see below)                                                            |
+| Proposal lifecycle          | **Validate** → verdict + separate compiler / regression / business-rule badges → **Ask AI to repair** (optionally "one number only", `repairMode: numeric_literal`) → **Accept validated change** (server accept with `runId`, after an explicit confirmation) → files re-read from the server                                                                                                                                            | Yes, including both repair buttons (26 Dec, see below)                                                                |
 | Validation outputs          | Bottom panel tabs filled from the returned `ValidationResult` / `Assessment`, verbatim: Compiler (both builds, commands, diagnostics, logs), Execution (job steps, exit codes, coverage), Tests (sample and boundary inputs, thresholds), Comparison (record-by-record differences with classification), Validation log (verdict, verification, assertions, coverage gaps, stages). Candidate `cobc` diagnostics also appear in Problems. | yes                                                                                                                   |
 | Working copy                | Unsynced local edits are marked in Changes, the status bar and the assistant. Validation is blocked when the proposal's files have local edits. `/readiness` drives an "AI paused: server copy changed" indicator after accept. A confirmed **Reset server working copy** keeps browser edits.                                                                                                                                            | yes                                                                                                                   |
 | Phase 3 stream              | `waiting_for_rate_limit` (countdown, Stop stays available); completed text replaces streamed tokens; `verification` badge; `timings`; `clarification`; `scopeExpansionRequired` with selectable `suggestedTargets` sent as `targets` in a fresh message; 422 `invalid_output` message that keeps the selection                                                                                                                            | Verification, timings, rate-limit wait and scope expansion: yes. Clarification and `invalid_output`: unit-tested only |
@@ -305,6 +305,36 @@ Fixed after this run:
 - **Revise** with one sentence naming the mistake passed in Docker (83 of 83 unchanged). Nothing was accepted.
 - After two repairs the server refuses a third, so the bar now hides the repair buttons and points to Revise.
 
+### AI reliability (26 Dec, `fix/ai-reliability`)
+
+What changed, all in `apps/server/src/ai/`:
+
+- **Refused changes.** Two copying mistakes in the model's answer are corrected: line numbers copied from the prompt, and
+  a wrong end line when the quoted lines are exact. The start line is never moved, and other text is still refused.
+- **Second model.** When an answer is refused, the next model is told why. This adds no call.
+- **Repairs.** The prompt shows the changed lines and says that measured failures outrank the wording of the request. A
+  repair that only changes spacing is refused. The limit of two repairs and all validation checks are unchanged.
+- **Source labels.** "(S1, S2)", "S4 lines 41-50" and "[[S8-S11]]" are now read as sources. Every source is still
+  checked. A label that was never supplied adds a warning.
+- **Repair one number only.** It worked only for changes made to approved line ranges, which the UI rarely sends, so the
+  button would usually have failed. It now works for any changed number in a `VALUE` clause, and is shown only then
+  (`numberRepair` on the proposal).
+
+Live results (Groq, Docker, temporary copy of the samples):
+
+| Check                                   | Before      | After                                                               |
+| --------------------------------------- | ----------- | ------------------------------------------------------------------- |
+| The same 8 change requests              | 7 of 8      | 7 of 8. The one refused before now passes; another did not compile. |
+| `FORM16` repair that kept the mistake   | 0 of 3      | 3 of 3                                                              |
+| Repairs of 4 planted or replayed faults | not run     | 4 of 4 (3 Payroll, 1 Banking)                                       |
+| Repair one number only                  | never tried | 2 of 2 (0.36 to 0.35 through the API, 0.33 to 0.32 in the UI)       |
+| Explanations citing only real sources   | 3 of 4      | 6 of 6 (5 Payroll, 1 Banking)                                       |
+
+- The change that did not compile used `ADD A TO B TO C GIVING D`. The compiler caught it, and one repair fixed it.
+- These are small samples, and the AI still makes mistakes. Validation decides, and a person reads the diff.
+- A question sent through the API without `filePath` can still get an answer that misses the program's own logic. The UI
+  attaches the program that a question names.
+
 ## Checks
 
 - `tsc --noEmit` passes at the root and in `apps/web`. Prettier passes.
@@ -342,8 +372,9 @@ Fixed after this run:
   use the whole `LLM_MAX_OUTPUT_EXPLAIN` (1200) instead of a fixed 750 tokens (`ai/assistant.ts`). "What does it read
   and write?" is now sent as `/explain`, because the server read "write" as a request for new code. Checked with 4 live
   questions on Payroll: right program and complete every time. 3 of 4 had verified sources; the other used bare
-  labels, "(S1)", which is still open (see "Bare labels" below).
+  labels, "(S1)", since fixed (see "AI reliability" above).
 - 26 Dec: 513 tests pass, 2 skipped, after that change.
+- 26 Dec, AI reliability: 528 tests pass, 2 skipped. Types, Prettier, the web build and `demo:verify` pass.
 - `pnpm --filter @cobalt/web build` succeeds.
 
 ## Outstanding requirements
@@ -368,17 +399,15 @@ Fixed after this run:
 1. ~~Policy without roots~~ **Done in the UI:** `scope` is sent automatically when files are known.
 2. ~~Conversation persistence~~ **Done** in Phase 5C: proposals, criteria and policy reviews are stored, and the UI
    restores them.
-3. **Three AI fixes still needed** (live check, 24 Dec evening). `PIC` alignment and vague policies are fixed.
+3. **Two AI fixes still needed** (live check, 24 Dec evening). `PIC` alignment and vague policies are fixed.
    - **Inserting a line:** `targetPrompt` in `ai/constrained.ts` says "Do not add terminators, enclosing statements or
      comments", which is the likely reason the model asks for a wider scope instead.
    - **Vague edits:** the edit output has no clarification field, only `scopeExpansionRequired`. Placeholders such as
      `<NEW-RATE>` could also be refused.
-   - **Bare labels:** `resolveSnippets` in `ai/assistant.ts` matches only bracketed labels, not "S2" or
-     "S4 lines 41-50".
+   - ~~**Bare labels**~~ **Done** in `ai/snippets.ts`.
 4. **Optional:** an explicit fixture flag in `meta`, and a `reviewId` for reviews from `POST /lineage/review` without one.
 
 ### Frontend still to do
 
-- **Not yet run live from the UI:** the numeric-literal repair ("Repair one number only").
 - **Deferred by agreement:** the size of `IdeApp.tsx` (about 400 lines) and unused hook cleanup.
 - **Mocks:** none exist. Every screen uses the real backend, or says that a backend route is missing.
