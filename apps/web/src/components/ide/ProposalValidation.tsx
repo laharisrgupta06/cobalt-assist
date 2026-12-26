@@ -11,10 +11,15 @@ import { Button } from "../../ui/Button";
 import { Spinner } from "../../ui/Feedback";
 import { CheckBadges, RanInBadge, VerdictBadge } from "./VerdictBadge";
 
+/** The server's default AI_MAX_REPAIRS. A server with a lower limit still refuses the request itself. */
+const MAX_REPAIRS = 2;
+
 interface Props {
   run: ValidationRun | undefined;
   execution: Execution;
   block: string | null;
+  /** How many times the AI has already repaired this proposal, as counted by the server. */
+  repairs: number;
   canAccept: boolean;
   accepting: boolean;
   busy: boolean;
@@ -33,6 +38,7 @@ export function ProposalValidation(p: Props) {
   const failed = a && a.verdict !== "pass";
   const block = p.execution.block ?? p.block;
   const refused = run?.status === "refused";
+  const repairable = p.repairs < MAX_REPAIRS;
   return (
     <div className="mt-1.5 space-y-1 border-t border-accent/30 pt-1.5 text-xs">
       <div className="flex flex-wrap items-center gap-2">
@@ -88,7 +94,7 @@ export function ProposalValidation(p: Props) {
           This evidence was saved earlier. Validate again before accepting.
         </p>
       ) : null}
-      {failed ? (
+      {failed && repairable ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
@@ -146,8 +152,9 @@ export function ProposalValidation(p: Props) {
         )
       ) : failed ? (
         <p className="text-ink-3">
-          The server accepts only a run with a passing verdict. Repair, revise or reject this
-          proposal.
+          {repairable
+            ? "The server accepts only a run with a passing verdict. Repair, revise or reject this proposal."
+            : "The AI has used both repairs and this change still fails. Press Revise and say what is wrong, or reject it."}
         </p>
       ) : null}
     </div>

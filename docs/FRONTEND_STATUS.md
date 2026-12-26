@@ -299,6 +299,12 @@ Fixed after this run:
 - Code in chat answers was dark on dark until a file had been opened.
 - The message box was squashed when the page loaded with the AI panel hidden.
 
+**Repair, live from the UI (`FORM16`, off-by-one loop test, 8 of 83 outputs changed):**
+
+- **Ask AI to repair** ran, but all three live repairs kept the wrong comparison. Every run blocked the change.
+- **Revise** with one sentence naming the mistake passed in Docker (83 of 83 unchanged). Nothing was accepted.
+- After two repairs the server refuses a third, so the bar now hides the repair buttons and points to Revise.
+
 ## Checks
 
 - `tsc --noEmit` passes at the root and in `apps/web`. Prettier passes.
@@ -317,6 +323,20 @@ Fixed after this run:
 - 25 Dec: all 484 tests pass in one run with a 30 s timeout and 4 workers. Web: 206, 16 of them new in
   `test/runner.test.ts`; the same 206 pass in the trial merge. Root and web `tsc`, Prettier (changed files) and the
   web build pass. In the trial merge with Docker on, the runner's own Docker suites also passed (20 tests).
+- 26 Dec, control-by-control check of the IDE in the browser (both samples, dark and light, 390 to 1440 px wide). Fixed:
+  - **Map:** double-click opens the file (it zoomed instead), line labels show on hover, the details card stays off the
+    clicked box, the zoom buttons no longer cover boxes.
+  - **Impact of a program** now covers all of its lines. A program id alone reaches only itself in the analyser, so the
+    IDE sends the file and its lines with it (`wholeProgram` in `impactView.ts`).
+  - **Field lineage** draws its boxes, stays inside its panel and is still there after opening a source.
+  - **Panels** can no longer be dragged until the editor disappears (`fitPanels`); the active tab scrolls into view;
+    the impact list and dictionary fit a narrow sidebar; the title bar fits a phone.
+  - **Others:** `cobalt.json` opens without worker errors, the project picker says what the server can run, and Ctrl+S
+    straight after typing saves that letter too.
+- 26 Dec, 8 live AI changes on Payroll, each compiled and run in the Docker runner: 7 were right (6 left all 83 results
+  unchanged; the tax-deduction change altered 79 of them, as intended). One returned no change: the server refused
+  the answer because its anchor did not match (`invalid_output`).
+- 26 Dec: 508 tests pass, 2 skipped. Types, Prettier and the web build pass.
 - `pnpm --filter @cobalt/web build` succeeds.
 
 ## Outstanding requirements
@@ -352,6 +372,6 @@ Fixed after this run:
 
 ### Frontend still to do
 
-- **Not yet run live from the UI:** repair, including the numeric-literal mode. A repair passed live through the API.
+- **Not yet run live from the UI:** the numeric-literal repair ("Repair one number only").
 - **Deferred by agreement:** the size of `IdeApp.tsx` (about 400 lines) and unused hook cleanup.
 - **Mocks:** none exist. Every screen uses the real backend, or says that a backend route is missing.

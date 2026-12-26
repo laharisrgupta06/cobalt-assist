@@ -1,7 +1,14 @@
 /**
  * Pure projections of an impact result onto the editor and the map (unit-tested in test/ui.test.ts).
  */
-import type { GraphData, Hazard, ImpactResponse, LabelledStep, RepoInfo } from "./api/types";
+import type {
+  GraphData,
+  Hazard,
+  ImpactRequest,
+  ImpactResponse,
+  LabelledStep,
+  RepoInfo,
+} from "./api/types";
 import type { MapHighlight } from "./components/GraphView";
 import { directIds } from "./components/map/graphModel";
 
@@ -12,6 +19,25 @@ export function seedIdFor(repo: RepoInfo | null, file: string | null): string | 
   if (p) return `program:${p.id}`;
   const c = repo.copybooks.find((x) => x.file === file);
   return c ? `copybook:${c.name.toUpperCase()}` : null;
+}
+
+/**
+ * A program on its own has nothing downstream in the graph: impact flows from its fields, files and
+ * paragraphs. So a request for one program also names all of its lines, which the analyser turns into those
+ * seeds. Anything else, or a program whose source cannot be read, is sent as it is.
+ */
+export async function wholeProgram(
+  request: ImpactRequest,
+  repo: RepoInfo | null,
+  read: (path: string) => Promise<string>,
+): Promise<ImpactRequest> {
+  const [id, ...more] = request.seeds ?? [];
+  const program = more.length ? undefined : repo?.programs.find((p) => `program:${p.id}` === id);
+  if (!program || request.lines) return request;
+  const text = await read(program.file).catch(() => null);
+  if (text === null) return request;
+  const lines = text.split("\n").map((_, i) => i + 1);
+  return { ...request, file: program.file, lines };
 }
 
 /** Lines of `file` touched by the impact result (paragraphs, data items, FDs; not whole units). */

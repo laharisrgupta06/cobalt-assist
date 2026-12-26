@@ -3,8 +3,7 @@
  * tracer (search a data item → impact on the map and its lineage underneath).
  */
 import type { GraphData, GraphNode, Hazard, SearchHit } from "../../api/types";
-import type { AiStatus } from "../../api/v1";
-import { useFieldTrace } from "../../ide/useFieldTrace";
+import type { useFieldTrace } from "../../ide/useFieldTrace";
 import type { Theme } from "../../theme/palette";
 import { Pending } from "../../ui/Feedback";
 import { GraphView, type MapHighlight } from "../GraphView";
@@ -16,14 +15,15 @@ interface Props {
   hazards: Hazard[];
   theme: Theme;
   largeText: boolean;
-  status: AiStatus | null;
+  /** Held by the IDE, so a trace survives opening a file and coming back. */
+  trace: ReturnType<typeof useFieldTrace>;
   onNode: (n: GraphNode) => void;
   onImpact: (label: string, seeds: string[]) => void;
   onOpen: (file: string, line: number) => void;
 }
 
 export function IdeGraph(p: Props) {
-  const F = useFieldTrace(p.status);
+  const F = p.trace;
   if (!p.graph)
     return (
       <div className="p-4">

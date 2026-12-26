@@ -1,7 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import type { LabelledEntry, Origin } from "../../api/types";
 import { StatusCell } from "../../ui/Chart";
-import { ChartTable, row } from "./ChartTable";
+import { ChartTable, place, row } from "./ChartTable";
 import { WhyPath } from "./WhyPath";
 export function Group({
   hazardous,
@@ -41,7 +41,7 @@ export function Group({
                 </StatusCell>
               </span>
 
-              <span className="truncate font-mono text-sm text-ink">
+              <span className="min-w-0 font-mono text-sm wrap-anywhere text-ink">
                 {e.label}
                 {e.program && e.kind !== "program" ? (
                   <span className="text-ink-3"> · {e.program}</span>
@@ -51,7 +51,7 @@ export function Group({
                 <button
                   type="button"
                   onClick={() => e.origin && onJump(e.origin)}
-                  className="inline-flex min-h-6 items-center shrink-0 font-mono text-xs text-accent hover:underline"
+                  className={`inline-flex min-h-6 items-center font-mono text-xs text-accent hover:underline ${place}`}
                 >
                   {e.origin.file.split("/").pop()}:{e.origin.line}
                 </button>

@@ -69,7 +69,7 @@ export function DataDictionary({
       <button
         type="button"
         onClick={() => onJump(o)}
-        className="inline-flex min-h-6 items-center font-mono text-accent hover:underline"
+        className="inline-flex min-h-6 max-w-full items-center text-left font-mono wrap-anywhere text-accent hover:underline"
       >
         {o.file}:{o.line}
       </button>
