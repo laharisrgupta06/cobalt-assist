@@ -40,6 +40,48 @@ export function openTab(tabs: readonly string[], active: string | null, t: Tab):
   return next;
 }
 
+/** The tabs after a file was renamed (`to` is its new path) or deleted (`to` is null). */
+export function retargetTabs(
+  tabs: readonly string[],
+  active: string | null,
+  from: string,
+  to: string | null,
+): { tabs: string[]; active: string | null } {
+  let now = { tabs: [...tabs], active };
+  for (const id of tabs) {
+    const t = parseTabId(id);
+    if (!t || !("path" in t) || t.path !== from) continue;
+    if (to === null) now = closeTab(now.tabs, now.active, id);
+    else {
+      const next = tabId({ ...t, path: to });
+      now = {
+        tabs: now.tabs.map((x) => (x === id ? next : x)),
+        active: now.active === id ? next : now.active,
+      };
+    }
+  }
+  return now;
+}
+
+/**
+ * The tabs without files that no longer exist (deleted, undone, or gone after a restore). Reviews stay: the
+ * AI may propose a file that does not exist yet.
+ */
+export function closeMissing(
+  tabs: readonly string[],
+  active: string | null,
+  exists: (path: string) => boolean,
+): { tabs: string[]; active: string | null } {
+  return tabs.reduce(
+    (now, id) => {
+      const t = parseTabId(id);
+      const gone = (t?.kind === "file" || t?.kind === "diff") && !exists(t.path);
+      return gone ? closeTab(now.tabs, now.active, id) : now;
+    },
+    { tabs: [...tabs], active },
+  );
+}
+
 /** Close `id`; returns the remaining tabs and the tab to activate (its right neighbour, else left). */
 export function closeTab(
   tabs: readonly string[],

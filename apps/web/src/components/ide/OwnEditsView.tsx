@@ -66,7 +66,7 @@ export function OwnEditsView({ runner: r, files, onCompare, onResults }: Props) 
             variant={run?.status === "done" && !r.outdated ? "secondary" : "primary"}
             icon={FlaskConical}
             loading={run?.status === "running"}
-            disabled={!intent || !reviewed}
+            disabled={!intent || !reviewed || r.created.length > 0}
             onClick={() => {
               if (!intent) return;
               // Each run needs its own review: the edits may change before the next one.
@@ -76,6 +76,12 @@ export function OwnEditsView({ runner: r, files, onCompare, onResults }: Props) 
           >
             {run && run.status !== "running" ? "Test edits again" : "Test edits"}
           </Button>
+          {r.created.length ? (
+            <p className="text-xs text-warn">
+              {r.created.join(", ")} {r.created.length > 1 ? "are new files" : "is a new file"} that
+              is not saved yet. Only edits to saved files can be tested here: use Save all first.
+            </p>
+          ) : null}
           {problem ? <p className="text-xs text-warn">{problem}</p> : null}
         </>
       ) : (

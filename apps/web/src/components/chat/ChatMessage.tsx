@@ -3,7 +3,7 @@
  * streaming, then the server's final text with checked citations, structured parts, warnings and model
  * provenance (cached answers say so, with the time).
  */
-import { CircleAlert, FileCode2, RotateCw, Square, TextSelect } from "lucide-react";
+import { CircleAlert, FileCode2, FilePlus2, RotateCw, Square, TextSelect } from "lucide-react";
 import type { ProposalV1 } from "../../api/v1";
 import type { Citation } from "../Markdown";
 import { Markdown } from "../Markdown";
@@ -44,7 +44,7 @@ export function UserMessage({ item }: { item: UserItem }) {
   return (
     <div className="ml-6 rounded-sm bg-accent-tint px-3 py-2 text-sm text-ink">
       <p className="break-words whitespace-pre-wrap">{item.text}</p>
-      {item.filePath || item.scope?.length ? (
+      {item.filePath || item.scope?.length || item.newFiles?.length ? (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {item.filePath ? (
             <ContextTag icon={item.selection ? TextSelect : FileCode2}>
@@ -59,6 +59,11 @@ export function UserMessage({ item }: { item: UserItem }) {
                 {s.split("/").pop()}
               </ContextTag>
             ))}
+          {item.newFiles?.map((s) => (
+            <ContextTag key={s} icon={FilePlus2}>
+              new: {s.split("/").pop()}
+            </ContextTag>
+          ))}
         </div>
       ) : null}
     </div>

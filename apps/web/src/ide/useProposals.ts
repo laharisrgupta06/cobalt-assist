@@ -11,7 +11,14 @@ import type { Selection } from "../chat/reducer";
 import { recoverable } from "../chat/restore";
 import type { MessageContext } from "../chat/useChat";
 import { usePersistentState } from "../ui/usePersistentState";
-import { applied, conflicts, undoConflicts, unloaded, type AppliedProposal } from "./proposals";
+import {
+  applied,
+  conflicts,
+  createdFiles,
+  undoConflicts,
+  unloaded,
+  type AppliedProposal,
+} from "./proposals";
 import { passingRun, storedRun, type useValidation } from "./useValidation";
 
 export interface Prompt {
@@ -34,6 +41,8 @@ interface Deps {
   read: (path: string) => string | undefined;
   load: (path: string) => Promise<void>;
   write: (path: string, text: string) => void;
+  /** Drops the local edits of a file; a file that was never saved is gone with them. */
+  drop: (path: string) => void;
   reload: (path: string) => Promise<void>;
   validation: ReturnType<typeof useValidation>;
   /** A validation run finished (show its results). */
@@ -42,6 +51,8 @@ interface Deps {
   onServerChange: () => void;
   /** The server recorded a rejection (refresh the chat's proposal cards). */
   onRejected: () => void;
+  /** A new file was applied to the local working copy. */
+  onCreated: (path: string) => void;
   /** The conversation open in the assistant; a proposal can be revised only in its own. */
   conversation: string | null;
   openConversation: (id: string) => Promise<void>;
@@ -202,18 +213,10 @@ export function useProposals(d: Deps) {
 
   const notLoaded = pending ? unloaded(pending, read) : [];
   const blocked = pending ? conflicts(pending, read) : [];
-  const creates = pending
-    ? Object.keys(pending.changes).filter((f) => !(f in pending.originals))
-    : [];
+  const creates = pending ? createdFiles(pending) : [];
 
   const accept = () => {
     if (!pending || notLoaded.length) return;
-    if (creates.length) {
-      setNotice(
-        `This proposal creates ${creates.map(fileName).join(", ")}. Creating files needs the workspace file service, which is not connected yet.`,
-      );
-      return;
-    }
     if (blocked.length) {
       setNotice(
         `${blocked.map(fileName).join(", ")} changed since the AI read ${blocked.length > 1 ? "them" : "it"}, so the proposal cannot be applied safely. Reject it and ask again.`,
@@ -225,6 +228,7 @@ export function useProposals(d: Deps) {
     setHistory((h) => [record, ...h].slice(0, 30));
     setPending(null);
     setNotice(null);
+    if (creates[0]) d.onCreated(creates[0]);
   };
 
   // Evidence saved with a reopened proposal stands in until it is validated again.
@@ -308,7 +312,10 @@ export function useProposals(d: Deps) {
       );
       return;
     }
-    for (const [f, { before }] of Object.entries(a.files)) d.write(f, before);
+    for (const [f, { before, created }] of Object.entries(a.files)) {
+      if (created) d.drop(f);
+      else d.write(f, before);
+    }
     setHistory((h) => h.filter((x) => x.id !== id));
     setNotice(null);
   };

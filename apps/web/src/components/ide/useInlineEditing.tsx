@@ -8,7 +8,7 @@ import type { ProposalReview } from "../../chat/proposalReview";
 import { isScripted } from "../../chat/origin";
 import { PHASE_LABEL, type Selection } from "../../chat/reducer";
 import type { useChat } from "../../chat/useChat";
-import { proposalFiles } from "../../ide/proposals";
+import { isNewFile, proposalFiles } from "../../ide/proposals";
 import type { Execution } from "../../ide/execution";
 import { useProposals } from "../../ide/useProposals";
 import type { useValidation } from "../../ide/useValidation";
@@ -24,6 +24,7 @@ interface Deps {
   read: (path: string) => string | undefined;
   load: (path: string) => Promise<void>;
   write: (path: string, text: string) => void;
+  drop: (path: string) => void;
   reload: (path: string) => Promise<void>;
   validation: ReturnType<typeof useValidation>;
   onValidated: () => void;
@@ -49,17 +50,20 @@ export function useInlineEditing(d: Deps) {
     read: d.read,
     load: d.load,
     write: d.write,
+    drop: d.drop,
     reload: d.reload,
     validation: d.validation,
     onValidated: d.onValidated,
     onServerChange: d.onServerChange,
     onRejected: chat.syncProposals,
+    onCreated: d.openFile,
     conversation: chat.current,
     openConversation: chat.open,
   });
   d.receive.current = (p) => {
     P.receive(p);
-    const f = p.filePath ?? proposalFiles(p)[0];
+    // A file the proposal creates does not exist yet, so it cannot be opened.
+    const f = p.filePath ?? proposalFiles(p).find((x) => !isNewFile(p, x));
     if (f) d.openFile(f);
   };
 

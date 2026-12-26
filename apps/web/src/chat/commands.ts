@@ -27,7 +27,7 @@ export const COMMANDS: readonly Command[] = [
   {
     name: "/generate",
     label: "Generate",
-    hint: "Write new code from a description",
+    hint: "Write new code; name a new file like @copybooks/NAME.cpy",
     usesModel: true,
   },
   {
@@ -72,6 +72,30 @@ export function matchCommands(text: string): Command[] {
 
 /** Whether sending `text` shares code with the model provider (everything but `/impact`). */
 export const needsModel = (text: string): boolean => commandOf(text)?.usesModel ?? true;
+
+/**
+ * New files named as `@folder/NAME.cpy` in a message. Naming one lets the AI create it, and only it: the
+ * server refuses any other new path. `misplaced` are source names outside the folders for that kind.
+ */
+export function newFileMentions(
+  text: string,
+  known: ReadonlySet<string>,
+  folders: { program: string[]; copybook: string[] } | undefined,
+): { created: string[]; misplaced: string[] } {
+  const out = { created: [] as string[], misplaced: [] as string[] };
+  // These never write code, whatever files they name.
+  if (!folders || /^\s*\/(explain|impact|test|policy)\b/i.test(text)) return out;
+  const taken = new Set([...known].map((f) => f.toLowerCase()));
+  for (const m of text.matchAll(/(?:^|\s)@([\w./-]+\.(?:cbl|cob|cpy))(?![\w/-])/gi)) {
+    const path = m[1] ?? "";
+    if (taken.has(path.toLowerCase())) continue;
+    taken.add(path.toLowerCase());
+    const folder = path.split("/").slice(0, -1).join("/") || ".";
+    const allowed = /\.cpy$/i.test(path) ? folders.copybook : folders.program;
+    (allowed.includes(folder) ? out.created : out.misplaced).push(path);
+  }
+  return out;
+}
 
 /** Files referenced as `@path` in a message, kept only if they exist in `known`. */
 export function referencedFiles(text: string, known: ReadonlySet<string>): string[] {
