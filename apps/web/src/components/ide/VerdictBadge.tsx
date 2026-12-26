@@ -47,6 +47,7 @@ export const VERDICT: Record<Assessment["verdict"], string> = {
 
 export function VerdictBadge({ run }: { run: ValidationRun }) {
   const verdict = verdictOf(run);
+  const only = resultOf(run)?.only;
   const [Icon, tone, text] =
     run.status === "refused"
       ? ([Ban, "text-warn", "Not validated"] as const)
@@ -65,6 +66,7 @@ export function VerdictBadge({ run }: { run: ValidationRun }) {
     <span className={`inline-flex items-center gap-1 font-semibold ${tone}`}>
       <Icon size={13} aria-hidden />
       {text}
+      {only ? <span className="font-normal text-warn">({only.name || only.file} only)</span> : null}
       {run.stored ? <span className="font-normal text-ink-3">(saved evidence)</span> : null}
     </span>
   );

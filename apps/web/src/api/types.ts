@@ -13,6 +13,7 @@ import type {
   NodeKind,
   OccursInfo,
   Origin,
+  ProgramTest,
 } from "@cobalt/core";
 import type { CitationCheck, ExplainResult, LlmEvent, ModelStatus } from "@cobalt/server";
 
@@ -48,6 +49,8 @@ export interface RepoInfo {
   folders?: { program: string[]; copybook: string[] };
   /** Files that cobalt.json names; they cannot be renamed or deleted. */
   required?: string[];
+  /** Programs that can be tested without running the whole job. */
+  tests?: ProgramTest[];
 }
 
 export interface FileEntry {
