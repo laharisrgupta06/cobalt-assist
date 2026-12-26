@@ -13,6 +13,8 @@ interface Options {
   /** The revision this tab was loaded at; null until the server reports it. */
   revision: string | null;
   edits: Record<string, string>;
+  /** The edited files that do not exist in the saved project yet. */
+  created: string[];
   /** A model answer is streaming; saving would change the code under it. */
   busy: boolean;
   /** Clears the stored local edits once the server holds them. */
@@ -26,10 +28,12 @@ export type SaveState =
   | { kind: "saving" | "restoring" }
   | { kind: "error"; message: string; stale: boolean };
 
-export function useWorkspaceSave({ revision, edits, busy, forget, retain }: Options) {
+export function useWorkspaceSave({ revision, edits, created, busy, forget, retain }: Options) {
   const [state, setState] = useState<SaveState>({ kind: "idle" });
   /** Saved changes differ from the protected original (from GET /workspace). */
   const [modified, setModified] = useState(false);
+  const [added, setAdded] = useState<string[]>([]);
+  const [removed, setRemoved] = useState<string[]>([]);
   const [newer, setNewer] = useState(false);
   /** The project server answered GET /workspace. */
   const [connected, setConnected] = useState(false);
@@ -41,6 +45,8 @@ export function useWorkspaceSave({ revision, edits, busy, forget, retain }: Opti
       .workspace()
       .then((w) => {
         setModified(w.modified);
+        setAdded(w.added ?? []);
+        setRemoved(w.removed ?? []);
         setConnected(true);
         setNewer(w.revision !== revision);
       })
@@ -76,9 +82,9 @@ export function useWorkspaceSave({ revision, edits, busy, forget, retain }: Opti
   /** Returns false when there is nothing to save, so Ctrl+S falls through to nothing. */
   const save = useCallback(() => {
     if (!canSave || !revision) return false;
-    void run("saving", () => api.saveFiles(revision, edits));
+    void run("saving", () => api.saveFiles(revision, edits, created));
     return true;
-  }, [canSave, revision, edits, run]);
+  }, [canSave, revision, edits, created, run]);
 
   const canRestore = !!revision && modified && !working && !busy && count === 0;
   /** Callers confirm first: this discards every saved change and clears approvals. */
@@ -101,6 +107,10 @@ export function useWorkspaceSave({ revision, edits, busy, forget, retain }: Opti
     state,
     count,
     modified,
+    /** Saved files that the original project does not have. */
+    added,
+    /** Original files that the saved project no longer has. */
+    removed,
     connected,
     /** The server already moved past the revision this tab loaded. */
     newer,

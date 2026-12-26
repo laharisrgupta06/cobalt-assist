@@ -4,7 +4,7 @@
  * persist per workspace revision in localStorage; Save all commits the batch against the indexed revision.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, setDirty } from "../api/client";
+import { ApiError, api, setDirty } from "../api/client";
 import {
   editsKey,
   keptEdits,
@@ -20,6 +20,28 @@ interface Loaded {
 }
 
 type Edits = Record<string, string>;
+
+/**
+ * What to show for a file. `unknown` holds the server's answer for paths it does not have: with a local edit
+ * such a path is a new file that is not saved yet, and its text is the edit itself.
+ */
+export function viewOf(
+  path: string,
+  s: {
+    loaded: Record<string, Loaded>;
+    edits: Edits;
+    errors: Record<string, string>;
+    unknown: Record<string, string>;
+  },
+) {
+  const isNew = !(path in s.loaded) && path in s.unknown && path in s.edits;
+  return {
+    /** Local edit, else the server's working copy. */
+    value: s.edits[path] ?? s.loaded[path]?.base,
+    original: isNew ? "" : s.loaded[path]?.original,
+    error: s.errors[path] ?? (isNew || path in s.loaded ? undefined : s.unknown[path]),
+  };
+}
 
 const readEdits = (scope: string | null): Edits =>
   scope ? parseEdits(localStorage.getItem(editsKey(scope))) : {};
@@ -46,6 +68,7 @@ export function useBuffers(scope: string | null) {
     [],
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [unknown, setUnknown] = useState<Record<string, string>>({});
   const pending = useRef(new Set<string>());
 
   const written = useRef(store);
@@ -69,7 +92,9 @@ export function useBuffers(scope: string | null) {
       setLoaded((l) => ({ ...l, [path]: { base: base.content, original: original.content } }));
     } catch (e) {
       pending.current.delete(path);
-      setErrors((x) => ({ ...x, [path]: e instanceof Error ? e.message : String(e) }));
+      const refused = e instanceof ApiError && e.status >= 400 && e.status < 500;
+      const record = refused ? setUnknown : setErrors;
+      record((x) => ({ ...x, [path]: e instanceof Error ? e.message : String(e) }));
     }
   }, []);
 
@@ -101,13 +126,18 @@ export function useBuffers(scope: string | null) {
       ),
     [loaded, setEdits],
   );
+  /** Drops a file's local edits. A file that was never saved is gone with them. */
+  const drop = useCallback(
+    (path: string) => setEdits(({ [path]: _, ...rest }) => rest),
+    [setEdits],
+  );
 
   /** The file whose local edits the developer was asked about; nothing is discarded until confirmed. */
   const [asked, setAsked] = useState<string | null>(null);
   const discarding = asked !== null && asked in edits ? asked : null;
   const cancelDiscard = useCallback(() => setAsked(null), []);
   const confirmDiscard = () => {
-    if (discarding !== null) setEdits(({ [discarding]: _, ...rest }) => rest);
+    if (discarding !== null) drop(discarding);
     setAsked(null);
   };
 
@@ -135,10 +165,12 @@ export function useBuffers(scope: string | null) {
     return out;
   }, [edits, loaded]);
 
+  const view = (path: string) => viewOf(path, { loaded, edits, errors, unknown });
   return {
     load,
     reload,
     edit,
+    drop,
     /** Asks before discarding a file's local edits; the dialog confirms or cancels. */
     revert: setAsked,
     discarding,
@@ -150,10 +182,10 @@ export function useBuffers(scope: string | null) {
     retain,
     modified,
     /** Current text of a loaded file (local edit, else the server's working copy). */
-    value: (path: string): string | undefined => edits[path] ?? loaded[path]?.base,
-    original: (path: string): string | undefined => loaded[path]?.original,
+    value: (path: string): string | undefined => view(path).value,
+    original: (path: string): string | undefined => view(path).original,
     isLoaded: (path: string) => path in loaded,
-    error: (path: string): string | undefined => errors[path],
+    error: (path: string): string | undefined => view(path).error,
     /** Local edits not yet sent anywhere, by path. */
     edits,
   };
