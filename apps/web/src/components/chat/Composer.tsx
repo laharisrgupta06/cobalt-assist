@@ -43,11 +43,21 @@ export function Composer(p: Props) {
     setText(p.prefill.text);
     area.current?.focus();
   }, [p.prefill]);
+  // Grow with the text, and fit again when the panel is shown or resized: a hidden box measures as zero.
   useEffect(() => {
     const el = area.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+    let width = 0;
+    const fit = () => {
+      if (!el.clientWidth || el.clientWidth === width) return;
+      width = el.clientWidth;
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [text]);
 
   const menu: Menu | null = useMemo(() => {
