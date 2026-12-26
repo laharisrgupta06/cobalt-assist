@@ -2,7 +2,13 @@
  * Read-only routes over the analysed repository.
  */
 import { Router } from "express";
-import { analyzeImpact, describePic, seedsForLines, type GraphNode } from "@cobalt/core";
+import {
+  analyzeImpact,
+  describePic,
+  programTests,
+  seedsForLines,
+  type GraphNode,
+} from "@cobalt/core";
 import type { Services } from "../services.js";
 import { listFiles } from "../workspace/manager.js";
 import { requiredFiles, sourceFolders } from "../workspace/source-paths.js";
@@ -45,6 +51,8 @@ export function readRoutes(s: Services): Router {
       // Where a new program or copybook may go, and which files cobalt.json needs.
       folders: sourceFolders(manifest),
       required: [...requiredFiles(working, manifest, Object.keys(an.files))],
+      // Programs that can be tested without running the whole job.
+      tests: programTests(an, manifest),
     });
   });
 
