@@ -283,6 +283,22 @@ A live repair through Docker was tested on the banking project by Abhiram, throu
 Not tested: a live repair started from the new UI, and setup of the release candidate on a second computer. The new UI
 has no button for `GET /export`.
 
+### Live AI on the demo laptop (26 Dec)
+
+`main` at `9354b4e`, with the isolated runner enabled in `.env`. Nothing was accepted, so both projects are unchanged.
+
+- **Payroll:** the explanation was correct, the `/policy` wording above gave the right rule on the first try, and the
+  one-line change passed in Docker (17 expected, 66 unchanged, 0 unexpected).
+- **Banking:** the explanation was correct, and a behaviour-preserving `/edit` of `WITHDRAW` passed in Docker (10 of 10
+  unchanged). `/policy` for the minimum balance asked for an exact field name and called no model.
+- **Citations:** explanations often name sources in plain text, so the app marks them as unverified.
+
+Fixed after this run:
+
+- The dependency graph was blank on 3 of 4 reloads of banking; its boxes now always have a size (0 of 4 blank).
+- Code in chat answers was dark on dark until a file had been opened.
+- The message box was squashed when the page loaded with the AI panel hidden.
+
 ## Checks
 
 - `tsc --noEmit` passes at the root and in `apps/web`. Prettier passes.

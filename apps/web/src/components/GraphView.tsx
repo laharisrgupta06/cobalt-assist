@@ -166,6 +166,8 @@ export function GraphView({ graph, highlight, theme, onOpen, ...p }: Props) {
           id: n.id,
           type: "item" as const,
           position: { x: (pos?.x ?? 0) - w / 2, y: (pos?.y ?? 0) - h / 2 },
+          // Without a size the map hides a node until it is measured, and new node objects lose theirs.
+          measured: { width: w, height: h },
           data: {
             node: n,
             tag: TAG[n.kind] ?? n.kind.toUpperCase(),
