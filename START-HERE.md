@@ -1,5 +1,7 @@
 # CobaltAssist • workspace execution
 
+> This is a record from 21 December 2026. Test counts and the Docker status have changed since. For the current setup, read the [README](README.md).
+
 This is the integrated local implementation for December 21. See [the integration report and save contract](docs/WORKSPACE_INTEGRATION.md). The project includes both the web IDE and the AI v1 branch. It uses the published web IDE commit as the patch base.
 
 ## Native setup

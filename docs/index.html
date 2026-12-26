@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CobaltAssist: an interactive tour</title>
+    <meta
+      name="description"
+      content="Change a COBOL payroll, watch two programs disagree about the same tax, and see how CobaltAssist finds it."
+    />
+    <meta property="og:image" content="images/social-preview.png" />
+    <link rel="icon" href="images/logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="tour-assets/tour.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <a class="brand" href="#top">
+        <svg viewBox="0 0 32 34" width="24" aria-hidden="true">
+          <path fill="#79aeff" d="M16 1 30 9 23 13 16 9 9 13 9 21 2 17 2 9Z" />
+          <path fill="#447eff" d="M2 17 9 21 16 25 23 21 30 25 16 33 2 25Z" />
+          <path fill="#b2f4ed" d="M16 13 23 17 16 21 9 17Z" />
+        </svg>
+        CobaltAssist
+      </a>
+      <a href="https://github.com/laharisrgupta06/cobalt-assist">Code on GitHub</a>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="title">
+        <div class="opening">
+          <h1 id="title">Two programs calculate the same tax. Only one got the update.</h1>
+          <p class="lead">
+            This payroll is written in COBOL. The tax office adds a 35% slab above ₹30 lakh, and a
+            developer adds that row to the shared tax table. Everything compiles. Move the income
+            and watch the two documents.
+          </p>
+        </div>
+
+        <div class="controls">
+          <label for="income">
+            Taxable income for the year
+            <output id="income-text" for="income"></output>
+          </label>
+          <input id="income" type="range" min="0" max="8000000" step="5000" value="3525000" />
+          <div class="ruler" id="ruler" aria-hidden="true"></div>
+          <div
+            class="people"
+            id="people"
+            role="group"
+            aria-label="Employees from the sample data"
+          ></div>
+        </div>
+
+        <div class="printouts">
+          <article class="printout" aria-labelledby="slip-title">
+            <h2 id="slip-title">Payslips</h2>
+            <p class="by">calculated by TAXCALC</p>
+            <dl id="slip"></dl>
+          </article>
+          <article class="printout" aria-labelledby="form-title">
+            <h2 id="form-title">Form 16, the yearly tax statement</h2>
+            <p class="by">calculated by FORM16</p>
+            <dl id="form"></dl>
+          </article>
+        </div>
+        <p class="gap" id="gap" role="status"></p>
+
+        <fieldset class="edits">
+          <legend>Edits to the code</legend>
+          <label class="edit">
+            <input type="checkbox" id="edit-table" checked />
+            <span>
+              <b>Add the 35% row to the tax table</b>
+              <code class="diff"
+                ><i class="del">- TAX-SLAB OCCURS 7 TIMES</i
+                ><i class="add">+ TAX-SLAB OCCURS 8 TIMES</i
+                ><i class="add">+ VALUE 3000000. … VALUE .35.</i></code
+              >
+              <small>copybooks/TAXSLAB.cpy, shortened</small>
+            </span>
+          </label>
+          <label class="edit">
+            <input type="checkbox" id="edit-form" />
+            <span>
+              <b>Let FORM16 read every row</b>
+              <code class="diff"
+                ><i class="del">- UNTIL SLAB-IX &gt; 7</i
+                ><i class="add">+ UNTIL SLAB-IX &gt; TAX-SLAB-COUNT</i></code
+              >
+              <small>src/FORM16.cbl, first of two places</small>
+            </span>
+          </label>
+        </fieldset>
+        <p class="note">
+          Your browser works out these amounts with the same rules as the programs. For the sample
+          records they match the output of the real COBOL programs. The tax rules are simplified,
+          and the new slab and the employees are made up.
+        </p>
+      </section>
+
+      <section aria-labelledby="compare-title">
+        <h2 id="compare-title">What the comparison finds</h2>
+        <p>
+          CobaltAssist compiles the old and the new version, runs both on the same input and
+          compares every output record. Each square is one record. Change the two edits above, or
+          here, then pick a square.
+        </p>
+        <div class="switches" role="group" aria-label="Edits to compare">
+          <button type="button" id="switch-table">35% row in the table</button>
+          <button type="button" id="switch-form">FORM16 reads every row</button>
+        </div>
+        <div class="result">
+          <div>
+            <p class="verdict" id="verdict" role="status"></p>
+            <div id="datasets"></div>
+            <ul class="legend">
+              <li><span class="sq unchanged"></span>same as before</li>
+              <li><span class="sq expected"></span>changed, as requested</li>
+              <li><span class="sq missing"></span>should have changed, did not</li>
+            </ul>
+          </div>
+          <aside id="record" aria-live="polite"></aside>
+        </div>
+        <p class="note">
+          Recorded from real GnuCOBOL 3.2 runs on 26 December 2026. A person wrote both edits by
+          hand; they are not AI output. Records starting with E are employees. Records starting with
+          B are test inputs that the app creates around the limits in the code.
+        </p>
+      </section>
+
+      <section aria-labelledby="map-title">
+        <h2 id="map-title">Who else uses this file?</h2>
+        <p>
+          That question comes before the edit. Pick a file to see what a change to it can reach. The
+          app works this out from the code, without AI.
+        </p>
+        <div class="mapbox">
+          <div class="scroller" id="scroller" tabindex="0" role="group" aria-label="Dependency map">
+            <div class="map" id="map"></div>
+          </div>
+          <div class="reach" id="reach" role="status"></div>
+        </div>
+      </section>
+
+      <section class="run" aria-labelledby="run-title">
+        <h2 id="run-title">Run it on your computer</h2>
+        <p>
+          In the app, an AI can write the edit and you get the comparison for it live. You need Node
+          22, pnpm and GnuCOBOL 3.2. This command repeats the comparison above:
+        </p>
+        <div class="command">
+          <code id="command"
+            >git clone https://github.com/laharisrgupta06/cobalt-assist.git &amp;&amp; cd
+            cobalt-assist &amp;&amp; pnpm install &amp;&amp; pnpm demo:verify</code
+          >
+          <button type="button" id="copy">Copy command</button>
+        </div>
+        <p>
+          The
+          <a href="https://github.com/laharisrgupta06/cobalt-assist#run-it">README</a>
+          explains how to start the app, add an AI key and turn on Docker.
+        </p>
+      </section>
+    </main>
+
+    <footer>Built by Team DoomBots for CODE RED '26.</footer>
+    <script src="tour-assets/data.js"></script>
+    <script src="tour-assets/tour.js"></script>
+  </body>
+</html>

@@ -1,5 +1,7 @@
 # Phase 5C handover | 24 December 2026
 
+> This is a record from 24 December 2026. Both branches listed under "Integration and release blockers" have since been merged. For the current state, read the [README](README.md) and [Frontend status](docs/FRONTEND_STATUS.md).
+
 Branch `integration/phase5c`. Verified code tip `ccdb46c` precedes this documentation commit. Base merge `a9ed31a` matches web `c0600bc` and includes AI `bf5ded0` and workspace `5ebf5e7`.
 
 ## Run locally
@@ -30,8 +32,8 @@ Open the Vite URL for payroll or append `?project=banking`. The default API is h
 
 Fetch before integrating. Both tips below advanced and remain outside this branch. Review unique commits and dependencies on a separate candidate from this branch. Integrate workspace contracts first, then web, each once. Reconcile overlapping changes with owners before a reviewed PR.
 
-- **Abhiram** ? workspace `6ec1915` includes CRLF work `a1a12fd` and Docker gates. Verify `apps/server/test/workspace-sync.test.ts:66`, `src/workspace/projects.ts` and `src/routes/intelligence.ts` under apps/server. Confirm banking v1 validation, reviewed acceptance, isolation and denied requests. Never execute imported or restricted source externally.
-- **Sushant** ? web `b3cb333` includes proposal recovery `2061def`. Reconcile with embedded proposals in `apps/web/src/{chat/useChat,ide/useProposals,ide/usePolicyReview,api/v1}.ts`. Verify reload, review controls, Save All conflicts across tabs, discard confirmation and fixture/cache/live labels in `ide/useBuffers.ts`, `api/client.ts` and `components/chat/ChatMessage.tsx`. Browser recovery remains unverified.
+- **Abhiram**: workspace `6ec1915` includes CRLF work `a1a12fd` and Docker gates. Verify `apps/server/test/workspace-sync.test.ts:66`, `src/workspace/projects.ts` and `src/routes/intelligence.ts` under apps/server. Confirm banking v1 validation, reviewed acceptance, isolation and denied requests. Never execute imported or restricted source externally.
+- **Sushant**: web `b3cb333` includes proposal recovery `2061def`. Reconcile with embedded proposals in `apps/web/src/{chat/useChat,ide/useProposals,ide/usePolicyReview,api/v1}.ts`. Verify reload, review controls, Save All conflicts across tabs, discard confirmation and fixture/cache/live labels in `ide/useBuffers.ts`, `api/client.ts` and `components/chat/ChatMessage.tsx`. Browser recovery remains unverified.
 
 ## Final checks
 
