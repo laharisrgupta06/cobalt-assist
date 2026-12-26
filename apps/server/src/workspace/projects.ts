@@ -205,12 +205,12 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
   });
   r.post("/execution/validate", async (q, res) => {
     store.current(q.body?.revision);
+    if (!scenario) throw new Fault(403, "restricted", "Imported projects are analysis only");
     if (q.body?.confirmed !== true)
       throw new Fault(400, "confirmation", "Review the manual change first");
     const intent = intentZ.parse(q.body.intent);
     const issues = checkIntent(intent, s);
     if (issues.length) throw new Fault(400, "intent", issues.join(", "));
-    if (!scenario) throw new Fault(403, "restricted", "Imported projects are analysis only");
     const { changes, program } = q.body;
     if (program !== undefined) checkProgramTest(s, program, changes, intent);
     const result = await controlled(
@@ -297,8 +297,10 @@ export function projectApp(cfg: Config, scripted?: LlmProvider) {
     const store = new Revisions(source);
     const ws = store.open();
     const scoped = { ...cfg, DEMO_REPO: path, COBALT_HOME: join(root, "state") };
+    // AI v1 refuses a request that does not name the provider the user agreed to. Answers about an
+    // imported project are never cached. Its code still cannot be compiled, validated or accepted.
     const llm = new LlmService(
-      spec ? (scripted ?? provider) : undefined,
+      scripted ?? provider,
       governor,
       new ResponseCache(join(root, "ai-cache"), !!spec && cfg.LLM_CACHE === "on"),
     );

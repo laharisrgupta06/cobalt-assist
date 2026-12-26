@@ -38,6 +38,7 @@ const ERRORS: Record<string, string> = {
     "The AI's answer failed the server's checks, so it was not turned into a proposal. Your selection is kept: retry or rephrase.",
   invalid: "The server rejected the request as invalid.",
   inactive: "That proposal is no longer pending.",
+  no_outputs: "Business policies are not available for this project.",
 };
 
 export function UserMessage({ item }: { item: UserItem }) {
@@ -128,7 +129,7 @@ export function AssistantMessage({
           <p className="text-ink">{ERRORS[item.error.code] ?? "The request failed."}</p>
           <p className="mt-0.5 text-xs break-words text-ink-2">{item.error.error}</p>
         </div>
-        {last ? (
+        {last && item.error.code !== "no_outputs" ? (
           <Button size="sm" icon={RotateCw} onClick={onRetry}>
             Retry
           </Button>

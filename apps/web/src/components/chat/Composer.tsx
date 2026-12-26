@@ -4,9 +4,10 @@
  */
 import { ArrowUp, FileCode2, FilePlus2, Square, TextSelect, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { projectMode } from "../../api/client";
 import {
-  COMMANDS,
   commandOf,
+  commandsFor,
   matchCommands,
   newFileMentions,
   referencedFiles,
@@ -31,6 +32,8 @@ interface Props {
   onSend: (text: string, ctx: MessageContext) => void;
   onStop: () => void;
 }
+
+const OFFERED = commandsFor(projectMode !== "analysis");
 
 type Menu = { kind: "command"; items: Command[] } | { kind: "file"; items: string[]; at: number };
 
@@ -70,7 +73,7 @@ export function Composer(p: Props) {
   }, [text]);
 
   const menu: Menu | null = useMemo(() => {
-    const cmds = matchCommands(text);
+    const cmds = matchCommands(text, OFFERED);
     if (cmds.length) return { kind: "command", items: cmds };
     const caret = area.current?.selectionStart ?? text.length;
     const m = /(^|\s)@([\w./-]*)$/.exec(text.slice(0, caret));
@@ -243,7 +246,7 @@ export function Composer(p: Props) {
         />
         <div className="flex items-center gap-1 px-1 pb-1">
           <span className="truncate pl-1 text-[11px] text-ink-3">
-            {COMMANDS.map((c) => c.name).join(" ")}
+            {OFFERED.map((c) => c.name).join(" ")}
           </span>
           {p.busy ? (
             <IconButton

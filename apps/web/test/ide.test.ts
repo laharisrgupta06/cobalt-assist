@@ -3,7 +3,13 @@
  */
 import { describe, expect, it } from "vitest";
 import type { AiEvent, Answer } from "../src/api/v1";
-import { commandOf, matchCommands, needsModel, referencedFiles } from "../src/chat/commands";
+import {
+  commandOf,
+  commandsFor,
+  matchCommands,
+  needsModel,
+  referencedFiles,
+} from "../src/chat/commands";
 import {
   applyEvent,
   citationState,
@@ -79,6 +85,13 @@ describe("chat commands", () => {
     expect(commandOf("explain why")).toBeUndefined();
     expect(matchCommands("/re").map((c) => c.name)).toEqual(["/refactor"]);
     expect(matchCommands("/edit now")).toEqual([]);
+  });
+
+  it("leaves out commands that need a run when the project cannot run", () => {
+    const left = commandsFor(true).filter((c) => !commandsFor(false).includes(c));
+    expect(left.map((c) => c.name)).toEqual(["/policy", "/fix"]);
+    expect(matchCommands("/p", commandsFor(false))).toEqual([]);
+    expect(matchCommands("/p").map((c) => c.name)).toEqual(["/policy"]);
   });
 
   it("only /impact avoids the model", () => {
