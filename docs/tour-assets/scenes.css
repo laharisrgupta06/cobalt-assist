@@ -80,6 +80,9 @@
   line-height: 1.25;
   text-wrap: balance;
 }
+.piece {
+  display: none;
+}
 .inside {
   max-width: 41rem;
   margin: 0 auto;

@@ -30,9 +30,97 @@
     <link rel="stylesheet" href="tour-assets/tour.css" />
     <link rel="stylesheet" href="tour-assets/scenes.css" />
     <link rel="stylesheet" href="tour-assets/motion.css" />
+    <link rel="stylesheet" href="tour-assets/cover.css" />
+    <link rel="stylesheet" href="tour-assets/depth.css" />
   </head>
   <body>
-    <header class="bar">
+    <section class="cover" id="top" aria-labelledby="title">
+      <div class="stage">
+        <div class="sheet name">
+          <h1 id="title">
+            <svg viewBox="0 0 32 34" aria-hidden="true">
+              <path fill="#79aeff" d="M16 1 30 9 23 13 16 9 9 13 9 21 2 17 2 9Z" />
+              <path fill="#447eff" d="M2 17 9 21 16 25 23 21 30 25 16 33 2 25Z" />
+              <path fill="#2fb7a6" d="M16 13 23 17 16 21 9 17Z" />
+            </svg>
+            <span>CobaltAssist</span>
+          </h1>
+          <p>A workbench for changing COBOL programs.</p>
+          <p class="team">Team DoomBots, CODE RED '26</p>
+        </div>
+        <div class="sheet">
+          <p class="setup">You change one line of COBOL.</p>
+          <h2 class="question">What else does it touch?</h2>
+          <figure class="proof">
+            <code
+              ><i class="del">- 05 TAX-SLAB OCCURS 7 TIMES</i
+              ><i class="add">+ 05 TAX-SLAB OCCURS 8 TIMES</i></code
+            >
+            <figcaption>Two programs copy this tax table.</figcaption>
+          </figure>
+        </div>
+        <div class="sheet">
+          <p class="setup">An AI wrote the change.</p>
+          <h2 class="question">How do you check it?</h2>
+          <figure class="proof">
+            <code
+              ><i class="del">- IF LK-TAXABLE-ANN NOT &gt; TAX-REBATE-LIMIT</i
+              ><i class="add">+ IF LK-TAXABLE-ANN &lt;= TAX-REBATE-LIMIT</i></code
+            >
+            <figcaption>Written by an AI. Is it the same rule?</figcaption>
+          </figure>
+        </div>
+        <div class="sheet">
+          <p class="setup">It compiles.</p>
+          <h2 class="question">Is the answer still right?</h2>
+          <figure class="proof">
+            <dl>
+              <div>
+                <dt>Tax on the payslips</dt>
+                <dd>6,90,300.00</dd>
+              </div>
+              <div>
+                <dt>Tax on Form 16</dt>
+                <dd>6,63,000.00</dd>
+              </div>
+            </dl>
+            <figcaption>One person, one year, two programs.</figcaption>
+          </figure>
+        </div>
+        <div class="answers">
+          <h2>CobaltAssist answers all three before you accept a change.</h2>
+          <dl>
+            <div>
+              <dt>What else does it touch?</dt>
+              <dd>
+                A map shows every program and file the change can reach. It comes from the code, not
+                from an AI.
+              </dd>
+            </div>
+            <div>
+              <dt>How do you check it?</dt>
+              <dd>
+                You see each changed line and what the AI assumed. Nothing is saved until you say
+                so.
+              </dd>
+            </div>
+            <div>
+              <dt>Is the answer still right?</dt>
+              <dd>
+                The old and the new program run on the same input, and every output record is
+                compared.
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div class="turner" id="turner" hidden>
+          <button type="button" id="next">Start</button>
+          <a href="#tour">Skip to the tour</a>
+        </div>
+      </div>
+    </section>
+
+    <header class="bar" id="tour">
       <a class="brand" href="#top">
         <svg viewBox="0 0 32 34" width="24" aria-hidden="true">
           <path fill="#79aeff" d="M16 1 30 9 23 13 16 9 9 13 9 21 2 17 2 9Z" />
@@ -44,17 +132,13 @@
       <a href="https://github.com/laharisrgupta06/cobalt-assist">Code on GitHub</a>
     </header>
 
-    <main id="top">
-      <section class="hero" aria-labelledby="title">
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
         <div class="opening">
-          <h1 id="title">Two programs calculate the same tax. Only one got the update.</h1>
+          <h2 id="hero-title">Two programs calculate the same tax. Only one got the update.</h2>
           <div class="intro">
             <p>
-              CobaltAssist shows what a COBOL change touches, helps you make it with AI, and tests
-              it on the real programs before you accept it.
-            </p>
-            <p>
-              Here, a developer added a 35% slab above ₹30 lakh to a payroll's tax table. Everything
+              A developer added a 35% slab above ₹30 lakh to a payroll's tax table. Everything
               compiles. Move the income.
             </p>
           </div>
@@ -81,12 +165,12 @@
 
         <div class="printouts">
           <article class="printout" aria-labelledby="slip-title">
-            <h2 id="slip-title">Payslips</h2>
+            <h3 id="slip-title">Payslips</h3>
             <p class="by">calculated by TAXCALC</p>
             <dl id="slip"></dl>
           </article>
           <article class="printout" aria-labelledby="form-title">
-            <h2 id="form-title">Form 16, the yearly tax statement</h2>
+            <h3 id="form-title">Form 16, the yearly tax statement</h3>
             <p class="by">calculated by FORM16</p>
             <dl id="form"></dl>
           </article>
@@ -290,6 +374,72 @@
         </div>
       </section>
 
+      <section id="bank" aria-labelledby="bank-title">
+        <h2 id="bank-title">Ask the same questions about a bank</h2>
+        <p>
+          In the banking sample, a customer can withdraw anything up to the balance. Suppose savings
+          accounts get a limit of ₹25,000. Pick a question to see the app work it out.
+        </p>
+        <div class="bank">
+          <ol class="asks" id="asks">
+            <li>
+              <button type="button" data-at="0">
+                <b>What are we changing?</b>
+                <span>A savings withdrawal of ₹25,000.01 should be refused.</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-at="7.5">
+                <b>Which programs are involved?</b>
+                <span>BANKMAIN calls WITHDRAW, then BANKSTMT for the statement.</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-at="15">
+                <b>Which transactions get the limit?</b>
+                <span>Only type W. Deposits and interest take other paths.</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-at="22.5">
+                <b>What does the code check today?</b>
+                <span>That the amount is above zero and within the balance.</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-at="30">
+                <b>What else could change?</b>
+                <span>All 4 programs and the STATEMENTS file.</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-at="37.5">
+                <b>Where does the balance end up?</b>
+                <span>In OUT-BAL, in the STATEMENTS file.</span>
+              </button>
+            </li>
+          </ol>
+          <video
+            id="walk"
+            controls
+            muted
+            playsinline
+            preload="none"
+            width="1660"
+            height="846"
+            poster="images/bank.jpg"
+            aria-label="Recording of CobaltAssist with the banking sample"
+            aria-describedby="bank-note"
+          >
+            <source src="videos/bank.mp4" type="video/mp4" />
+          </video>
+        </div>
+        <p class="note" id="bank-note">
+          A silent recording, 45 seconds. Everything in it is read from the code. It contains no AI
+          answers, and no COBOL was run for it.
+        </p>
+      </section>
+
       <section class="run" aria-labelledby="run-title">
         <h2 id="run-title">Run it on your computer</h2>
         <p>
@@ -314,6 +464,8 @@
     <footer>Built by Team DoomBots for CODE RED '26.</footer>
     <script src="tour-assets/data.js"></script>
     <script src="tour-assets/tour.js"></script>
+    <script src="tour-assets/dissect.js"></script>
+    <script src="tour-assets/cover.js"></script>
     <script src="tour-assets/motion.js"></script>
   </body>
 </html>

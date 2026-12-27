@@ -1,0 +1,296 @@
+/* Depth: the app in layers, the pictures in strips, the logo in three pieces and the lens over Form 16.
+   The ideas come from the Subframe Motion library: Inside the lens, Tidal aperture, Three planes, Night shift. */
+.planes,
+.xray,
+.lens,
+.hint,
+.fibre,
+.guide {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Take the app apart: the panels lift off along one axis, like an exploded drawing */
+  .motion .apart.pinned {
+    --pull: clamp(0, (var(--p, 0) - 0.06) / 0.5, 1);
+    --ring: clamp(0, (var(--p, 0) - 0.7) / 0.2, 1);
+    --w: min(68rem, 100vw - 2.5rem, max(26rem, (100vh - 19rem) * 1.6));
+  }
+  .pinned .whole {
+    width: var(--w);
+    margin-block: 3rem 1.5rem;
+    transform: perspective(calc(var(--w) * 2.2))
+      translate(calc(var(--pull) * -9%), calc(var(--pull) * 3.5%))
+      rotateX(calc(var(--pull) * 14deg)) rotateY(calc(var(--pull) * 33deg))
+      scale(calc(1 - var(--pull) * var(--shrink, 0.15)));
+    transform-style: preserve-3d;
+  }
+  .pinned .whole > img {
+    opacity: 0;
+  }
+  .pinned .piece {
+    position: absolute;
+    inset: 0;
+    display: block;
+    transform: translateZ(calc(var(--pull) * var(--w) * var(--lift)));
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+  .pinned .piece img {
+    clip-path: inset(var(--part));
+  }
+  .pinned .piece::before,
+  .pinned .piece::after {
+    content: "";
+    position: absolute;
+    inset: var(--part);
+  }
+  /* The side and the shadow of a layer */
+  .pinned .piece::before {
+    background: #31466f;
+    box-shadow: 0 0 calc(var(--pull) * 3.5rem) rgb(3 8 20 / calc(var(--pull) * 0.6));
+    transform: translateZ(calc(var(--pull) * -9px));
+  }
+  .pinned .piece::after {
+    border: 1px solid var(--rule-strong);
+  }
+  .piece.top {
+    --part: 0 0 95.64% 0;
+    --lift: 0;
+  }
+  .piece.bottom {
+    --part: 97.45% 0 0 0;
+    --lift: 0;
+  }
+  .piece.files {
+    --part: 4.36% 80% 2.55% 0;
+    --lift: 0.09;
+  }
+  .piece.editor {
+    --part: 4.36% 31.93% 2.55% 20%;
+    --lift: 0.24;
+  }
+  .piece.assistant {
+    --part: 4.36% 0 2.55% 68.07%;
+    --lift: 0.42;
+  }
+  /* Guide lines from the frame to the corners of a layer */
+  .pinned .guide {
+    position: absolute;
+    top: var(--y);
+    left: var(--x);
+    display: block;
+    width: calc(var(--w) * var(--lift));
+    border-top: 1px dashed var(--accent);
+    opacity: calc(var(--pull) * 0.8);
+    transform: rotateY(-90deg) scaleX(var(--pull));
+    transform-origin: left;
+  }
+  .ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .ring rect {
+    stroke-dasharray: 1;
+    stroke-dashoffset: calc(1 - var(--ring));
+  }
+  .pinned .parts li {
+    --in: clamp(0, (var(--p, 0) - 0.3 - var(--late, 0)) / 0.16, 1);
+    opacity: var(--in);
+    transform: translateX(calc((1 - var(--in)) * var(--side, 0) * 5rem));
+  }
+  .parts li:nth-child(1) {
+    --side: -1;
+  }
+  .parts li:nth-child(2) {
+    --late: 0.36;
+  }
+  .parts li:nth-child(3) {
+    --side: 1;
+    --late: 0.14;
+  }
+
+  /* The two pictures: dissect.js clips .frame to five strips, which widen into the whole picture */
+  .motion .shot .picture {
+    scale: calc(1.14 - var(--p, 0) * 0.14);
+  }
+  .motion .shot figcaption {
+    opacity: var(--p, 0);
+    transform: translateX(calc((1 - var(--p, 0)) * -4rem));
+  }
+  .motion .shot:nth-of-type(2) figcaption {
+    transform: translateX(calc((1 - var(--p, 0)) * 4rem));
+  }
+  .motion .shot rect {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset 0.8s ease-out;
+  }
+  .motion .shot.open rect {
+    stroke-dashoffset: 0;
+  }
+
+  /* The logo: its three parts float at different depths and match up only when seen from the front */
+  .held .name h1 > svg {
+    display: none;
+  }
+  .held .planes {
+    display: block;
+    width: 0.82em;
+    perspective: 7em;
+    /* The fade is out here because it would flatten the planes if it were on the same element as the turn. */
+    animation: appear 0.35s ease-out backwards;
+  }
+  .planes > span {
+    position: relative;
+    display: block;
+    aspect-ratio: 32 / 34;
+    transform-style: preserve-3d;
+    animation: align 1.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .planes svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    transform: translateZ(calc(var(--z) * 7em)) scale(calc(1 - var(--z)));
+  }
+  @keyframes align {
+    from {
+      transform: rotateX(24deg) rotateY(-58deg);
+    }
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* The lens: a hole in the closed sheet, with the program behind it */
+  .pinned .xray {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    align-content: space-evenly;
+    padding: 0.4rem 1.4rem;
+    overflow: hidden;
+    background: #0b1a33;
+    color: #a9d8f5;
+    font: 500 0.88rem/1 var(--mono);
+    white-space: pre;
+    clip-path: circle(var(--r, 0px) at var(--lx, 0) var(--ly, 0));
+  }
+  .xray b {
+    color: #ffb454;
+  }
+  .pinned.scanning .door {
+    mask-image: radial-gradient(
+      circle at var(--lx) var(--ly),
+      transparent calc(var(--r) - 1px),
+      #000 var(--r)
+    );
+  }
+  .pinned.scanning .lens {
+    position: absolute;
+    top: var(--ly);
+    left: var(--lx);
+    display: block;
+    width: calc(var(--r) * 2);
+    aspect-ratio: 1;
+    border: 4px solid #ffb454;
+    border-radius: 50%;
+    box-shadow: 0 0.6rem 1.8rem rgb(3 8 20 / 0.45);
+    pointer-events: none;
+    translate: -50% -50%;
+  }
+
+  /* Torn paper is lighter along the edge */
+  .pinned .fibre,
+  .held .fibre {
+    position: absolute;
+    inset: -1px;
+    display: block;
+    background: light-dark(#b9c6dc, #8fa3c8);
+    opacity: min(1, calc(var(--open, var(--tear, 0)) * 14));
+  }
+
+  /* The question sheets darken away from the fold */
+  .held .sheet::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to var(--hinge, left),
+      light-dark(rgb(20 34 59 / 0.3), rgb(0 0 0 / 0.55)),
+      transparent 85%
+    );
+    opacity: max(var(--turn, 0), -1 * var(--turn, 0));
+  }
+
+  @media (hover: hover) and (min-width: 46.01rem) {
+    .pinned .hint {
+      position: absolute;
+      inset: calc(100% + 0.7rem) 0 auto;
+      display: block;
+      margin: 0;
+      color: var(--ink-2);
+      text-align: center;
+      opacity: var(--scan, 0);
+    }
+  }
+  @media (max-width: 60rem) {
+    .pinned .whole {
+      --shrink: 0.28;
+    }
+  }
+  @media (max-width: 46rem) {
+    .pinned .xray {
+      padding-inline: 0.8rem;
+      font-size: 0.66rem;
+    }
+    /* The bug sits at the right end of its line; this brings it into the middle. */
+    .xray div {
+      margin-left: -5.5rem;
+    }
+    .motion .shot figcaption,
+    .motion .shot:nth-of-type(2) figcaption {
+      transform: translateX(calc((1 - var(--p, 0)) * -1rem));
+    }
+    /* No room for depth: the outer panels leave sideways and the editor grows into the space. */
+    .pinned .whole {
+      width: 100%;
+      margin-block: 5.6rem 6rem;
+      transform: none;
+    }
+    .pinned .guide,
+    .pinned .piece::before {
+      display: none;
+    }
+    .pinned .parts {
+      gap: 0.25rem;
+    }
+    .pinned .parts span {
+      display: none;
+    }
+    .pinned .piece.files {
+      transform: translateX(calc(var(--pull) * -75%));
+    }
+    .pinned .piece.assistant {
+      transform: translateX(calc(var(--pull) * 75%));
+    }
+    /* Laid out at its final size, 1.9 times the picture, and scaled down to start with. That keeps it sharp. */
+    .pinned .piece.editor {
+      inset: -45% auto auto calc(50% - 44.03% * 1.9);
+      width: 190%;
+      height: 190%;
+      transform: translateX(calc((1 - var(--pull)) * -3.14%))
+        scale(calc(0.5263 + var(--pull) * 0.4737));
+      transform-origin: 44% 50%;
+    }
+    .pinned .piece.top,
+    .pinned .piece.bottom {
+      opacity: calc(1 - var(--pull) * 3);
+      transform: none;
+    }
+  }
+}
