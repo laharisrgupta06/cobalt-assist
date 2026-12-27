@@ -17,18 +17,15 @@
   // The last sheet is there twice, each copy clipped to its own side of one torn line.
   function tearLast() {
     const sheet = sheets[STEPS - 1];
-    const line = Array.from({ length: 41 }, (_, i) => {
-      const x = i % 2 ? "- 8px" : "+ 8px";
-      return `calc(50% ${x}) ${(i * 2.5).toFixed(1)}%`;
-    });
     const copy = sheet.cloneNode(true);
     copy.setAttribute("aria-hidden", "true");
     for (const e of copy.querySelectorAll("[id]")) e.removeAttribute("id");
-    sheet.after(copy);
     sheet.classList.add("half", "left");
     copy.classList.add("half", "right");
-    sheet.dataset.cut = `polygon(0 0, ${line.join(", ")}, 0 100%)`;
-    copy.dataset.cut = `polygon(100% 0, ${line.join(", ")}, 100% 100%)`;
+    const cut = window.TOUR.tear(sheet, copy, 70, 8);
+    sheet.after(copy);
+    sheet.dataset.cut = cut.left;
+    copy.dataset.cut = cut.right;
     return copy;
   }
   const copy = tearLast();

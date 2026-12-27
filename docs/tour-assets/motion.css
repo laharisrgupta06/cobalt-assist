@@ -1,6 +1,5 @@
 /* All movement. motion.js adds .motion to the page and sets --p, the progress of each scene from 0 to 1. */
 .door,
-.piece,
 .progress {
   display: none;
 }
@@ -39,9 +38,12 @@
 
   /* Cut Form 16 open */
   .motion .cut.pinned {
-    --open: clamp(0, (var(--p, 0) - 0.06) / 0.32, 1);
-    --hit: clamp(0, (var(--p, 0) - 0.38) / 0.08, 1);
-    --deal: clamp(0, (var(--p, 0) - 0.46) / 0.18, 1);
+    height: 330vh;
+  }
+  .motion .cut.pinned {
+    --open: clamp(0, (var(--p, 0) - 0.2) / 0.27, 1);
+    --hit: clamp(0, (var(--p, 0) - 0.47) / 0.07, 1);
+    --deal: clamp(0, (var(--p, 0) - 0.54) / 0.16, 1);
   }
   .pinned .cutaway {
     position: relative;
@@ -135,103 +137,6 @@
     transform: none;
   }
 
-  /* Take the app apart */
-  .motion .apart.pinned {
-    --pull: clamp(0, (var(--p, 0) - 0.08) / 0.5, 1);
-    --ring: clamp(0, (var(--p, 0) - 0.66) / 0.2, 1);
-  }
-  .pinned .whole {
-    width: min(100%, max(26rem, calc((100vh - 19rem) * 1.6)));
-    margin-block: 2.25rem;
-    perspective: 1600px;
-  }
-  .pinned .whole > img {
-    opacity: 0;
-  }
-  .pinned .piece {
-    position: absolute;
-    inset: 0;
-    display: block;
-    will-change: transform;
-  }
-  .pinned .piece img {
-    clip-path: inset(var(--part));
-  }
-  .pinned .piece::after {
-    content: "";
-    position: absolute;
-    inset: var(--part);
-    border: 1px solid var(--rule-strong);
-  }
-  .piece.top {
-    --part: 0 0 95.64% 0;
-    transform: translateY(calc(var(--pull) * -4%));
-  }
-  .piece.bottom {
-    --part: 97.45% 0 0 0;
-    transform: translateY(calc(var(--pull) * 4%));
-  }
-  .piece.files {
-    --part: 4.36% 80% 2.55% 0;
-    transform: translateX(calc(var(--pull) * -10%)) rotateY(calc(var(--pull) * 38deg));
-    transform-origin: 20% 50%;
-  }
-  .piece.assistant {
-    --part: 4.36% 0 2.55% 68.07%;
-    transform: translateX(calc(var(--pull) * 10%)) rotateY(calc(var(--pull) * -38deg));
-    transform-origin: 68.07% 50%;
-  }
-  .piece.editor {
-    --part: 4.36% 31.93% 2.55% 20%;
-    transform: scale(calc(1 + var(--pull) * 0.03));
-    transform-origin: 44% 50%;
-  }
-  .ring {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-  .ring rect {
-    stroke-dasharray: 1;
-    stroke-dashoffset: calc(1 - var(--ring));
-  }
-  .pinned .parts li {
-    --in: clamp(0, (var(--p, 0) - 0.3 - var(--late, 0)) / 0.16, 1);
-    opacity: var(--in);
-    transform: translateX(calc((1 - var(--in)) * var(--side, 0) * 5rem));
-  }
-  .parts li:nth-child(1) {
-    --side: -1;
-  }
-  .parts li:nth-child(2) {
-    --late: 0.32;
-  }
-  .parts li:nth-child(3) {
-    --side: 1;
-    --late: 0.12;
-  }
-
-  /* The other two pictures open sideways from the middle */
-  .motion .shot .frame {
-    clip-path: inset(0 calc((1 - var(--p, 0)) * 50%));
-  }
-  .motion .shot figcaption {
-    opacity: var(--p, 0);
-    transform: translateX(calc((1 - var(--p, 0)) * -4rem));
-  }
-  .motion .shot:nth-of-type(2) figcaption {
-    transform: translateX(calc((1 - var(--p, 0)) * 4rem));
-  }
-  .motion .shot rect {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-    transition: stroke-dashoffset 0.8s ease-out;
-  }
-  .motion .shot.open rect {
-    stroke-dashoffset: 0;
-  }
-
   /* Tax documents: the lines an edit changed */
   .motion .printout .changed {
     animation: changed 0.7s ease-out;
@@ -314,35 +219,6 @@
     }
     .pinned .door.right {
       transform: translateX(calc(var(--open) * 60%));
-    }
-    /* No room for three panels: the outer ones leave sideways and the editor grows into the space. */
-    .pinned .whole {
-      width: 100%;
-      margin-block: 5.6rem 6rem;
-    }
-    .pinned .parts {
-      gap: 0.25rem;
-    }
-    .pinned .parts span {
-      display: none;
-    }
-    .piece.files {
-      transform: translateX(calc(var(--pull) * -75%));
-    }
-    .piece.assistant {
-      transform: translateX(calc(var(--pull) * 75%));
-    }
-    /* Laid out at its final size, 1.9 times the picture, and scaled down to start with. That keeps it sharp. */
-    .pinned .piece.editor {
-      inset: -45% auto auto calc(50% - 44.03% * 1.9);
-      width: 190%;
-      height: 190%;
-      transform: translateX(calc((1 - var(--pull)) * -3.14%))
-        scale(calc(0.5263 + var(--pull) * 0.4737));
-    }
-    .piece.top,
-    .piece.bottom {
-      opacity: calc(1 - var(--pull) * 3);
     }
   }
 }
