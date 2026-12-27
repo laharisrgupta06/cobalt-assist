@@ -6,6 +6,7 @@
 import { FlaskConical, ShieldCheck, Wrench } from "lucide-react";
 import { useState } from "react";
 import { NOT_RUN, type Execution } from "../../ide/execution";
+import { ruleChangeNote } from "../../ide/ruleChange";
 import type { ValidationRun } from "../../ide/useValidation";
 import { Button } from "../../ui/Button";
 import { Spinner } from "../../ui/Feedback";
@@ -41,6 +42,7 @@ export function ProposalValidation(p: Props) {
   const block = p.execution.block ?? p.block;
   const refused = run?.status === "refused";
   const repairable = p.repairs < MAX_REPAIRS;
+  const note = ruleChangeNote(run, p.repairs);
   if (p.execution.kind === "analysis-only")
     return (
       <div className="mt-1.5 border-t border-accent/30 pt-1.5 text-xs">
@@ -104,6 +106,11 @@ export function ProposalValidation(p: Props) {
       {a && run?.stored ? (
         <p className="text-ink-3">
           This evidence was saved earlier. Validate again before accepting.
+        </p>
+      ) : null}
+      {note ? (
+        <p role="note" className="text-warn">
+          {note}
         </p>
       ) : null}
       {failed && repairable ? (
