@@ -1,6 +1,6 @@
 /** Movement for the tour. Without this script, or with "reduce motion" on, every scene stays open and still. */
 (() => {
-  const { sheet, setIncome } = window.TOUR;
+  const { sheet, setIncome, cover } = window.TOUR;
   const root = document.documentElement;
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const $ = (id) => document.getElementById(id);
@@ -61,6 +61,7 @@
   const pinned = (box) => clamp(-box.top / Math.max(1, box.height - innerHeight));
   const entering = (box) => clamp((innerHeight * 0.92 - box.top) / (innerHeight * 0.5));
   const items = [
+    ...(cover ? [{ el: cover.el, aim: pinned, also: (_, p) => cover.turn(p) }] : []),
     { el: $("cut"), aim: pinned, also: countRows },
     { el: $("apart"), aim: pinned },
     ...[...document.querySelectorAll(".shot")].map((el) => ({
@@ -133,14 +134,28 @@
   function start() {
     root.classList.add("motion");
     $("replay").hidden = false;
+    cover?.hold(true);
     pin();
-    if (scrollY < 80) playOpening();
+    if (!$("replay").dataset.played) setIncome(FROM);
   }
   function stop() {
-    stopOpening();
+    stopOpening(true);
+    setIncome(TO);
+    cover?.hold(false);
     root.classList.remove("motion");
     $("replay").hidden = true;
   }
+
+  // It plays the first time the slider comes into view.
+  const arrive = new IntersectionObserver(
+    ([entry]) => {
+      if (!entry.isIntersecting || calm.matches) return;
+      arrive.disconnect();
+      $("replay").dataset.played = "yes";
+      playOpening();
+    },
+    { threshold: 0.6 },
+  );
 
   buildDoors();
   buildPieces();
@@ -158,11 +173,11 @@
   seen.observe($("datasets"));
   seen.observe($("scroller"));
 
-  for (const type of ["pointerdown", "keydown", "wheel", "touchstart"])
-    addEventListener(type, (e) => stopOpening(e.target === $("income")), {
-      capture: true,
-      passive: true,
-    });
+  // Using anything in the first part stops the opening. Scrolling doesn't: the page may still be gliding.
+  for (const type of ["pointerdown", "keydown"])
+    document
+      .querySelector(".hero")
+      .addEventListener(type, (e) => stopOpening(e.target === $("income")), { capture: true });
   $("replay").addEventListener("click", playOpening);
   addEventListener("scroll", queue, { passive: true });
   let size = [innerWidth, innerHeight];
@@ -174,4 +189,5 @@
   });
   calm.addEventListener("change", () => (calm.matches ? stop() : start()));
   if (!calm.matches) start();
+  arrive.observe(document.querySelector(".controls"));
 })();

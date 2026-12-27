@@ -78,19 +78,19 @@ section {
   padding: 3.5rem 0;
   border-bottom: 1px solid var(--rule);
 }
-h1 {
+h2 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.5rem, 3vw, 2.1rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+.hero h2 {
   max-width: 19ch;
   margin: 0 0 1.25rem;
   font-size: clamp(1.9rem, 4.2vw, 3rem);
   line-height: 1.06;
   letter-spacing: -0.025em;
   text-wrap: balance;
-}
-h2 {
-  margin: 0 0 0.75rem;
-  font-size: clamp(1.5rem, 3vw, 2.1rem);
-  line-height: 1.15;
-  letter-spacing: -0.015em;
 }
 section > p {
   max-width: 42rem;
@@ -190,7 +190,7 @@ button[aria-pressed="true"] {
       calc(100% - 0.45rem) 0 / 0.9rem 1.4rem repeat-y,
     var(--surface);
 }
-.printout h2 {
+.printout h3 {
   margin: 0;
   font-size: 1.2rem;
   letter-spacing: 0;
@@ -504,7 +504,7 @@ footer {
     align-items: end;
     gap: 3rem;
   }
-  .opening h1 {
+  .opening h2 {
     margin: 0;
   }
 }
