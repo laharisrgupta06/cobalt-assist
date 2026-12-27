@@ -89,8 +89,8 @@ export class Governor {
     return Math.max(wait, free - t);
   }
 
-  /** Pick the first model (in preference order) that can run now; otherwise the one that frees up soonest. */
-  plan(tokens: number, exclude: Set<string> = new Set(), preferred?: string): Plan {
+  /** Give the preferred model a bounded wait before looking for the earliest alternative. */
+  plan(tokens: number, exclude: Set<string> = new Set(), preferred?: string, patienceMs = 0): Plan {
     const candidates = [...this.models]
       .sort((a, b) => Number(b === preferred) - Number(a === preferred))
       .filter((m) => !exclude.has(m) && !this.live(m).disabled);
@@ -103,7 +103,7 @@ export class Governor {
     let best: { model: string; waitMs: number } | undefined;
     for (const m of candidates) {
       const w = this.waitFor(m, tokens);
-      if (w === 0) return { model: m, waitMs: 0 };
+      if (w === 0 || (m === preferred && w <= patienceMs)) return { model: m, waitMs: w };
       if (!best || w < best.waitMs) best = { model: m, waitMs: w };
     }
     return best && Number.isFinite(best.waitMs)

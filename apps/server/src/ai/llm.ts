@@ -58,7 +58,7 @@ export function parseStructured(raw: string): unknown {
 }
 /** The same request with the reason the previous model's answer was refused, so the next can avoid it. */
 export function withCorrection(req: ChatRequest, reason: string): ChatRequest {
-  const content = `Another model's answer to this request was refused by the server's checks: ${reason}. Answer the request again without that fault.`;
+  const content = `A previous answer to this request was refused by the server's checks: ${reason}. Answer the request again without that fault.`;
   return { ...req, messages: [...req.messages, { role: "user", content }] };
 }
 export class LlmService {
@@ -91,7 +91,7 @@ export class LlmService {
     attempt: (
       model: string,
       req: ChatRequest,
-    ) => Promise<{ value: T; text: string; usage?: Usage }>,
+    ) => Promise<{ value: T; text: string; usage?: Usage; refusal?: string }>,
     schemaName?: string,
   ): Promise<{ value: T; text: string; meta: LlmMeta; fromCache?: string }> {
     if (!this.provider)
@@ -145,17 +145,43 @@ export class LlmService {
       req.mode,
       opts.preferred,
     );
-    const planNext = () =>
-      this.governor.plan(tokens, new Set([...tried, ...excluded]), opts.preferred);
+    const primary =
+      opts.preferred === "openai/gpt-oss-120b" &&
+      ["edit", "refactor", "generate", "revise", "repair", "assertions", "policy"].includes(
+        opts.purpose,
+      );
+    const maxWait = opts.maxWaitMs ?? 65_000;
     let waited = 0;
+    // Only a server-checked draft with a compiler diagnostic may be shown on exhaustion.
+    let lastDraft: { value: T; text: string; model: string } | undefined;
+    const planNext = () =>
+      this.governor.plan(
+        tokens,
+        new Set([...tried, ...excluded]),
+        opts.preferred,
+        primary ? Math.max(0, Math.min(60_000, maxWait) - waited) : 0,
+      );
+    const recover = (draft: NonNullable<typeof lastDraft>) => ({
+      value: draft.value,
+      text: draft.text,
+      meta: {
+        provider: this.providerId,
+        model: draft.model,
+        cached: false,
+        durationMs: performance.now() - started,
+        attempts,
+      },
+    });
     for (;;) {
+      req.signal?.throwIfAborted();
       const plan = planNext();
+      if (lastDraft && (!plan.model || waited + plan.waitMs > maxWait)) return recover(lastDraft);
       if (!plan.model)
         throw new LlmUnavailableError(
           `AI unavailable: ${"reason" in plan ? plan.reason : "no capacity"}; ${attempts.map((a) => `${a.model}: ${a.outcome}`).join(", ") || "no attempts"}`,
         );
       if (plan.waitMs > 0) {
-        if (waited + plan.waitMs > (opts.maxWaitMs ?? 65_000))
+        if (waited + plan.waitMs > maxWait)
           throw new LlmUnavailableError(
             `rate limit: next capacity in ${Math.ceil(plan.waitMs / 1000)} s`,
           );
@@ -191,7 +217,7 @@ export class LlmService {
         mode: schemaName ? (req.mode ?? "strict") : "stream",
         inputEstimate: tokens - req.maxTokens,
         maxCompletion: req.maxTokens,
-        attempt: tried.size,
+        attempt: attempts.length + 1,
       };
       timing?.attempts.push(details);
       const begin = performance.now(),
@@ -201,6 +227,10 @@ export class LlmService {
         if (r.usage?.inputTokens && r.usage.outputTokens)
           settle(r.usage.inputTokens + r.usage.outputTokens);
         req.signal?.throwIfAborted();
+        if (r.refusal) {
+          lastDraft = { model, value: r.value, text: r.text };
+          throw new RefusedAnswer(r.refusal);
+        }
         attempts.push({ model, outcome: "ok" });
         this.cache.set({
           key,
@@ -265,9 +295,18 @@ export class LlmService {
         if (e.kind === "auth")
           throw new LlmUnavailableError("the AI provider rejected the API key");
         if (e.kind === "rate_limit") this.governor.coolDown(model, e.retryAfterMs ?? 10_000);
+        // Permit one more primary request, still bounded by maxAttempts and the original signal.
+        if (
+          primary &&
+          model === opts.preferred &&
+          (e instanceof RefusedAnswer || e.kind === "rate_limit") &&
+          attempts.filter((a) => a.model === model).length === 1
+        )
+          tried.delete(model);
         if (e.kind === "unavailable") this.governor.disable(model, e.kind);
         if ((err as { partial?: boolean }).partial) throw err; // text already streamed: never switch models mid-answer
         if (attempts.length >= (opts.maxAttempts ?? Infinity) || !planNext().model) {
+          if (lastDraft) return recover(lastDraft);
           if (e.kind === "invalid_output")
             throw new LlmUnavailableError("Invalid model response: " + e.message);
           if (opts.maxAttempts) throw new LlmUnavailableError("Provider failure: " + e.kind);
@@ -285,7 +324,7 @@ export class LlmService {
             0,
             performance.now() - begin - timing.parse - timing.validation + priorLocal,
           );
-        if (timing && tried.size > 1) timing.retries += performance.now() - begin;
+        if (timing && attempts.length > 1) timing.retries += performance.now() - begin;
       }
     }
   }
@@ -335,8 +374,10 @@ export class LlmService {
   async json<T>(
     req: ChatRequest,
     schema: JsonSchemaSpec,
-    validate: (x: unknown) => T,
+    validate: (x: unknown) => T | Promise<T>,
     opts: CallOptions,
+    /** Return a recoverable refusal to retry, or throw to reject the draft completely. */
+    check?: (value: T) => Promise<string | undefined>,
   ): Promise<{ value: T; meta: LlmMeta }> {
     const provider = this.provider;
     if (provider?.id === "groq" && req.mode !== "json_object")
@@ -354,9 +395,13 @@ export class LlmService {
         } catch {
           throw new ProviderError("invalid_output", "model returned invalid JSON");
         }
+        const start = performance.now();
         try {
+          const value = await validate(parsed);
+          const refusal = await check?.(value);
           return {
-            value: measure("validation", () => validate(parsed)),
+            value,
+            refusal,
             text: out.text,
             ...(out.usage ? { usage: out.usage } : {}),
           };
@@ -366,11 +411,18 @@ export class LlmService {
               ? err.message.slice(0, 160)
               : "invalid fields or unsupported expression",
           );
+        } finally {
+          const trace = traces.getStore();
+          if (trace) trace.validation += performance.now() - start;
         }
       },
       schema.name,
     );
-    const value = r.fromCache !== undefined ? validate(parseStructured(r.fromCache)) : r.value;
+    if (r.fromCache === undefined) return { value: r.value, meta: r.meta };
+    const value = await validate(parseStructured(r.fromCache));
+    const refusal = await check?.(value);
+    req.signal?.throwIfAborted();
+    if (refusal) return this.json<T>(req, schema, validate, { ...opts, bypassCache: true }, check);
     return { value, meta: r.meta };
   }
 }

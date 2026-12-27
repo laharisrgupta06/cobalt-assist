@@ -46,7 +46,8 @@ const suggestion = (originalText = rate, replacement = rate + "5", line = 10): S
 async function imported(steps: Step[], files: Record<string, string> = bankFiles()) {
   const { cfg } = testEnv();
   const fake = new FakeProvider(steps);
-  const api = request(projectApp(cfg, fake));
+  // Three scripted attempts should not consume a real 60-second model window.
+  const api = request(projectApp({ ...cfg, LLM_MODELS: ["fake1", "fake2", "fake3"] }, fake));
   const { id } = (await api.post("/api/projects").send({ files }).expect(201)).body;
   const project = "/api/projects/" + id;
   const status = (await api.get(project + "/ai/v1/status").expect(200)).body;
