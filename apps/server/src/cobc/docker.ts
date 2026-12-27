@@ -169,13 +169,25 @@ export class Sandbox {
     if (r.exitCode !== 0 && !r.stderr.includes("No such container"))
       throw new RunnerError("cleanup_failed", "Check disposable container " + this.name);
   }
-  async build(m: Manifest, files: Record<string, string>, timeout: number) {
+  async build(
+    m: Manifest,
+    files: Record<string, string>,
+    timeout: number,
+    changed: string[] = [],
+    signal?: AbortSignal,
+  ) {
     if (!supported(m))
       throw new RunnerError("configuration", "Unsupported execution configuration");
     await this.bridge("sources", files);
     const results: CompileResult[] = [];
-    for (const e of m.executables) {
-      const command = [
+    // Compile unlinked program edits too, without adding executables to the job manifest.
+    const linked = new Set(m.executables.flatMap((e) => [e.main, ...e.link]));
+    const extra = changed.filter(
+      (f) => /^src\/[a-z0-9_-]+\.(cbl|cob|cobol)$/i.test(f) && !linked.has(f),
+    );
+    const commands = m.executables.map((e) => ({
+      name: e.name,
+      command: [
         "/usr/bin/cobc",
         "-x",
         ...m.cobcFlags,
@@ -185,12 +197,20 @@ export class Sandbox {
         "/work/" + e.name,
         e.main,
         ...e.link,
-      ];
+      ],
+    }));
+    if (extra.length)
+      commands.push({
+        name: "syntax",
+        command: ["/usr/bin/cobc", "-fsyntax-only", ...m.cobcFlags, "-I", "copybooks", ...extra],
+      });
+    for (const { name, command } of commands) {
+      signal?.throwIfAborted();
       const r = await cli(["exec", this.name, ...command], Math.min(timeout, 60000));
       results.push({
         ...r,
         command,
-        executable: e.name,
+        executable: name,
         ok: r.exitCode === 0 && !r.timedOut,
         diagnostics: parseDiagnostics(r.stdout + "\n" + r.stderr),
       });

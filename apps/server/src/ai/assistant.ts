@@ -26,7 +26,14 @@ import { withoutMargins } from "./anchors.js";
 import { hasUnknownLabel, resolveSnippets } from "./snippets.js";
 import { impactSummary, outputCatalogue } from "./tasks/change.js";
 import { fitToBudget, promptTokens } from "./fit.js";
-import { system, version, rulesPrompt, editPrompt, repairPrompt } from "./prompts/assistant.js";
+import {
+  system,
+  version,
+  rulesPrompt,
+  syntaxPrompt,
+  editPrompt,
+  repairPrompt,
+} from "./prompts/assistant.js";
 import { cobol } from "./language.js";
 import type { ChatMessage } from "./provider.js";
 import { LlmUnavailableError } from "./llm.js";
@@ -328,6 +335,7 @@ async function generate(
                   : action === "assertions"
                     ? rulesPrompt
                     : "",
+            edit && !literal ? syntaxPrompt : "",
             repair && !literal ? repairPrompt : "",
           ].join("\n"),
         },
@@ -403,7 +411,7 @@ async function generate(
     purpose: action,
     preferred:
       process.env["AI_MODEL_" + action.toUpperCase()] ??
-      (edit || policy ? "openai/gpt-oss-120b" : "openai/gpt-oss-20b"),
+      (edit || action === "assertions" ? "openai/gpt-oss-120b" : "openai/gpt-oss-20b"),
     onEvent: (e: import("./llm.js").LlmEvent) => {
       if (e.type === "waiting")
         emit("waiting_for_rate_limit", { model: e.model, waitMs: e.waitMs });
@@ -434,12 +442,34 @@ async function generate(
       text: value.clarification ?? value.criteria!.intent.description,
     };
   }
+  const preflight = async (proposal: ProposalV1) => {
+    signal.throwIfAborted();
+    if (!s.checkEdit) return;
+    // A slow Docker command must not extend the conversation deadline. The sandbox still
+    // owns cleanup and stops before starting another build step after cancellation.
+    let abort!: () => void;
+    const cancelled = new Promise<never>((_, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener("abort", abort, { once: true });
+    });
+    const problem = await Promise.race([s.checkEdit(proposal.changes, signal), cancelled]).finally(
+      () => signal.removeEventListener("abort", abort),
+    );
+    if (problem === "unchecked") {
+      proposal.warnings.unshift("Docker compilation unverified. Validate before approval.");
+    } else if (problem) {
+      const reason = "Does not compile: " + problem;
+      proposal.warnings.unshift(reason);
+      return reason;
+    }
+  };
   if (literal) {
     const { value, meta } = await s.llm.json(
       req,
       measure("schema", () => schema("literal", literal.schema)),
       (x) => draft(s, c.id, m, criteria, literal.resolve(x), parent, repair),
       opts,
+      preflight,
     );
     return { ...base, meta, text: value.summary, proposal: value, proposalId: value.id };
   }
@@ -472,6 +502,7 @@ async function generate(
         };
       },
       opts,
+      async (value) => (value.proposal ? preflight(value.proposal) : undefined),
     );
     if (!value.proposal)
       return {
@@ -511,6 +542,7 @@ async function generate(
       schema("edits", editsZ, undefined, limits),
       (x) => draft(s, c.id, m, criteria, x, parent, repair),
       opts,
+      preflight,
     );
     const evidence = citations(s.repo, built.pack, value.summary, revision);
     return {
