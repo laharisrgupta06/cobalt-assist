@@ -1,0 +1,348 @@
+/* All movement. motion.js adds .motion to the page and sets --p, the progress of each scene from 0 to 1. */
+.door,
+.piece,
+.progress {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .motion body {
+    overflow-x: clip;
+  }
+  .motion .progress {
+    position: fixed;
+    inset: 0 0 auto;
+    display: block;
+    height: 4px;
+    background: #79aeff;
+    transform: scaleX(var(--read, 0));
+    transform-origin: left;
+  }
+
+  /* A held scene: the section is taller than the screen, and its stage stays in view while it passes. */
+  .motion .pinned {
+    height: 280vh;
+    padding: 0;
+  }
+  .motion .pinned .stage {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 100vw;
+    height: 100vh;
+    height: 100svh;
+    margin-inline: calc(50% - 50vw);
+    padding-inline: max(1.25rem, calc((100vw - 68rem) / 2));
+    overflow: clip;
+  }
+
+  /* Cut Form 16 open */
+  .motion .cut.pinned {
+    --open: clamp(0, (var(--p, 0) - 0.06) / 0.32, 1);
+    --hit: clamp(0, (var(--p, 0) - 0.38) / 0.08, 1);
+    --deal: clamp(0, (var(--p, 0) - 0.46) / 0.18, 1);
+  }
+  .pinned .cutaway {
+    position: relative;
+    width: min(100%, 43rem);
+    margin: 1.75rem auto 0;
+    padding: 1.25rem 1rem;
+  }
+  .pinned .inside {
+    transform: scale(calc(0.92 + var(--open) * 0.08));
+  }
+  .pinned .door {
+    --row: 2.6rem;
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    will-change: transform;
+  }
+  .door h3 {
+    margin: 0;
+    font-size: 1.35rem;
+  }
+  .pinned .door dl {
+    font-size: 1.05rem;
+    line-height: var(--row);
+  }
+  .pinned .door.left {
+    transform: perspective(1500px) translateX(calc(var(--open) * -47%))
+      rotateY(calc(var(--open) * -32deg));
+    transform-origin: left;
+  }
+  .pinned .door.right {
+    transform: perspective(1500px) translateX(calc(var(--open) * 47%))
+      rotateY(calc(var(--open) * 32deg));
+    transform-origin: right;
+  }
+  .pinned .code mark {
+    z-index: 0;
+    background: none;
+    color: color-mix(in srgb, var(--hazard) calc(var(--hit) * 100%), var(--ink));
+  }
+  .pinned .code mark::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--hazard-tint);
+    transform: scaleX(var(--hit));
+    transform-origin: left;
+  }
+  .pinned .slabs li {
+    --in: clamp(0, (var(--deal) - var(--i) * 0.09) / 0.37, 1);
+    border-color: var(--rule-strong);
+    background: var(--surface);
+    opacity: var(--in);
+    transform: translateX(calc((1 - var(--in)) * 45vw));
+    transition:
+      background-color 0.15s,
+      border-color 0.15s;
+  }
+  .pinned .slabs .read {
+    border-color: var(--ok);
+    background: color-mix(in srgb, var(--ok-fill) 22%, var(--surface));
+  }
+  .pinned .slabs .now {
+    outline: 3px solid var(--ok);
+    outline-offset: 2px;
+  }
+  .pinned.stopped .slabs .now {
+    outline-color: var(--hazard);
+  }
+  .pinned.stopped .slabs .unread {
+    border-color: var(--hazard);
+    background: var(--hazard-tint);
+  }
+  .pinned .slabs em,
+  .pinned .moral {
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  .pinned .moral {
+    transform: translateX(-1.5rem);
+    transition:
+      opacity 0.25s,
+      transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .pinned.stopped .slabs em,
+  .pinned.stopped .moral {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Take the app apart */
+  .motion .apart.pinned {
+    --pull: clamp(0, (var(--p, 0) - 0.08) / 0.5, 1);
+    --ring: clamp(0, (var(--p, 0) - 0.66) / 0.2, 1);
+  }
+  .pinned .whole {
+    width: min(100%, max(26rem, calc((100vh - 19rem) * 1.6)));
+    margin-block: 2.25rem;
+    perspective: 1600px;
+  }
+  .pinned .whole > img {
+    opacity: 0;
+  }
+  .pinned .piece {
+    position: absolute;
+    inset: 0;
+    display: block;
+    will-change: transform;
+  }
+  .pinned .piece img {
+    clip-path: inset(var(--part));
+  }
+  .pinned .piece::after {
+    content: "";
+    position: absolute;
+    inset: var(--part);
+    border: 1px solid var(--rule-strong);
+  }
+  .piece.top {
+    --part: 0 0 95.64% 0;
+    transform: translateY(calc(var(--pull) * -4%));
+  }
+  .piece.bottom {
+    --part: 97.45% 0 0 0;
+    transform: translateY(calc(var(--pull) * 4%));
+  }
+  .piece.files {
+    --part: 4.36% 80% 2.55% 0;
+    transform: translateX(calc(var(--pull) * -10%)) rotateY(calc(var(--pull) * 38deg));
+    transform-origin: 20% 50%;
+  }
+  .piece.assistant {
+    --part: 4.36% 0 2.55% 68.07%;
+    transform: translateX(calc(var(--pull) * 10%)) rotateY(calc(var(--pull) * -38deg));
+    transform-origin: 68.07% 50%;
+  }
+  .piece.editor {
+    --part: 4.36% 31.93% 2.55% 20%;
+    transform: scale(calc(1 + var(--pull) * 0.03));
+    transform-origin: 44% 50%;
+  }
+  .ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .ring rect {
+    stroke-dasharray: 1;
+    stroke-dashoffset: calc(1 - var(--ring));
+  }
+  .pinned .parts li {
+    --in: clamp(0, (var(--p, 0) - 0.3 - var(--late, 0)) / 0.16, 1);
+    opacity: var(--in);
+    transform: translateX(calc((1 - var(--in)) * var(--side, 0) * 5rem));
+  }
+  .parts li:nth-child(1) {
+    --side: -1;
+  }
+  .parts li:nth-child(2) {
+    --late: 0.32;
+  }
+  .parts li:nth-child(3) {
+    --side: 1;
+    --late: 0.12;
+  }
+
+  /* The other two pictures open sideways from the middle */
+  .motion .shot .frame {
+    clip-path: inset(0 calc((1 - var(--p, 0)) * 50%));
+  }
+  .motion .shot figcaption {
+    opacity: var(--p, 0);
+    transform: translateX(calc((1 - var(--p, 0)) * -4rem));
+  }
+  .motion .shot:nth-of-type(2) figcaption {
+    transform: translateX(calc((1 - var(--p, 0)) * 4rem));
+  }
+  .motion .shot rect {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset 0.8s ease-out;
+  }
+  .motion .shot.open rect {
+    stroke-dashoffset: 0;
+  }
+
+  /* Tax documents: the lines an edit changed */
+  .motion .printout .changed {
+    animation: changed 0.7s ease-out;
+  }
+  @keyframes changed {
+    from {
+      background: color-mix(in srgb, var(--fill) 55%, transparent);
+    }
+  }
+
+  /* Comparison: one record after the other, then the result */
+  .motion #compare:not(.seen) :is(.squares .sq, .verdict span) {
+    opacity: 0;
+  }
+  .motion #compare.seen .squares .sq {
+    animation: record 0.24s ease-out calc(var(--i) * 10ms) backwards;
+  }
+  .motion #compare.seen .verdict span {
+    display: inline-block;
+    animation: result 0.35s ease-out 1s backwards;
+  }
+  @keyframes record {
+    from {
+      opacity: 0;
+      transform: scale(0.3);
+    }
+  }
+  @keyframes result {
+    from {
+      opacity: 0;
+      transform: translateX(-1.5rem);
+    }
+  }
+
+  /* Map: the change spreads from the chosen file */
+  .motion .seen .spread .node {
+    animation: node 0.35s ease-out calc(var(--step) * 0.32s) backwards;
+  }
+  .motion .seen .spread .node.dim {
+    animation: none;
+  }
+  .motion .seen .spread path.on {
+    animation: path 0.35s ease-out calc(var(--step) * 0.32s - 0.12s) backwards;
+  }
+  @keyframes node {
+    from {
+      border-color: var(--rule-strong) var(--rule-strong) var(--rule-strong) var(--kind);
+      background: var(--paper);
+      box-shadow: none;
+      color: var(--ink-2);
+      transform: translate(-50%, -50%) scale(0.94);
+    }
+  }
+  @keyframes path {
+    from {
+      stroke: var(--rule-strong);
+      stroke-width: 1.5;
+      opacity: 0.35;
+    }
+  }
+
+  /* Captions wait outside the text column; on narrow screens that is outside the page. */
+  @media (max-width: 70.5rem) {
+    .motion main {
+      overflow-x: clip;
+    }
+  }
+  @media (max-width: 46rem) {
+    .motion .pinned {
+      height: 240vh;
+    }
+    .pinned .door {
+      --row: 2.2rem;
+    }
+    .pinned .door dl {
+      font-size: 0.82rem;
+    }
+    .pinned .door.left {
+      transform: translateX(calc(var(--open) * -60%));
+    }
+    .pinned .door.right {
+      transform: translateX(calc(var(--open) * 60%));
+    }
+    /* No room for three panels: the outer ones leave sideways and the editor grows into the space. */
+    .pinned .whole {
+      width: 100%;
+      margin-block: 5.6rem 6rem;
+    }
+    .pinned .parts {
+      gap: 0.25rem;
+    }
+    .pinned .parts span {
+      display: none;
+    }
+    .piece.files {
+      transform: translateX(calc(var(--pull) * -75%));
+    }
+    .piece.assistant {
+      transform: translateX(calc(var(--pull) * 75%));
+    }
+    /* Laid out at its final size, 1.9 times the picture, and scaled down to start with. That keeps it sharp. */
+    .pinned .piece.editor {
+      inset: -45% auto auto calc(50% - 44.03% * 1.9);
+      width: 190%;
+      height: 190%;
+      transform: translateX(calc((1 - var(--pull)) * -3.14%))
+        scale(calc(0.5263 + var(--pull) * 0.4737));
+    }
+    .piece.top,
+    .piece.bottom {
+      opacity: calc(1 - var(--pull) * 3);
+    }
+  }
+}
