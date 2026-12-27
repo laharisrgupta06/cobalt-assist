@@ -127,7 +127,10 @@ export function AssistantMessage({
         />
         <div className="min-w-0 flex-1">
           <p className="text-ink">{ERRORS[item.error.code] ?? "The request failed."}</p>
-          <p className="mt-0.5 text-xs break-words text-ink-2">{item.error.error}</p>
+          <p className="mt-0.5 text-xs break-words text-ink-2">
+            {/* The browser's own text for a stopped request ("signal is aborted…") helps nobody. */}
+            {item.error.code === "cancelled" ? "Your code was not changed." : item.error.error}
+          </p>
         </div>
         {last && item.error.code !== "no_outputs" ? (
           <Button size="sm" icon={RotateCw} onClick={onRetry}>
