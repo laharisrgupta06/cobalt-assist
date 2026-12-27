@@ -6,7 +6,7 @@
 
 **See what a COBOL change touches, make it with AI, and test it on the real programs before you accept it.**
 
-[Watch it work](#watch-it-work) · [Screenshots](#screenshots) · [Find the bug](#find-the-bug) · [Click through the app](#click-through-the-app) · [How it works](#how-it-works) · [Run it](#run-it) · [Limits](#limits)
+[Interactive tour](https://laharisrgupta06.github.io/cobalt-assist/) · [Watch it work](#watch-it-work) · [Screenshots](#screenshots) · [Find the bug](#find-the-bug) · [Click through the app](#click-through-the-app) · [How it works](#how-it-works) · [Run it](#run-it) · [Limits](#limits)
 
 </div>
 
@@ -23,7 +23,7 @@ new version, runs both on the same data and compares every output field. A perso
 | You want to | Go to |
 | --- | --- |
 | Try the idea without installing anything | [Find the bug](#find-the-bug), a one-minute puzzle on this page |
-| Play with the change yourself | The [interactive tour](docs/index.html): clone the repo and open `docs/index.html` in a browser |
+| Play with the change yourself | The [interactive tour](https://laharisrgupta06.github.io/cobalt-assist/), which runs in your browser |
 | See the screens | [Screenshots](#screenshots), or [click through the app](#click-through-the-app) with notes |
 | Understand the design | [How it works](#how-it-works) |
 | Start it on your machine | [Run it](#run-it) |
