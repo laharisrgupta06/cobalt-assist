@@ -4,6 +4,8 @@
  * grounding.ts still checks every citation against the source.
  */
 const DASH = "[-\\u2010-\\u2015]";
+const COMPACT =
+  /(?<![\w/.\u2010-\u2015-])S(\d+)[-\u2010-\u2015](\d+)[-\u2010-\u2015](\d+)(?![\w\u2010-\u2015-])/g;
 const LABEL = `S\\d+(?:\\s*${DASH}\\s*S\\d+)?`;
 const LIST = `${LABEL}(?:(?:\\s*[,;&]\\s*|\\s+and\\s+)${LABEL})*`;
 /** `[[S1]]`, `[S1, S2]`, `【S8–S11】`. */
@@ -33,10 +35,12 @@ export function normalizeCitations(raw: string) {
 /** A source label is left that was never supplied, so the answer cites something that does not exist. */
 export function hasUnknownLabel(text: string, known: ReadonlySet<string> = new Set()): boolean {
   const prose = text.split(CODE).filter((_, i) => i % 2 === 0);
-  return prose.some((part) =>
-    (part.match(/(?<![\w\u2010-\u2015-])S\d+(?![\w\u2010-\u2015-])/g) ?? []).some(
-      (l) => !known.has(l),
-    ),
+  return prose.some(
+    (part) =>
+      (part.match(COMPACT) ?? []).some((label) => !known.has(label)) ||
+      (part.match(/(?<![\w\u2010-\u2015-])S\d+(?![\w\u2010-\u2015-])/g) ?? []).some(
+        (l) => !known.has(l),
+      ),
   );
 }
 
@@ -64,6 +68,19 @@ export function resolveSnippets(
   const isName = (list: string) => (list.match(/S\d+/g) ?? []).some((label) => known.has(label));
   const plain = (text: string) =>
     text
+      .replace(COMPACT, (whole, n, start, end) => {
+        const ref = /^(.+):(\d+)-(\d+)$/.exec(refs[Number(n) - 1] ?? "");
+        if (
+          !ref ||
+          known.has(whole) ||
+          known.has("S" + n) ||
+          +start < Number(ref[2]) ||
+          +end > Number(ref[3]) ||
+          +end < +start
+        )
+          return whole;
+        return "[[" + ref[1] + ":" + start + "-" + end + "]]";
+      })
       .replace(WITH_LINES, (whole, n: string, start: string, end?: string) => {
         const file = refs[Number(n) - 1]?.replace(/:\d+-\d+$/, "");
         return file && !known.has("S" + n) ? `[[${file}:${start}-${end ?? start}]]` : whole;

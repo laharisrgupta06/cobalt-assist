@@ -4,7 +4,8 @@ import { newSourceProblem } from "./source-paths.js";
 import { checkProgramTest } from "./program-test.js";
 import { confine } from "./paths.js";
 import { intelligence } from "../routes/intelligence.js";
-import { Fault } from "../ai/sessions.js";
+import { checkCandidate } from "../cobc/denylist.js";
+import { Fault, requireValid } from "../ai/sessions.js";
 import { probe, inSandbox, supported, RunnerError } from "../cobc/docker.js";
 import { checkIntent, intentZ } from "../ai/tasks/change.js";
 import { sourceFiles, validate } from "../characterize/harness.js";
@@ -188,6 +189,44 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
     store.current(revision);
     return result;
   };
+  if (scenario) {
+    s.checkEdit = async (changes, signal) => {
+      store.current(revision);
+      const baseline = sourceFiles(ws.baseline);
+      const files = { ...baseline, ...changes };
+      const denied = checkCandidate(files, baseline)[0];
+      requireValid(!denied, denied?.message ?? "Unsafe edit");
+      if (!image || !supported(ws.manifest)) return "unchecked";
+      try {
+        const results = await inSandbox(image, (box) => {
+          signal.throwIfAborted();
+          return box.build(
+            ws.manifest,
+            files,
+            s.cfg.COMPILE_TIMEOUT_MS,
+            Object.keys(changes),
+            signal,
+          );
+        });
+        store.current(revision);
+        const failed = results.find((r) => !r.ok);
+        if (!failed) return;
+        const diagnostic = failed.diagnostics.find((d) => d.severity === "error");
+        if (!diagnostic) {
+          if (failed.timedOut || failed.exitCode !== 1) return "unchecked";
+          return "cobc rejected " + failed.executable;
+        }
+        return [diagnostic.file, diagnostic.line, diagnostic.message]
+          .filter(Boolean)
+          .join(": ")
+          .slice(0, 180);
+      } catch (error) {
+        if (!(error instanceof RunnerError)) throw error;
+        store.current(revision);
+        return "unchecked";
+      }
+    };
+  }
   r.use("/ai/v1", intelligence(s, controlled, capabilities));
   r.post("/execution/compile", async (q, res) => {
     store.current(q.body?.revision);

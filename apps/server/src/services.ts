@@ -16,6 +16,8 @@ import { WorkspaceManager } from "./workspace/manager.js";
 export interface Services extends AiDeps {
   /** Commits approved texts as a new revision. `created` names the files that do not exist yet. */
   commitChanges?: (changes: Record<string, string>, created?: string[]) => string;
+  /** Installed only for bundled projects. A diagnostic is recoverable, a safety refusal is not. */
+  checkEdit?: (changes: Record<string, string>, signal: AbortSignal) => Promise<string | undefined>;
   proposals: Map<string, Proposal>;
 }
 

@@ -161,3 +161,13 @@ describe("source labels", () => {
     );
   });
 });
+
+it("resolves compact nonbreaking hyphens only inside the numbered snippet", () => {
+  const refs = ["src/A.cbl:1-20", "src/A.cbl:41-60"];
+  expect(resolveSnippets("S2‑47‑48", refs)).toBe("[[src/A.cbl:47-48]]");
+  for (const bad of ["S9‑47‑48", "S2‑48‑47", "S2‑10‑11", "S2‑47‑61"]) {
+    expect(resolveSnippets(bad, refs)).toBe(bad);
+    expect(hasUnknownLabel(bad)).toBe(true);
+  }
+  expect(resolveSnippets("WS-S2-47-48 and `S2‑47‑48`", refs)).toBe("WS-S2-47-48 and `S2‑47‑48`");
+});

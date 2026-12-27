@@ -252,3 +252,86 @@ describe("API routes", () => {
     expect(bad.status).toBe(400);
   });
 });
+
+describe("code model preference", () => {
+  const primary = "openai/gpt-oss-120b",
+    backup = "openai/gpt-oss-20b";
+  const schema = { name: "edits", schema: {} };
+  const options = { ...opts, preferred: primary, purpose: "edit" };
+  const ok = { text: '{"ok":true}' };
+  it("gives a second consecutive edit a countdown on 120b", async () => {
+    let now = 0;
+    const g = new Governor([primary, backup], 8000, 30, () => now);
+    const provider = new FakeProvider([ok, ok]);
+    const llm = new LlmService(provider, g, new ResponseCache(cacheDir(), false));
+    const call = () => llm.json({ ...req, maxTokens: 6500 }, schema, async (x) => x, options);
+    await call();
+    now = 59970;
+    const events: string[] = [];
+    await llm.json({ ...req, maxTokens: 6500 }, schema, async (x) => x, {
+      ...options,
+      onEvent: (e) => {
+        events.push(e.type);
+        if (e.type === "waiting") {
+          expect(e.waitMs).toBe(30);
+          now += e.waitMs;
+        }
+      },
+    });
+    expect(events).toEqual(["waiting", "model"]);
+    expect(provider.calls.map((c) => c.model)).toEqual([primary, primary]);
+  });
+  it("waits up to a minute, with immediate fallback for long cooldowns and disabled models", () => {
+    const g = new Governor([primary, backup], 8000, 30, () => 0);
+    g.reserve(primary, 6500);
+    expect(g.plan(6500, new Set(), primary, 60000)).toEqual({ model: primary, waitMs: 60000 });
+    expect(g.plan(6500, new Set(), primary)).toEqual({ model: backup, waitMs: 0 });
+    g.coolDown(primary, 61000);
+    expect(g.plan(6500, new Set(), primary, 60000).model).toBe(backup);
+    g.disable(primary, "offline");
+    expect(g.plan(6500, new Set(), primary, 60000).model).toBe(backup);
+  });
+  it("retries a refused policy on 120b once then uses 20b", async () => {
+    const provider = new FakeProvider([{ text: "{}" }, { text: "{}" }, ok]);
+    const llm = new LlmService(
+      provider,
+      new Governor([primary, backup], 8000, 30),
+      new ResponseCache(cacheDir(), false),
+    );
+    const res = await llm.json(
+      req,
+      schema,
+      async (x) => {
+        if (!(x as { ok: boolean }).ok) throw new Error("bad");
+        return x;
+      },
+      { ...options, purpose: "assertions" },
+    );
+    expect(res.meta.attempts.map((a) => a.model)).toEqual([primary, primary, backup]);
+  });
+});
+
+it("awaits async validation on cache hits and retries a newly detected compiler failure", async () => {
+  const provider = new FakeProvider([{ text: "1" }, { text: "2" }]);
+  const llm = new LlmService(
+    provider,
+    new Governor(["m1"], 8000, 30),
+    new ResponseCache(cacheDir(), true),
+  );
+  let count = 0;
+  const call = () =>
+    llm.json(
+      req,
+      { name: "edits", schema: {} },
+      async (x) => {
+        count++;
+        return Number(x);
+      },
+      opts,
+      async (n) => (count > 1 && n === 1 ? "missing period" : undefined),
+    );
+  expect((await call()).value).toBe(1);
+  expect((await call()).value).toBe(2);
+  expect(count).toBe(3);
+  expect(provider.calls).toHaveLength(2);
+});
