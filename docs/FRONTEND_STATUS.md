@@ -376,8 +376,8 @@ Live results (Groq, Docker, temporary copy of the samples):
 - Validation stopped every wrong change: one crashed, one changed 41 records and the others did not compile.
 - Repeated on the merged code later that day, a minute apart: 7 of 8, all by `gpt-oss-120b`. The failed one changed an `IF` to
   `EVALUATE` but kept its `END-IF`, so it did not compile.
-- **For the demo:** wait about a minute between AI change requests. One request uses most of the free limit per minute of the
-  main model, and the next one then goes to the weaker backup model. The answer always shows which model wrote it.
+- One request uses most of the free limit per minute of the main model. At that time the next one then went to the weaker
+  backup model. Since 27 December the server waits for the main model instead (see the section on the compile check below).
 
 ### AI on imported projects (26 Dec, `feat/ai-imported-projects`)
 
@@ -396,6 +396,23 @@ compiled, validated or accepted is unchanged, and tested.
   the code columns. A changed line loses its tags, and the suggestion says so.
 - **Limits.** Only fixed-format sources are analysed. The AI has no test results to learn from on these projects, so
   compile and test a suggestion yourself.
+
+### Compile check before review (27 Dec, PR #20 by Abhiram)
+
+Server changes: an AI edit to a bundled sample is compiled in Docker before it is shown. A compiler error goes back to the
+main model once, then to the backups. If no try compiles, the last one is shown with "Does not compile" and the compiler's
+message. Code changes wait up to a minute for the main model. Imported projects are not compiled.
+
+| Check                                                    | Result                                                                                                      |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| The same 8 change requests, live, a minute apart         | 8 of 8, all by `gpt-oss-120b`. One answer was refused first and one hit the rate limit; both then succeeded |
+| Broken answer, then a good one (scripted, real compiler) | Only the good edit is shown, with "2 attempts"                                                              |
+| Four broken answers (scripted, real compiler)            | The last one is shown with the warning in the editor and in the chat                                        |
+| Second edit straight after the first (scripted)          | Countdown for the main model, and Stop works                                                                |
+
+- Seven of the eight live edits kept all 83 outputs the same, as asked. The eighth changed the standard deduction, so 79
+  outputs changed and it was marked "needs review".
+- Pressing Stop no longer shows the browser's own text "signal is aborted without reason".
 
 ## Checks
 

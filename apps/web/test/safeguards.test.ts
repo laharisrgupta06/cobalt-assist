@@ -171,6 +171,32 @@ describe("where an answer came from", () => {
   });
 });
 
+describe("a stopped answer", () => {
+  it("says that nothing changed, not the browser's abort text", () => {
+    const html = renderToStaticMarkup(
+      createElement(AssistantMessage, {
+        item: {
+          kind: "assistant",
+          id: "a",
+          phase: "cancelled",
+          text: "",
+          error: { code: "cancelled", error: "signal is aborted without reason" },
+        },
+        last: true,
+        proposals: [],
+        busy: false,
+        onCite: () => undefined,
+        onStop: () => undefined,
+        onRetry: () => undefined,
+        onSend: () => undefined,
+      }),
+    );
+    expect(html).toContain("Your code was not changed.");
+    expect(html).toContain("Retry");
+    expect(html).not.toContain("aborted");
+  });
+});
+
 describe("proposal recovery", () => {
   const p = {
     id: "P",

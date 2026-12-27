@@ -353,7 +353,9 @@ flowchart TD
     C -->|yes| D["AI proposes edits"]
     D --> E{"Quoted lines match<br/>the real source?"}
     E -->|no| R["Refused with a reason"]
-    E -->|yes| F["You review the diff"]
+    E -->|yes| P{"Compiles<br/>in Docker?"}
+    P -->|"no, try again"| D
+    P -->|yes| F["You review the diff"]
     F --> G["Compile and run<br/>old and new in Docker"]
     G --> H{"Results as<br/>expected?"}
     H -->|no| I["Repair, revise or reject"]
@@ -367,11 +369,13 @@ flowchart TD
     classDef stop fill:#f8e8e6,stroke:#8c2a2a,color:#14223b
     class D ai
     class A,F,I,J person
-    class B,C,E,G,H,K check
+    class B,C,E,P,G,H,K check
     class X,R stop
 ```
 
-Blue steps are yours, green steps are ordinary programs, and the yellow step is the AI.
+Blue steps are yours, green steps are ordinary programs, and the yellow step is the AI. If the last try still does not
+compile, the app shows it with a warning. Edits to imported code skip both Docker steps, because that code is never
+compiled or run.
 
 <details>
 <summary><b>Architecture</b></summary>
@@ -542,17 +546,21 @@ execution". Without it, only the bundled sample changes can run, and AI edits ca
 </details>
 
 > [!TIP]
-> Groq's free plan allows 8,000 tokens a minute, and one AI edit uses most of that. Wait about a minute between edits.
-> Otherwise a smaller backup model answers, and it makes more mistakes.
+> Groq's free plan allows 8,000 tokens a minute, and one AI edit uses most of that. If you ask for another edit straight
+> away, the app waits up to a minute for the main model and shows a countdown.
 
 ## AI accuracy
 
-We sent the same eight change requests for the payroll sample to the live models on 26 December 2026:
+We sent the same eight change requests for the payroll sample to the live models three times:
 
 | Run | Correct | What went wrong |
 | --- | ---: | --- |
-| A minute apart | 7 of 8 | One edit did not compile |
-| 20 seconds apart | 5 of 8 | All three mistakes came from the backup model |
+| 26 December, 20 seconds apart | 5 of 8 | All three mistakes came from the backup model |
+| 26 December, a minute apart | 7 of 8 | One edit did not compile |
+| 27 December, a minute apart | 8 of 8 | Nothing. Two edits needed a second try |
+
+Two changes came between the last two runs: the app now compiles an edit before showing it, and it waits for the main
+model instead of switching to the backup.
 
 Validation stopped all four wrong edits. Eight requests are a small sample, so read the diff and the comparison every
 time. [Frontend status](docs/FRONTEND_STATUS.md) records the live checks, including the ones that failed.
