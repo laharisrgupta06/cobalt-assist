@@ -414,6 +414,23 @@ message. Code changes wait up to a minute for the main model. Imported projects 
   outputs changed and it was marked "needs review".
 - Pressing Stop no longer shows the browser's own text "signal is aborted without reason".
 
+### Rule changes and AI repairs (27 Dec, `fix/rule-change-warning`)
+
+An ordinary `/edit` is tested as "no result should change", so a correct rule change is reported as "Needs review". Found
+live on the banking sample, with the rule "reject a savings withdrawal that leaves less than 1000":
+
+- The first edit was right. Only records 0003 and 0009 changed (999.00 and 999.99 left), and both were listed as unexpected.
+- **Ask AI to repair** then removed the rule. That version passes, because all 10 results are the old ones again.
+
+The validation row now says both things: after the first test, that the differences may be the requested rule and how to keep
+them; after a repair that changes no result, that the rule may be gone. The verdicts and the accept rule are unchanged.
+Checked in the browser with the same two answers replayed by a scripted provider and real Docker runs.
+
+- **Still open (server, for Abhiram):** the repair prompt (`ai/prompts/assistant.ts`) puts test results above the request.
+  It should not do that when the test had no expected changes.
+- **Test your edits** takes one condition, and this rule needs two (savings account, balance below 1000), so it cannot pass
+  there either.
+
 ## Checks
 
 - `tsc --noEmit` passes at the root and in `apps/web`. Prettier passes.
