@@ -81,8 +81,8 @@ section {
 h1 {
   max-width: 19ch;
   margin: 0 0 1.25rem;
-  font-size: clamp(2.1rem, 5.6vw, 3.9rem);
-  line-height: 1.04;
+  font-size: clamp(1.9rem, 4.2vw, 3rem);
+  line-height: 1.06;
   letter-spacing: -0.025em;
   text-wrap: balance;
 }
@@ -95,8 +95,11 @@ h2 {
 section > p {
   max-width: 42rem;
 }
-.lead {
-  font-size: 1.2rem;
+.hero {
+  padding-top: 2.25rem;
+}
+.intro p {
+  margin: 0 0 0.6rem;
 }
 .note {
   color: var(--ink-2);
@@ -105,7 +108,7 @@ section > p {
 
 /* Income slider with the tax table drawn to scale underneath */
 .controls {
-  margin: 2.25rem 0 1.75rem;
+  margin: 1.5rem 0 1.75rem;
 }
 .controls label {
   display: flex;
@@ -150,7 +153,6 @@ input[type="range"] {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-top: 0.9rem;
 }
 button {
   min-height: 2.75rem;
@@ -222,11 +224,21 @@ button[aria-pressed="true"] {
 .printout .wrong {
   color: var(--hazard);
 }
-.gap {
-  margin: 1rem 0 1.75rem;
-  font-size: 1.35rem;
-  font-weight: 700;
+.outcome {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  min-height: 2.75rem;
+  margin: 0.8rem 0;
 }
+.gap {
+  margin: 0;
+  font-size: clamp(1.2rem, 2.4vw, 1.6rem);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
 .gap.bad,
 .verdict.bad {
   color: var(--hazard);
@@ -240,7 +252,7 @@ button[aria-pressed="true"] {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
   gap: 0 1.25rem;
-  margin: 0;
+  margin: 1.75rem 0 0;
   padding: 0;
   border: 0;
 }
@@ -492,8 +504,7 @@ footer {
     align-items: end;
     gap: 3rem;
   }
-  .opening h1,
-  .opening p {
+  .opening h1 {
     margin: 0;
   }
 }

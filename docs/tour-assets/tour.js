@@ -34,7 +34,6 @@
     const cess = round2(sum * 0.04);
     return { sum: round2(sum), cess, total: round2(sum + cess) };
   }
-  window.TOUR.tax = tax;
 
   const MAX = Number($("income").max);
   const state = { income: 3525000, table: true, form: false, picked: null, file: "TAXSLAB" };
@@ -54,30 +53,34 @@
     );
   }
 
-  function printout(id, rows, wrong) {
-    const t = tax(state.income, rows);
-    const total = state.table ? 8 : 7;
+  /** The lines of one printed tax document. `before`: earlier values, to mark the lines that changed. */
+  function sheet(income, rows, total, wrong, before = []) {
+    const t = tax(income, rows);
     const lines = [
-      ["TAXABLE INCOME", amount(state.income)],
+      ["TAXABLE INCOME", amount(income)],
       ["TABLE ROWS READ", `${rows} of ${total}`, wrong && rows < total],
       ["TAX", amount(t.sum)],
       ["CESS 4%", amount(t.cess)],
       ["TOTAL FOR YEAR", amount(t.total), wrong, true],
     ];
-    $(id).replaceChildren(
-      ...lines.map(([name, value, bad, strong]) =>
-        el(
-          "div",
-          { className: `${bad ? "wrong" : ""} ${strong ? "total" : ""}` },
-          el("dt", { textContent: name }),
-          el("dd", { textContent: value }),
-        ),
-      ),
-    );
-    return t.total;
+    return lines.map(([name, value, bad, strong], i) => {
+      const changed = before[i] !== undefined && before[i] !== value;
+      return el(
+        "div",
+        { className: `${bad ? "wrong" : ""} ${strong ? "total" : ""} ${changed ? "changed" : ""}` },
+        el("dt", { textContent: name }),
+        el("dd", { textContent: value }),
+      );
+    });
   }
 
-  function drawHero() {
+  function printout(id, rows, wrong, mark) {
+    const before = mark ? [...$(id).children].map((line) => line.lastChild.textContent) : [];
+    $(id).replaceChildren(...sheet(state.income, rows, state.table ? 8 : 7, wrong, before));
+    return tax(state.income, rows).total;
+  }
+
+  function drawHero(mark = false) {
     $("income").value = String(state.income);
     $("income").setAttribute("aria-valuetext", rupees(state.income));
     $("income-text").textContent = rupees(state.income);
@@ -87,7 +90,7 @@
     const slipRows = state.table ? 8 : 7;
     const formRows = state.table && state.form ? 8 : 7;
     const differ = tax(state.income, slipRows).total !== tax(state.income, formRows).total;
-    const gap = printout("slip", slipRows, false) - printout("form", formRows, differ);
+    const gap = printout("slip", slipRows, false, mark) - printout("form", formRows, differ, mark);
     const text = $("gap");
     text.className = "gap " + (gap ? "bad" : "good");
     if (gap) text.textContent = `Form 16 is ${rupees(gap)} short. The compiler said nothing.`;
@@ -154,16 +157,19 @@
       return;
     }
     verdict.className = "verdict " + (run.missing ? "bad" : "good");
-    verdict.textContent = run.missing
+    const text = run.missing
       ? `Needs review: ${run.missing} of ${run.compared} records should have changed and did not.`
       : `Pass: ${run.expected} of ${run.compared} records changed, and all of them were meant to.`;
+    verdict.replaceChildren(el("span", { textContent: text }));
     let first = null;
+    let place = 0;
     $("datasets").replaceChildren(
       ...run.datasets.map((d) => {
         const squares = d.records.map((r) => {
           const b = el("button", { type: "button", className: `sq ${r.state}`, title: r.key });
           b.setAttribute("aria-label", `${r.key}: ${LABEL[r.state]}`);
           b.setAttribute("aria-pressed", "false");
+          b.style.setProperty("--i", String(place++));
           const pick = () => {
             document
               .querySelector(".squares [aria-pressed=true]")
@@ -250,16 +256,19 @@
   function drawMap() {
     const { direct, further, high } = impact[state.file];
     const lit = new Set([state.file, ...direct, ...further]);
+    const step = (f) => (f === state.file ? 0 : direct.includes(f) ? 1 : 2);
     for (const n of document.querySelectorAll(".node")) {
       const f = n.dataset.file;
       const role = direct.includes(f) ? "direct" : further.includes(f) ? "further" : "dim";
       n.className = `node ${f === state.file ? "" : role}`;
       n.setAttribute("aria-pressed", String(f === state.file));
+      n.style.setProperty("--step", String(step(f)));
     }
     for (const p of document.querySelectorAll(".map path")) {
       const [a, b] = p.dataset.edge.split(">");
       const on = lit.has(a) && lit.has(b) && lit.size > 1;
       p.setAttribute("class", on ? "on" : "dim");
+      p.style.setProperty("--step", String(Math.max(step(a), step(b))));
     }
     const lines = [];
     if (!direct.length) lines.push(`Nothing in this project uses ${state.file} further.`);
@@ -270,11 +279,15 @@
     if (high.length)
       lines.push(`High hazards: a table limit is typed in as the number 7 at ${list(high)}.`);
     $("reach").replaceChildren(...lines.map((t) => el("p", { textContent: t })));
+    // Start the spread again for the new file.
+    $("map").classList.remove("spread");
+    void $("map").offsetWidth;
+    $("map").classList.add("spread");
   }
 
   function setEdits(table, form) {
     Object.assign(state, { table, form });
-    drawHero();
+    drawHero(true);
     drawComparison();
   }
 
@@ -306,6 +319,13 @@
       $("copy").textContent = "Selected, press Ctrl+C";
     }
   });
+
+  // For motion.js.
+  const setIncome = (income) => {
+    state.income = income;
+    drawHero();
+  };
+  Object.assign(window.TOUR, { tax, sheet, setIncome });
 
   buildMap();
   setEdits(true, false);

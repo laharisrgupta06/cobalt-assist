@@ -8,9 +8,28 @@
       name="description"
       content="Change a COBOL payroll, watch two programs disagree about the same tax, and see how CobaltAssist finds it."
     />
-    <meta property="og:image" content="images/social-preview.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://laharisrgupta06.github.io/cobalt-assist/" />
+    <meta property="og:title" content="CobaltAssist: an interactive tour" />
+    <meta
+      property="og:description"
+      content="Two COBOL programs calculate the same tax. Only one got the update. Cut them open and find the bug."
+    />
+    <meta
+      property="og:image"
+      content="https://laharisrgupta06.github.io/cobalt-assist/images/social-preview.png"
+    />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta
+      property="og:image:alt"
+      content="CobaltAssist showing which programs a change to the tax table reaches"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="images/logo.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="tour-assets/tour.css" />
+    <link rel="stylesheet" href="tour-assets/scenes.css" />
+    <link rel="stylesheet" href="tour-assets/motion.css" />
   </head>
   <body>
     <header class="bar">
@@ -29,11 +48,16 @@
       <section class="hero" aria-labelledby="title">
         <div class="opening">
           <h1 id="title">Two programs calculate the same tax. Only one got the update.</h1>
-          <p class="lead">
-            This payroll is written in COBOL. The tax office adds a 35% slab above ₹30 lakh, and a
-            developer adds that row to the shared tax table. Everything compiles. Move the income
-            and watch the two documents.
-          </p>
+          <div class="intro">
+            <p>
+              CobaltAssist shows what a COBOL change touches, helps you make it with AI, and tests
+              it on the real programs before you accept it.
+            </p>
+            <p>
+              Here, a developer added a 35% slab above ₹30 lakh to a payroll's tax table. Everything
+              compiles. Move the income.
+            </p>
+          </div>
         </div>
 
         <div class="controls">
@@ -43,6 +67,10 @@
           </label>
           <input id="income" type="range" min="0" max="8000000" step="5000" value="3525000" />
           <div class="ruler" id="ruler" aria-hidden="true"></div>
+          <div class="outcome">
+            <p class="gap" id="gap" role="status"></p>
+            <button type="button" id="replay" hidden>Replay</button>
+          </div>
           <div
             class="people"
             id="people"
@@ -63,7 +91,6 @@
             <dl id="form"></dl>
           </article>
         </div>
-        <p class="gap" id="gap" role="status"></p>
 
         <fieldset class="edits">
           <legend>Edits to the code</legend>
@@ -98,7 +125,128 @@
         </p>
       </section>
 
-      <section aria-labelledby="compare-title">
+      <section class="scene cut" id="cut" aria-labelledby="cut-title">
+        <div class="stage">
+          <div class="head">
+            <h2 id="cut-title">Cut Form 16 open</h2>
+            <p>The 35% row is in the table. So why is the tax for E10016 still too low?</p>
+          </div>
+          <div class="cutaway" id="cutaway">
+            <div class="inside">
+              <p class="file">src/FORM16.cbl</p>
+              <ol class="code" start="53">
+                <li><code>MOVE ZERO TO WS-TAX</code></li>
+                <li><code>PERFORM SLAB-CALC</code></li>
+                <li class="bug">
+                  <code
+                    ><span class="deeper">VARYING SLAB-IX FROM 1 BY 1</span>
+                    <mark>UNTIL SLAB-IX &gt; 7</mark></code
+                  >
+                </li>
+              </ol>
+              <p class="file">The tax table in copybooks/TAXSLAB.cpy, row by row</p>
+              <ol class="slabs" id="slabs">
+                <li><b>0%</b><small>from ₹0</small></li>
+                <li><b>5%</b><small>₹4 lakh</small></li>
+                <li><b>10%</b><small>₹8 lakh</small></li>
+                <li><b>15%</b><small>₹12 lakh</small></li>
+                <li><b>20%</b><small>₹16 lakh</small></li>
+                <li><b>25%</b><small>₹20 lakh</small></li>
+                <li><b>30%</b><small>₹24 lakh</small></li>
+                <li class="unread"><b>35%</b><small>₹30 lakh</small><em>never read</em></li>
+              </ol>
+              <p class="moral">The table has 8 rows. FORM16 stops at 7. It still compiles.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="scene apart" id="apart" aria-labelledby="apart-title">
+        <div class="stage">
+          <div class="head">
+            <h2 id="apart-title">Take the app apart</h2>
+            <p>This is the real app, just after the AI wrote a one-line change to TAXCALC.</p>
+          </div>
+          <a class="whole" id="whole" href="images/edit.png">
+            <img
+              src="images/edit.png"
+              width="1760"
+              height="1100"
+              alt="CobaltAssist with the project files on the left, an AI change shown as a red and a green line in the middle, and the AI assistant on the right"
+            />
+          </a>
+          <ol class="parts">
+            <li>
+              <b>Your COBOL files</b> <span>Programs, copybooks and data, all in one project.</span>
+            </li>
+            <li>
+              <b>The AI's change, line by line</b>
+              <span>Red goes out, green comes in. Nothing is saved yet.</span>
+            </li>
+            <li>
+              <b>What it changed and assumed</b> <span>You read this before you decide.</span>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="shots" aria-label="Before and after the edit">
+        <figure class="shot" style="--zoom: 2.3; --x: 60; --y: 180">
+          <figcaption>
+            <h3>Before the edit: see what it touches</h3>
+            <p>
+              Pick the tax table and the map shows all 4 programs it reaches. The analyser also
+              finds the two places in FORM16 where a 7 is typed in.
+            </p>
+          </figcaption>
+          <a class="frame" href="images/impact-dark.png">
+            <span class="picture">
+              <picture>
+                <source media="(prefers-color-scheme: light)" srcset="images/impact-light.png" />
+                <img
+                  src="images/impact-dark.png"
+                  width="1760"
+                  height="1100"
+                  loading="lazy"
+                  alt="The dependency map for TAXSLAB, with two high hazards listed at FORM16.cbl lines 55 and 73"
+                />
+              </picture>
+              <svg viewBox="0 0 1760 1100" aria-hidden="true">
+                <rect x="70" y="350" width="393" height="348" rx="8" pathLength="1" />
+              </svg>
+            </span>
+          </a>
+        </figure>
+        <figure class="shot" style="--zoom: 2.08; --x: 353; --y: 90">
+          <figcaption>
+            <h3>After the edit: test it, then accept</h3>
+            <p>
+              The app compiles the old and the new version in Docker and compares every output. Here
+              all 83 are the same, so the change can be accepted.
+            </p>
+          </figcaption>
+          <a class="frame" href="images/validate.png">
+            <span class="picture">
+              <img
+                src="images/validate.png"
+                width="1760"
+                height="1100"
+                loading="lazy"
+                alt="The AI change after its test: Passed, compiler verified, regression verified, ran in Docker"
+              />
+              <svg viewBox="0 0 1760 1100" aria-hidden="true">
+                <rect x="524" y="220" width="646" height="45" rx="8" pathLength="1" />
+              </svg>
+            </span>
+          </a>
+        </figure>
+        <p class="note">
+          Real screenshots from 26 December 2026. The model was openai/gpt-oss-120b. Select a
+          picture to open it in full size.
+        </p>
+      </section>
+
+      <section id="compare" aria-labelledby="compare-title">
         <h2 id="compare-title">What the comparison finds</h2>
         <p>
           CobaltAssist compiles the old and the new version, runs both on the same input and
@@ -128,7 +276,7 @@
         </p>
       </section>
 
-      <section aria-labelledby="map-title">
+      <section id="reaches" aria-labelledby="map-title">
         <h2 id="map-title">Who else uses this file?</h2>
         <p>
           That question comes before the edit. Pick a file to see what a change to it can reach. The
@@ -166,5 +314,6 @@
     <footer>Built by Team DoomBots for CODE RED '26.</footer>
     <script src="tour-assets/data.js"></script>
     <script src="tour-assets/tour.js"></script>
+    <script src="tour-assets/motion.js"></script>
   </body>
 </html>
