@@ -28,7 +28,14 @@ export type FileOperation = z.infer<typeof operationZ>;
 const source = (path: string) => book.test(path) || program.test(path);
 const validText = (text: unknown): text is string =>
   typeof text === "string" && !text.includes("\0") && Buffer.byteLength(text) <= 2097152;
-type Head = { revision: string; approved: Changes; clean: boolean };
+type Head = {
+  revision: string;
+  approved: Changes;
+  clean: boolean;
+  /** The revisions before this one, newest first. */
+  earlier?: string[];
+};
+const MAX_EARLIER = 10;
 export function fingerprint(dir: string) {
   return digest(listFiles(dir).map((path) => [path, readFileSync(confine(dir, path), "utf8")]));
 }
@@ -153,6 +160,8 @@ export class Revisions {
     arrange?: (dir: string) => void,
   ) {
     const revision = randomUUID();
+    const prev = existsSync(this.pointer) ? this.head() : undefined;
+    const earlier = prev ? [prev.revision, ...(prev.earlier ?? [])].slice(0, MAX_EARLIER) : [];
     const dir = this.folder(revision),
       tmp = this.pointer + "." + revision;
     mkdirSync(join(this.source.root, "snapshots"), { recursive: true });
@@ -162,7 +171,12 @@ export class Revisions {
       arrange?.(dir);
       const repo = new RepoService({ ...this.source, baseline: dir, working: dir });
       indexFor({ repo }, revision);
-      const next = { revision, approved, clean: fingerprint(dir) === this.original };
+      const next: Head = {
+        revision,
+        approved,
+        clean: fingerprint(dir) === this.original,
+        earlier,
+      };
       writeFileSync(tmp, JSON.stringify(next), { flag: "wx" });
       renameSync(tmp, this.pointer);
       return { workspaceId: this.source.id, revision, diagnostics: repo.analysis.diagnostics };

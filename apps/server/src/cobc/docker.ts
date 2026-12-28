@@ -228,6 +228,8 @@ export class Sandbox {
     timeout: number,
     changed: string[] = [],
     signal?: AbortSignal,
+    /** Go on after a program that does not compile, to find every error. */
+    all = false,
   ) {
     if (!supported(m))
       throw new RunnerError("configuration", "Unsupported execution configuration");
@@ -261,7 +263,7 @@ export class Sandbox {
       signal?.throwIfAborted();
       const r = await this.compile(name, command, timeout);
       results.push(r);
-      if (!r.ok) break;
+      if (!r.ok && !all) break;
     }
     return results;
   }
