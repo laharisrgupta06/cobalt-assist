@@ -239,10 +239,42 @@ Related fields, all optional for existing clients:
 GET /status and GET /readiness now report `configured: true` on an imported project when the server has a provider. Explain, question, edit, generate, refactor, revise and test design work as on a bundled project, with these differences.
 
 - **Consent is per project.** As everywhere, a message without the configured `provider` gets 403 `consent` before anything is sent. Ask again for every imported project, and say that this is the user's own code. Only COBOL programs and copybooks can be sent, never data files. Answers are never cached.
-- **Nothing runs.** POST /execution/compile, /execution/validate, /proposals/:id/validate and the older /explain and /change routes still answer 403. Accept needs a passing run, so it answers 409 `unvalidated`. Mark every suggestion as not validated, whatever `requiredValidation` lists, and offer only a local edit.
+- **Nothing is compared.** An import has no reference results. POST /execution/validate, /proposals/:id/validate and the older /explain and /change routes answer 403. Accept needs a passing comparison, so it answers 409 `unvalidated`. Offer only a local edit, whatever `requiredValidation` lists. Since 28 Dec suggestions are compiled: see the next section.
 - **No policies.** The server uses an empty job description for an import, so `catalogue` is empty. Action `assertions` answers 409 `no_outputs` before any model call. A plain question that mentions business rules is answered as a question.
 
 **Tags outside the code columns.** On any project, when a file is in fixed format, text in columns 1-6 and a single word in columns 73-80 are left out of what the model sees and of the lines it changes. The proposal then has a warning. The quoted code must still match exactly, `originalText` in the proposal is the real line, and all other lines keep their tags. The column check covers the lines an edit writes, so older overlong lines no longer block an edit elsewhere in the file.
+
+## Compile and run an imported project (28 Dec)
+
+Imported code is never compiled or run without the isolated runner, not even when GnuCOBOL is installed on the server. The programs are worked out from the sources (`cobc/standalone.ts`). A cobalt.json in the import is not used for this.
+
+**GET /readiness** on an import has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `mode` | `standalone` when the runner works, otherwise `analysis` with a `reason` |
+| `standaloneCompilation`, `programRun` | Whether compile and run are allowed now. Use these to enable the buttons |
+| `programs` | The main programs: no other program calls them, and they take no parameters |
+
+**POST /execution/compile** with `{ revision }` works as on a sample. It builds up to 8 main programs, each with the programs that it calls. Every other program gets a syntax check in one result, whose `syntaxOnly` lists the files. Files and lines in `diagnostics`, `stdout` and `stderr` are the project's own.
+
+**POST /execution/run** with `{ revision, program, confirmed: true }` runs one main program once, for up to 10 seconds. It gets no data files and no typed input, and nothing that it writes is kept.
+
+| Field | Meaning |
+| --- | --- |
+| `program`, `ok` | The file, and whether it ended with exit code 0 |
+| `refused` | `file`, `line` and `message` of everything that the safety check does not allow. Nothing was compiled or run |
+| `build` | The compile result, only when it does not compile. Nothing was run |
+| `exitCode`, `stdout`, `stderr`, `durationMs` | What happened. 128 and above is a crash. `stderr` names the file and line |
+| `timedOut`, `truncated` | It was stopped at the time limit, or because it printed too much. What it printed before that is included |
+
+Errors are 400 (`confirmation`, or `invalid` when `program` is not in `programs`), 403 on a sample or without a runner image, 409 for an old revision and 503 when Docker does not answer.
+
+**The safety check** (`checkRun` in `cobc/denylist.ts`) covers all the code that would run, not only edits. A program may call the project's own programs and a short list of harmless library routines. System calls, calls whose target is only known at run time and file names outside plain DD names are refused.
+
+**Suggested edits.** `proposal.compiled` is `ok`, `failed`, `failed-before` (the saved code already has an error, so the edit is not blamed for it) or `unchecked` (no runner). The first error is in `warnings`. The field is missing on samples. An edit that adds a system call is refused, with or without Docker.
+
+**Not supported yet:** a `COPY` that names a folder or library, and copybook names with other characters than letters, digits, - and _. Both give an error with the file and line.
 
 ## Testing one program (26 Dec)
 

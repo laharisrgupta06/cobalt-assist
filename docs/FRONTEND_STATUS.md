@@ -99,7 +99,7 @@ the new `payroll` workspace id asks for AI consent again, and that grant was lef
   disables the composer; Ctrl+K shows the same reason; explain/tests shortcuts open the assistant instead
   of sending. The old "AI paused: server copy changed" state no longer occurs (saved code is re-indexed).
 - **Projects.** The project name in the title bar opens a picker: Payroll and Banking samples, imported
-  projects, and import of a ZIP or folder (`POST /api/projects`, analysis only). A project opens in the same
+  projects, and import of a ZIP or folder (`POST /api/projects`). A project opens in the same
   tab via `?project=`. Editor tabs are now stored per project (they leaked from Payroll into Banking before
   the fix). Tested: Banking opens with its own files, graph and hazard badge (BANKINT L1).
 - **Validation refusals in plain words.** The project server compiles only the bundled reviewed sample
@@ -381,6 +381,8 @@ Live results (Groq, Docker, temporary copy of the samples):
 
 ### AI on imported projects (26 Dec, `feat/ai-imported-projects`)
 
+Since 28 Dec imported code can be compiled and run in Docker: see "Running imported projects" below.
+
 Server changes (for Abhiram to know): `workspace/projects.ts` gives imports the AI provider, and `ai/assistant.ts`,
 `ai/sessions.ts`, `ai/drafts.ts`, `ai/grounding.ts` and `ai/anchors.ts` changed. The rule that imported code is never
 compiled, validated or accepted is unchanged, and tested.
@@ -430,6 +432,21 @@ Checked in the browser with the same two answers replayed by a scripted provider
   It should not do that when the test had no expected changes.
 - **Test your edits** takes one condition, and this rule needs two (savings account, balance below 1000), so it cannot pass
   there either.
+
+### Running imported projects (28 Dec, `phase3/run-imports`)
+
+The rule is now: imported code is never compiled or run without Docker. The routes are in
+[API contracts](API_CONTRACTS.md).
+
+- **Import file** is beside **Import ZIP** and **Import folder**, in the project window and on the welcome page. It takes
+  several files at once, such as a program with its copybooks. The project opens after every import.
+- **Compile** and **Run program** are in the **Execution and tests** view. What the program printed, its errors and its
+  exit code are in the **Execution** tab. An error opens its file at the right line, also in a copybook.
+- **Labels.** The title bar says "Compile and run" while Docker works. Without it, it says "Analysis only" and why.
+- **AI suggestions** say whether they were compiled, and that their results were not compared. There is still no
+  Validate, repair or accept button.
+- **Limits.** A program gets no data files and no typed input, and stops after 10 seconds. Programs that use system calls
+  or calls that are only known at run time are refused with their line.
 
 ## Checks
 
@@ -495,8 +512,9 @@ Checked in the browser with the same two answers replayed by a scripted provider
    revisions, and the UI is wired to them.
 2. ~~File service~~ **Done** in `feat/file-operations`: create, rename and delete, and new files from the AI.
 3. **Workspace import:** folder/ZIP import, a project list and the banking sample are done (picker in the
-   IDE). ~~AI for imported projects~~ is **done** in `feat/ai-imported-projects`: it explains and suggests, and
-   imported code is still never run. Still missing: indexing progress.
+   IDE). ~~AI for imported projects~~ is **done** in `feat/ai-imported-projects`: it explains and suggests.
+   ~~Compiling and running imports~~ is **done** in `phase3/run-imports`. Still missing: indexing progress, and
+   data files and comparison for imports.
 4. **Test generation, and running one paragraph** (`B4` in the frontend plan). The Tests tab currently shows the
    validation run's real inputs only. ~~Running one program~~ is **done** in `feat/test-one-program`.
 5. ~~Compile without a proposal~~ **Done** in `feat/workspace-execution` for the saved revision, and wired in the UI.
