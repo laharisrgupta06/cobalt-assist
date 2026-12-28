@@ -16,7 +16,9 @@ import { runOutput } from "../src/components/ide/RunOutputs";
 import { evidenceMarkdown } from "../src/ide/evidence";
 import {
   executionOf,
-  NOT_RUN,
+  importNote,
+  isImport,
+  NOT_COMPARED,
   resultOf,
   verdictOf,
   isTransient,
@@ -104,12 +106,44 @@ describe("execution state", () => {
     expect(x.detail).toBe("unavailable: ENOENT");
     expect(x.block).not.toBeNull();
   });
-  it("offers AI but never execution for imported projects", () => {
+  it("compiles and runs imported projects only with the isolated runner, and never compares them", () => {
+    const readiness = {
+      ...ready,
+      mode: "standalone" as const,
+      isolatedRunnerOperational: true,
+      standaloneCompilation: true,
+      programRun: true,
+      programs: ["HELLO.COB"],
+    };
+    const x = executionOf({ ...base, project: "analysis", readiness });
+    expect(x).toMatchObject({
+      kind: "standalone",
+      label: "Compile and run",
+      compile: true,
+      programs: ["HELLO.COB"],
+      block: NOT_COMPARED,
+      sample: false,
+    });
+    expect(x.manual).toBeUndefined();
+    expect(x.why).toMatch(/only in Docker/);
+    expect(recheckDelay(readiness, 0)).toBeNull();
+    // Older servers do not know these fields, and the compiler on this machine is never used instead.
+    for (const old of [ready, { ...readiness, programRun: false }])
+      expect(
+        executionOf({ ...base, project: "analysis", readiness: old }).programs,
+      ).toBeUndefined();
+    const down = { ...ready, dockerAvailable: false, reason: "runner_error" };
+    expect(executionOf({ ...base, project: "analysis", readiness: down })).toMatchObject({
+      kind: "analysis-only",
+      detail: "Docker is installed but not answering. Start Docker, then check again.",
+    });
+  });
+  it("offers AI but never execution for imported projects without Docker", () => {
     const x = executionOf({ ...base, project: "analysis" });
     expect(x.kind).toBe("analysis-only");
     expect(x.available.join()).toMatch(/AI explanations and change suggestions \(only after you/);
     expect(x.available.join()).not.toMatch(/Compil|polic/);
-    expect(x.block).toBe(NOT_RUN);
+    expect(x.block).toBe(NOT_COMPARED);
     for (const readiness of [null, { ...ready, configured: false }])
       expect(executionOf({ ...base, project: "analysis", readiness }).available.join()).not.toMatch(
         /AI/,
@@ -152,11 +186,16 @@ const refused: ValidationRun = {
 
 describe("a suggestion for an imported project", () => {
   const nothing = () => undefined;
-  const show = (project: "analysis" | "banking") => {
-    const execution = executionOf({ ...base, project });
+  const show = (
+    project: "analysis" | "banking",
+    compiled?: ProposalV1["compiled"],
+    readiness: Readiness = ready,
+  ) => {
+    const execution = executionOf({ ...base, project, readiness });
     const validation = createElement(ProposalValidation, {
       run: undefined,
       execution,
+      compiled,
       block: null,
       repairs: 0,
       numberRepair: false,
@@ -180,7 +219,7 @@ describe("a suggestion for an imported project", () => {
         restored: true,
         fixture: false,
         revising: null,
-        runnable: execution.kind !== "analysis-only",
+        runnable: !isImport(execution),
         onAccept: nothing,
         onReject: nothing,
         onRevise: nothing,
@@ -192,17 +231,27 @@ describe("a suggestion for an imported project", () => {
   };
   it("is marked as not validated and offers no validation or server accept", () => {
     const html = show("analysis");
-    expect(html).toContain(NOT_RUN);
+    expect(html).toContain("Not compiled: imported code is never compiled or run without Docker.");
     expect(html).toContain("Apply locally");
     expect(html).toContain("Nothing was applied.");
     expect(html).not.toMatch(/>Validate|Not validated yet|Required before approval|accept/i);
+  });
+  it("says what the compiler found, and that nothing was compared", () => {
+    const docker = { ...ready, programRun: true, programs: ["A.cbl"] };
+    for (const compiled of ["ok", "failed", "failed-before", "unchecked"] as const) {
+      const html = show("analysis", compiled, docker);
+      expect(html).toContain(importNote(compiled).text);
+      expect(html).toContain("run the program");
+      expect(html).not.toMatch(/>Validate|Not validated yet|Required before approval|accept/i);
+    }
+    expect(importNote("ok").text).toBe("Compiled in Docker. Its results were not compared.");
   });
   it("leaves bundled projects as they were", () => {
     const html = show("banking");
     expect(html).toMatch(/Validate/);
     expect(html).toContain("Required before approval: compile.");
     expect(html).toContain("Nothing was applied; validate it again before accepting.");
-    expect(html).not.toContain(NOT_RUN);
+    expect(html).not.toContain("imported code");
   });
 });
 

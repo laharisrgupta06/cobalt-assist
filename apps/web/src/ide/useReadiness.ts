@@ -33,7 +33,7 @@ export function useReadiness() {
   useEffect(() => {
     const delay = recheckDelay(readiness, attempt.current);
     if (delay === null) {
-      if (readiness?.aiGeneratedExecution) attempt.current = 0;
+      if (readiness?.aiGeneratedExecution || readiness?.programRun) attempt.current = 0;
       return;
     }
     const timer = setTimeout(() => {
@@ -43,7 +43,7 @@ export function useReadiness() {
     return () => clearTimeout(timer);
   }, [readiness, refresh]);
   // Someone who started Docker in another window sees it here on return.
-  const limited = !!readiness && !readiness.aiGeneratedExecution && readiness.mode !== "analysis";
+  const limited = !!readiness && !readiness.aiGeneratedExecution && !readiness.programRun;
   useEffect(() => {
     if (!limited) return;
     const onFocus = () => {

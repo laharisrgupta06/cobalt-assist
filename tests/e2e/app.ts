@@ -56,9 +56,9 @@ export class App {
   readonly button = (name: string | RegExp, within: Page | Locator = this.page) =>
     within.getByRole("button", { name, exact: typeof name === "string" });
   get status() {
-    return this.page
-      .getByRole("banner")
-      .getByRole("button", { name: /execution|samples only|unavailable|Runner|Analysis|unknown/i });
+    return this.page.getByRole("banner").getByRole("button", {
+      name: /execution|samples only|unavailable|Runner|Analysis|unknown|Compile and run/i,
+    });
   }
   get chat() {
     return this.page.getByRole("region", { name: "AI assistant", exact: true });

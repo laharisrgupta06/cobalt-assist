@@ -13,11 +13,18 @@ import { apiKey, type Config } from "./config.js";
 import { RepoService } from "./repo-service.js";
 import { WorkspaceManager } from "./workspace/manager.js";
 
+export interface EditCheck {
+  /** failed-before: the saved code already has these errors, so the edit is not to blame. */
+  compiled: "ok" | "failed" | "failed-before" | "unchecked";
+  /** The first error, or why it was not compiled. */
+  detail?: string;
+}
+
 export interface Services extends AiDeps {
   /** Commits approved texts as a new revision. `created` names the files that do not exist yet. */
   commitChanges?: (changes: Record<string, string>, created?: string[]) => string;
-  /** Installed only for bundled projects. A diagnostic is recoverable, a safety refusal is not. */
-  checkEdit?: (changes: Record<string, string>, signal: AbortSignal) => Promise<string | undefined>;
+  /** Compiles an AI edit in the isolated runner. A compile error is recoverable, a safety refusal is not. */
+  checkEdit?: (changes: Record<string, string>, signal: AbortSignal) => Promise<EditCheck>;
   proposals: Map<string, Proposal>;
   /** Receives one line for each AI request that failed. */
   log?: (line: string) => void;

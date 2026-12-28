@@ -9,7 +9,7 @@ import { isScripted } from "../../chat/origin";
 import { PHASE_LABEL, type Selection } from "../../chat/reducer";
 import type { useChat } from "../../chat/useChat";
 import { isNewFile, proposalFiles } from "../../ide/proposals";
-import type { Execution } from "../../ide/execution";
+import { isImport, type Execution } from "../../ide/execution";
 import { useProposals } from "../../ide/useProposals";
 import type { useValidation } from "../../ide/useValidation";
 import type { InlineAccess } from "./InlineLayer";
@@ -127,7 +127,7 @@ export function useInlineEditing(d: Deps) {
       restored={P.restored}
       fixture={isScripted(chat.status?.provider ?? "")}
       revising={P.prompt ? null : running}
-      runnable={d.execution.kind !== "analysis-only"}
+      runnable={!isImport(d.execution)}
       onAccept={P.accept}
       onReject={P.reject}
       onRevise={(t) => {
@@ -140,6 +140,7 @@ export function useInlineEditing(d: Deps) {
         <ProposalValidation
           run={P.run}
           execution={d.execution}
+          compiled={P.pending.compiled}
           block={P.validateBlock}
           repairs={P.pending.repairs}
           numberRepair={P.pending.numberRepair ?? false}

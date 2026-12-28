@@ -52,8 +52,10 @@ const save = async (app: App) => {
 };
 
 test.describe("projects", () => {
+  // Even with a compiler on this machine, imported code never compiles or runs without Docker.
+  test.use({ setup: { docker: "down", native: true } });
   test("switches between the two samples", async ({ app }) => {
-    await app.open("payroll");
+    await app.open("payroll", false);
     await app.page.getByRole("banner").getByRole("button").first().click();
     await app.button(/^Banking \(sample\)/, projects(app)).click();
     await expect(app.page).toHaveURL(/project=banking/);
@@ -61,36 +63,37 @@ test.describe("projects", () => {
   });
 
   async function onlyAnalysed(app: App) {
-    await app.button(/^Imported /, projects(app)).click();
     await expect(app.page).toHaveURL(/project=[0-9a-f-]{36}/);
     await expect(app.page.getByRole("tree")).toContainText("WITHDRAW.cbl", { timeout: 20_000 });
-    await expect(app.status).toHaveText(/analysis/i);
-    // Neither the page nor the server runs imported code.
+    await expect(app.status).toHaveText("Analysis only", { timeout: 20_000 });
     await app.status.click();
     await expect(app.button("Test edits")).toHaveCount(0);
+    await expect(app.button("Run program")).toHaveCount(0);
     await expect(app.button("Compile")).toHaveCount(0);
     const id = new URL(app.page.url()).searchParams.get("project")!;
     const status = await app.page.request.get(`/api/projects/${id}/ai/v1/status`);
     const { revision } = (await status.json()) as { revision: string };
-    for (const route of ["compile", "validate"]) {
+    for (const [route, refused] of [
+      ["compile", 503],
+      ["run", 503],
+      ["validate", 403],
+    ] as const) {
       const r = await app.page.request.post(`/api/projects/${id}/execution/${route}`, {
-        data: { revision, confirmed: true },
+        data: { revision, confirmed: true, program: "src/PROCESS.cbl" },
       });
-      expect(r.status()).toBe(403);
+      expect(r.status(), route).toBe(refused);
     }
   }
   test("imports a ZIP, for analysis only", async ({ app }) => {
-    await app.open("payroll");
+    await app.open("payroll", false);
     await app.page.getByRole("banner").getByRole("button").first().click();
     await projects(app)
-      .locator('input[type="file"]')
-      .first()
+      .getByLabel("Import ZIP")
       .setInputFiles({
         name: "bank.zip",
         mimeType: "application/zip",
         buffer: zip(bankFiles.map((f) => [f, readFileSync(join(bank, f))])),
       });
-    await expect(projects(app)).toContainText("Imported as");
     await onlyAnalysed(app);
   });
   test("imports a folder, for analysis only", async ({ app }, info) => {
@@ -99,20 +102,19 @@ test.describe("projects", () => {
       mkdirSync(join(dir, f, ".."), { recursive: true });
       writeFileSync(join(dir, f), readFileSync(join(bank, f)));
     }
-    await app.open("payroll");
+    await app.open("payroll", false);
     await app.page.getByRole("banner").getByRole("button").first().click();
-    await projects(app).locator('input[type="file"]').nth(1).setInputFiles(dir);
-    await expect(projects(app)).toContainText("Imported as");
+    await projects(app).getByLabel("Import folder").setInputFiles(dir);
     await onlyAnalysed(app);
   });
   test("refuses a file that is not a ZIP", async ({ app }) => {
-    await app.open("payroll");
+    await app.open("payroll", false);
     await app.page.getByRole("banner").getByRole("button").first().click();
     await projects(app)
-      .locator('input[type="file"]')
-      .first()
+      .getByLabel("Import ZIP")
       .setInputFiles({ name: "x.zip", mimeType: "application/zip", buffer: Buffer.from("no") });
-    await expect(projects(app).getByRole("status").last()).not.toContainText("Imported as");
+    await expect(projects(app).getByRole("status").last()).toContainText(/zip|central directory/i);
+    await expect(app.page).toHaveURL(/project=payroll/);
     await expect(app.button(/^Imported /, projects(app))).toHaveCount(0);
   });
 });
@@ -491,7 +493,7 @@ test.describe("welcome", () => {
       }
       expect(seen.size).toBe(all);
 
-      for (const kind of ["ZIP", "folder"]) {
+      for (const kind of ["file", "ZIP", "folder"]) {
         const input = page.getByLabel("Import " + kind);
         const byKey = page.waitForEvent("filechooser");
         await input.press("Enter");
@@ -513,12 +515,17 @@ test.describe("welcome", () => {
         for (const act of ["press", "click"] as const) {
           await page.goto("/");
           const link = page.getByRole("region", { name: region }).getByRole("link", { name });
+          // The page drops "start" from its address once it has used it, so look at what is asked for.
+          const asksFor = page.waitForRequest((r) => r.isNavigationRequest());
           await (act === "press" ? link.press("Enter") : link.click());
-          await expect(page).toHaveURL(lands);
+          const address = (await asksFor).url();
+          expect(address).toMatch(lands);
+          await expect(page.getByRole("navigation", { name: "Activity bar" })).toBeVisible();
+          expect(page.url()).toContain(/project=\w+/.exec(address)![0]);
         }
     }
   });
-  test("imports ZIP and folder projects for analysis", async ({ app }, info) => {
+  test("imports ZIP and folder projects, and opens them", async ({ app }, info) => {
     const { page } = app;
     for (const kind of ["ZIP", "folder"]) {
       await page.goto("/");
@@ -539,7 +546,7 @@ test.describe("welcome", () => {
       }
       await expect(page).toHaveURL(/project=[0-9a-f-]{36}/);
       await expect(page.getByRole("tree")).toContainText("WITHDRAW.cbl");
-      await expect(app.status).toHaveText(/analysis/i);
+      await expect(app.status).toHaveText("Compile and run", { timeout: 30_000 });
     }
   });
 });

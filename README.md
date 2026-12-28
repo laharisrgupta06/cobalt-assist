@@ -306,7 +306,13 @@ Search finds paragraphs, fields and plain text. <kbd>Ctrl</kbd>+<kbd>P</kbd> ope
 ![The project window with both samples, Import ZIP and Import folder](docs/images/projects.png)
 
 Import a ZIP or a folder to get the map, impact, data dictionary and editor on your own fixed-format COBOL. The AI can
-explain it and suggest edits after you allow it for that project. Imported code is never compiled or run.
+explain it and suggest edits after you allow it for that project.
+
+**Import file** takes one program, or a program with its copybooks. With the isolated runner on (`pnpm setup:runner`),
+**Compile** checks the saved code and **Run program** runs one of its programs, both in the **Execution and tests** view.
+Imported code is compiled and run only in Docker, without network access. It gets no data files and no typed input, and
+its results are not compared. Without Docker you can still explore and edit it. To try it, import
+`examples/tiny/HELLO.COB`.
 
 </details>
 

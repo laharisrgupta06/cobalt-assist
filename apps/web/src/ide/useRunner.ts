@@ -1,12 +1,14 @@
 /**
- * The two things a person can ask of the isolated runner without an AI proposal: compile the saved
- * revision (POST /execution/compile), and test unsaved edits against it (POST /execution/validate).
+ * What a person can ask of the isolated runner without an AI proposal: compile the saved revision
+ * (POST /execution/compile), test unsaved edits against it (POST /execution/validate), and run one program
+ * of an imported project (POST /execution/run).
  * Neither saves, accepts or approves anything.
  */
 import type { IntentSpec, ProgramTest } from "@cobalt/core";
 import { useState } from "react";
 import { execution, type AiStatus, type CompileResult } from "../api/v1";
 import { NOTHING, sameEdits, type Expectation } from "./ownEdits";
+import type { ProgramRunState } from "./programRun";
 import { keepOutputs, outputsOf } from "./programTest";
 import { isRefusal, validationError, type useValidation } from "./useValidation";
 
@@ -34,6 +36,8 @@ export function useRunner(
   // Kept here, not in the view, so it survives closing the sidebar to look at the results.
   const [expect, setExpect] = useState<Expectation>(NOTHING);
   const [program, setProgram] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [programRun, setProgramRun] = useState<ProgramRunState | null>(null);
   // A saved change can take the chosen program away; the whole project is tested then.
   const test = tests?.find((t) => t.file === program);
   const revision = status?.revision;
@@ -50,6 +54,21 @@ export function useRunner(
     } catch (e) {
       const status = isRefusal(e) ? "refused" : "error";
       setCompile({ startedAt, status, error: validationError(e) });
+      return false;
+    }
+  };
+
+  const runProgram = async (file: string): Promise<boolean> => {
+    if (!revision || programRun?.status === "running") return false;
+    const base = { program: file, startedAt: new Date().toISOString(), revision };
+    setProgramRun({ ...base, status: "running" });
+    try {
+      const result = await execution.run(revision, file);
+      setProgramRun({ ...base, status: "done", result });
+      return true;
+    } catch (e) {
+      const status = isRefusal(e) ? "refused" : "error";
+      setProgramRun({ ...base, status, error: validationError(e) });
       return false;
     }
   };
@@ -82,6 +101,13 @@ export function useRunner(
     setExpect,
     compile,
     compileSaved,
+    /** The imported program to run, when more than one can. */
+    chosen,
+    chooseProgram: setChosen,
+    programRun,
+    /** The code was saved again after that run. */
+    programOutdated: !!programRun && programRun.revision !== revision,
+    runProgram,
     created,
     run,
     /** The edits changed after the shown run, so its result no longer describes them. */

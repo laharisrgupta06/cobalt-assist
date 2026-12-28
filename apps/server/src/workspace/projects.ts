@@ -4,7 +4,10 @@ import { newSourceProblem } from "./source-paths.js";
 import { checkProgramTest } from "./program-test.js";
 import { confine } from "./paths.js";
 import { intelligence } from "../routes/intelligence.js";
-import { checkCandidate } from "../cobc/denylist.js";
+import { checkAdded, checkCandidate } from "../cobc/denylist.js";
+import type { CobcDiagnostic } from "../cobc/diagnostics.js";
+import type { CompileResult } from "../cobc/runner.js";
+import { compileProject, planBuild, runProgram } from "../cobc/standalone.js";
 import { Fault, requireValid } from "../ai/sessions.js";
 import { probe, inSandbox, supported, transient, RunnerError } from "../cobc/docker.js";
 import { checkIntent, intentZ } from "../ai/tasks/change.js";
@@ -30,6 +33,8 @@ import { importFiles, unzip } from "./import.js";
 import { WorkspaceManager } from "./manager.js";
 import { boundaries } from "./values.js";
 
+const NO_REFERENCE = "An imported project has no reference results to compare with";
+
 function summary(s: Services) {
   const { workspace: w, analysis: a } = s.repo;
   const meta = join(w.root, "analysis.json");
@@ -44,13 +49,11 @@ function summary(s: Services) {
     issues.push("Missing or duplicate PROGRAM-ID");
   const books = a.copybooks.map((c) => c.name);
   if (new Set(books).size !== books.length) issues.push("Ambiguous copybook names");
-  const possibleMains = a.programs
-    .filter((p) => !called.has(p.model.programId) && !p.model.procedureUsing.length)
-    .map((p) => p.model.file);
+  const possibleMains = planBuild(a.files).mains.map((u) => u.file);
   if (possibleMains.length !== 1 && !w.manifest.jobSteps.length) issues.push("Confirm entry point");
   if (imported)
     issues.push(
-      "Imported projects are analysis only. Review format, dependencies, inputs and isolation before running.",
+      "Imported projects are compiled and run only in the isolated runner, without data files or comparison.",
     );
   const executionConfigured = imported
     ? !!info.declared && info.issues.length === 0 && supported(info.declared)
@@ -73,6 +76,20 @@ function summary(s: Services) {
     copybooks: books,
     diagnostics: a.diagnostics,
   };
+}
+
+const describe = (d: Pick<CobcDiagnostic, "file" | "line" | "message">) =>
+  [d.file, d.line, d.message].filter(Boolean).join(": ").slice(0, 180);
+
+/** Each error once: a copybook's error is reported for every program that uses it. */
+function errorsIn(results: CompileResult[]) {
+  const seen = new Map<string, Pick<CobcDiagnostic, "file" | "line" | "message">>();
+  for (const r of results.filter((x) => !x.ok)) {
+    const errors = r.diagnostics.filter((d) => d.severity === "error");
+    for (const d of errors.length ? errors : [{ file: r.executable, message: "rejected by cobc" }])
+      seen.set(describe(d), d);
+  }
+  return [...seen.values()];
 }
 
 function projectRouter(s: Services, store: Revisions, scenario?: string) {
@@ -117,6 +134,8 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
   });
   const approved: { request: string; intent: unknown; changes: Record<string, string> }[] = [];
   const image = s.cfg.COBALT_RUNNER_IMAGE;
+  const sources = s.repo.analysis.files;
+  const limits = { compileMs: s.cfg.COMPILE_TIMEOUT_MS, runMs: s.cfg.RUN_TIMEOUT_MS };
   const reviewedBaseline = () =>
     !!scenario && store.head().clean && fingerprint(ws.baseline) === fingerprint(s.cfg.DEMO_REPO);
   const allowed = (changes: Record<string, string>) =>
@@ -126,6 +145,7 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
     store.current(revision);
     const nativeCompilerAvailable = !native.startsWith("unavailable");
     const isolated = !!scenario && supported(ws.manifest) && status.isolatedRunnerOperational;
+    const standalone = !scenario && status.isolatedRunnerOperational;
     const reviewedSampleExecution = reviewedBaseline() && nativeCompilerAvailable;
     return {
       ...identity(),
@@ -136,13 +156,21 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
       executionConfigured: summary(s).executionConfigured,
       reviewedSampleExecution,
       aiGeneratedExecution: isolated,
-      standaloneCompilation: isolated,
-      mode: isolated ? "isolated" : reviewedSampleExecution ? "reviewed-only" : "analysis",
+      standaloneCompilation: isolated || standalone,
+      programRun: standalone,
+      ...(scenario ? {} : { programs: planBuild(sources).mains.map((u) => u.file) }),
+      mode: isolated
+        ? "isolated"
+        : standalone
+          ? "standalone"
+          : reviewedSampleExecution
+            ? "reviewed-only"
+            : "analysis",
     };
   };
   const controlled: typeof validate = async (req, deps, events) => {
     store.current(revision);
-    if (!scenario) throw new Fault(403, "restricted", "Imported projects are analysis only");
+    if (!scenario) throw new Fault(403, "restricted", NO_REFERENCE);
     if (
       !req.changes ||
       typeof req.changes !== "object" ||
@@ -204,7 +232,7 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
       const files = { ...baseline, ...changes };
       const denied = checkCandidate(files, baseline)[0];
       requireValid(!denied, denied?.message ?? "Unsafe edit");
-      if (!image || !supported(ws.manifest)) return "unchecked";
+      if (!image || !supported(ws.manifest)) return { compiled: "unchecked" };
       try {
         const results = await inSandbox(image, (box) => {
           signal.throwIfAborted();
@@ -218,41 +246,80 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
         });
         store.current(revision);
         const failed = results.find((r) => !r.ok);
-        if (!failed) return;
+        if (!failed) return { compiled: "ok" };
         const diagnostic = failed.diagnostics.find((d) => d.severity === "error");
-        if (!diagnostic) {
-          if (failed.timedOut || failed.exitCode !== 1) return "unchecked";
-          return "cobc rejected " + failed.executable;
-        }
-        return [diagnostic.file, diagnostic.line, diagnostic.message]
-          .filter(Boolean)
-          .join(": ")
-          .slice(0, 180);
+        if (diagnostic) return { compiled: "failed", detail: describe(diagnostic) };
+        if (failed.timedOut || failed.exitCode !== 1) return { compiled: "unchecked" };
+        return { compiled: "failed", detail: "cobc rejected " + failed.executable };
       } catch (error) {
         if (!(error instanceof RunnerError)) throw error;
         store.current(revision);
-        return "unchecked";
+        return { compiled: "unchecked" };
+      }
+    };
+  } else {
+    s.checkEdit = async (changes, signal) => {
+      store.current(revision);
+      const files = { ...sources, ...changes };
+      const denied = checkAdded(files, sources)[0];
+      requireValid(!denied, denied?.message ?? "Unsafe edit");
+      const unchecked = (why: string) =>
+        ({ compiled: "unchecked", detail: "Not compiled: " + why }) as const;
+      if (!image) return unchecked("the isolated runner is not set up.");
+      const changed = Object.keys(changes);
+      try {
+        const after = await compileProject(image, files, limits, changed, signal);
+        store.current(revision);
+        if (after.every((x) => x.ok)) return { compiled: "ok" };
+        if (after.some((x) => x.timedOut)) return unchecked("the compiler took too long.");
+        // Only a failure needs the second look: did the saved code fail in the same way?
+        const saved = errorsIn(await compileProject(image, sources, limits, changed, signal));
+        store.current(revision);
+        const known = saved.map((e) => e.file + ":" + e.message);
+        const fresh = errorsIn(after).find((e) => {
+          const at = known.indexOf(e.file + ":" + e.message);
+          if (at >= 0) known.splice(at, 1);
+          return at < 0;
+        });
+        return fresh
+          ? { compiled: "failed", detail: describe(fresh) }
+          : { compiled: "failed-before", detail: describe(saved[0]!) };
+      } catch (error) {
+        if (!(error instanceof RunnerError)) throw error;
+        store.current(revision);
+        return unchecked("the isolated runner did not answer.");
       }
     };
   }
   r.use("/ai/v1", intelligence(s, controlled, capabilities));
   r.post("/execution/compile", async (q, res) => {
     store.current(q.body?.revision);
-    if (!scenario || !image || !supported(ws.manifest))
-      throw new Fault(
-        403,
-        "restricted",
-        "Standalone compilation requires the isolated runner and a bundled project",
-      );
-    const results = await inSandbox(image, (box) =>
-      box.build(ws.manifest, sourceFiles(ws.baseline), s.cfg.COMPILE_TIMEOUT_MS),
-    );
+    if (!image || (scenario && !supported(ws.manifest)))
+      throw new Fault(403, "restricted", "Compiling needs the isolated runner");
+    const results = scenario
+      ? await inSandbox(image, (box) =>
+          box.build(ws.manifest, sourceFiles(ws.baseline), s.cfg.COMPILE_TIMEOUT_MS),
+        )
+      : await compileProject(image, sources, limits);
     store.current(revision);
     res.json({ ...identity(), results, ok: results.every((r) => r.ok) });
   });
+  // One program of an import, after a click, only ever in the isolated runner.
+  r.post("/execution/run", async (q, res) => {
+    store.current(q.body?.revision);
+    if (scenario)
+      throw new Fault(403, "restricted", "A sample runs as a whole job: validate a change instead");
+    if (!image) throw new Fault(403, "restricted", "Running a program needs the isolated runner");
+    if (q.body.confirmed !== true) throw new Fault(400, "confirmation", "Confirm the run first");
+    const unit = planBuild(sources).mains.find((u) => u.file === q.body.program);
+    if (!unit) throw new Fault(400, "invalid", "Choose a main program of this project");
+    const result = await runProgram(image, sources, unit, limits);
+    store.current(revision);
+    res.json({ ...identity(), ...result });
+  });
   r.post("/execution/validate", async (q, res) => {
     store.current(q.body?.revision);
-    if (!scenario) throw new Fault(403, "restricted", "Imported projects are analysis only");
+    if (!scenario) throw new Fault(403, "restricted", NO_REFERENCE);
     if (q.body?.confirmed !== true)
       throw new Fault(400, "confirmation", "Review the manual change first");
     const intent = intentZ.parse(q.body.intent);
@@ -276,7 +343,7 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
   );
   r.use(readRoutes(s));
   if (!scenario) {
-    r.use((_q, res) => res.status(403).json({ error: "Analysis only" }));
+    r.use((_q, res) => res.status(403).json({ error: "Not available for an imported project" }));
     return r;
   }
   const read = (file: string) => readFileSync(join(scenario, file), "utf8");
@@ -345,7 +412,7 @@ export function projectApp(cfg: Config, scripted?: LlmProvider, log?: (line: str
     const ws = store.open();
     const scoped = { ...cfg, DEMO_REPO: path, COBALT_HOME: join(root, "state") };
     // AI v1 refuses a request that does not name the provider the user agreed to. Answers about an
-    // imported project are never cached. Its code still cannot be compiled, validated or accepted.
+    // imported project are never cached. Its code runs only in the isolated runner and cannot be accepted.
     const llm = new LlmService(
       scripted ?? provider,
       governor,

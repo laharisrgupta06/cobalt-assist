@@ -9,7 +9,7 @@ The demo comes first: Phases 1 and 2 fix what it shows, Phase 3 adds more to sho
 | 0. Get ready                 | Keys and baseline checks              | Docker working, baseline checks                           |
 | 1. Correct test results      | Rule card before `/edit`              | Clearer labels, several conditions in **Test your edits** |
 | 2. The demo works every time | A dependable AI, clear error messages | Welcome page, one-command Docker setup                    |
-| 3. More to show              | `/fix`, then the Payroll edit         | Import, compile and run a program                         |
+| 3. More to show              | `/fix`, then the Payroll edit         | Import, compile and run a program (done by Sushant)       |
 | 4. Rehearse                  | Merge, test everything, rehearse      | Same                                                      |
 | 5. After the demo            | The other commands                    | Full testing of imported projects                         |
 
@@ -23,7 +23,7 @@ The demo comes first: Phases 1 and 2 fix what it shows, Phase 3 adds more to sho
 | 4    | Banking: ask for the savings minimum with `/edit`, confirm the rule card, validate in Docker. Only 0003 and 0009 change, and it passes | A live check with the chosen AI (Phase 2) |
 | 5    | Accept the change and save it                                                                                                          | Nothing, it works                         |
 | 6    | Extra: break a line, save, and let `/fix` repair it                                                                                    | `/fix` (Phase 3)                          |
-| 7    | Extra: import `HELLO.COB` and run it                                                                                                   | Compile and run (Phase 3)                 |
+| 7    | Extra: import `HELLO.COB` and run it                                                                                                   | A rehearsal (Phase 4)                     |
 
 Steps 1 to 5 are the demo. Show 6 and 7 only if they passed in rehearsal. Step 3 is a change prepared by hand, so never present it as the AI's work.
 
@@ -68,17 +68,17 @@ This table replaces `docs/TASK_OWNERSHIP.md` for this plan.
 | `scripts/check-env.ts`, `ai-check.ts`, `live-edits.ts`                                        | `tests/e2e/ide.spec.ts`, `run.spec.ts`, `app.ts`                                                                                    |
 | `tests/e2e/ai.spec.ts`, `edits.spec.ts`, `edits.ts`, `commands.spec.ts`, `server.ts`          |                                                                                                                                     |
 
-Both may make small changes to `IdeApp.tsx`, `api/v1.ts`, `docs/API_CONTRACTS.md`, `README.md` and `package.json`. If you need a change in the other person's file, ask them.
+Both may make small changes to `IdeApp.tsx`, `api/v1.ts`, `docs/API_CONTRACTS.md`, `README.md` and `package.json`. If you need a change in the other person's file, ask them. For `phase3/run-imports`, which Sushant took over on 28 Dec, Sushant edits Abhiram's files too.
 
 ### Agreed connections
 
 These let both people work without waiting. Change one only after telling the other.
 
-| Connection                                                                                                                                                        | Provided by      | Used by            |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ------------------ |
-| `proposal.expectation`: `"rule"` (a rule was confirmed), `"nothing"` (no result may change) or `"none"` (skipped). If it's missing, behave as today               | Sushant, Phase 1 | Abhiram's labels   |
-| `services.checkEdit(changes, signal)` also exists for imported projects: returns nothing if it compiles, the first error as text, or `"unchecked"` without Docker | Abhiram, Phase 3 | Sushant's `/fix`   |
-| `POST /execution/run` with `{ revision, program, confirmed: true }` returns `{ ok, exitCode, stdout, stderr, timedOut, durationMs }`                              | Abhiram, Phase 3 | The import screens |
+| Connection                                                                                                                                                                                                                          | Provided by      | Used by            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ------------------ |
+| `proposal.expectation`: `"rule"` (a rule was confirmed), `"nothing"` (no result may change) or `"none"` (skipped). If it's missing, behave as today                                                                                 | Sushant, Phase 1 | Abhiram's labels   |
+| `services.checkEdit(changes, signal)` also exists for imported projects: returns `compiled` (`"ok"`, `"failed"`, `"failed-before"` if the saved code had an error, or `"unchecked"` without Docker) and the first error in `detail` | Sushant, Phase 3 | Sushant's `/fix`   |
+| `POST /execution/run` with `{ revision, program, confirmed: true }` returns `{ ok, exitCode, stdout, stderr, timedOut, truncated, durationMs }`, and `refused` or `build` if it didn't run                                          | Sushant, Phase 3 | The import screens |
 
 ## Phase 0: get ready
 
@@ -205,27 +205,29 @@ Banking and Payroll already have `checkEdit`, so `/fix` doesn't wait for Abhiram
   - [ ] **Second file.** When another file must change too, the chat says "FORM16.cbl also needs this change", with an **Ask again with FORM16.cbl** button. Nothing is added without that click.
   - [ ] **Live check:** ask for the 35% slab three times.
 
-### Abhiram: branch `phase3/run-imports`
+### Taken over from Abhiram by Sushant on 28 Dec: branch `phase3/run-imports`
 
 **Problem:** `workspace/projects.ts` refuses every project without a `scenario`, which means every import. The Docker runner itself is ready.
 
-- [ ] **Compile any import.** New `cobc/standalone.ts` finds the main programs and the programs they `CALL` by name. `summary()` in `projects.ts` already works out both.
-- [ ] **Map the names.** The runner accepts only `src/` and `copybooks/` paths (`runner/bridge.py`). Copy imported files to those names and turn messages back into the real file and line. Don't change the runner image, or every laptop needs a new one.
-- [ ] **Open the route.** Allow imports in `POST /execution/compile` and set `checkEdit` for them, so AI edits are compiled automatically.
-- [ ] **Check the imported code itself.** `cobc/denylist.ts` flags some calls only when an edit adds them. An import's original code is unreviewed too, so check all of it.
-- [ ] **Run a program.** `POST /execution/run` runs one main program after a click and returns what it prints, its exit code and any error. `Sandbox.run` needs data files and treats empty output as an error, so this needs its own path. Keep the existing time, memory and no-network limits.
-- [ ] **Import screens.** Add **Import file** beside ZIP and folder, and open the project after import (`ProjectsDialog.tsx`). Add Compile and **Run program** (`TestsView.tsx`), with the output in the bottom panel.
-- [ ] Update the "analysis only" and "never compiled or run" texts and their tests: `imported-ai.test.ts`, `projects.test.ts`, `runner.test.ts`, `execution.test.ts` and `ide.spec.ts`. The new rule is "never without Docker". Ask Sushant to change the ones in the chat files.
+- [x] **Compile any import.** New `cobc/standalone.ts` finds the main programs and the programs they `CALL` by name. `summary()` in `projects.ts` already works out both.
+- [x] **Map the names.** The runner accepts only `src/` and `copybooks/` paths (`runner/bridge.py`). Copy imported files to those names and turn messages back into the real file and line. Don't change the runner image, or every laptop needs a new one.
+- [x] **Open the route.** Allow imports in `POST /execution/compile` and set `checkEdit` for them, so AI edits are compiled automatically.
+- [x] **Check the imported code itself.** `cobc/denylist.ts` flags some calls only when an edit adds them. An import's original code is unreviewed too, so check all of it.
+- [x] **Run a program.** `POST /execution/run` runs one main program after a click and returns what it prints, its exit code and any error. `Sandbox.run` needs data files and treats empty output as an error, so this needs its own path. Keep the existing time, memory and no-network limits.
+- [x] **Import screens.** Add **Import file** beside ZIP and folder, and open the project after import (`ProjectsDialog.tsx`). Add Compile and **Run program** (`TestsView.tsx`), with the output in the bottom panel.
+- [x] Update the "analysis only" and "never compiled or run" texts and their tests: `imported-ai.test.ts`, `projects.test.ts`, `runner.test.ts`, `execution.test.ts` and `ide.spec.ts`. The new rule is "never without Docker".
+
+Imported programs get no data files and no typed input yet, and their results are not compared. That is Phase 5.
 
 ### Done when
 
 - [ ] Break a line of `WITHDRAW.cbl`, save and type `/fix`: the proposal compiles and the original results come back.
 - [ ] The live payroll change is right at least twice out of three: 89 compared, 9 changed, all expected. If not, the demo keeps the prepared sample.
-- [ ] `examples/tiny/HELLO.COB` compiles after import. A typo shows the compiler's error on the right line.
-- [ ] An imported program with a copybook and a called program compiles.
-- [ ] `HELLO.COB` prints "Hello from a new project" in the app.
-- [ ] An endless loop is stopped, and a crash shows its error and exit code.
-- [ ] With Docker off, nothing imported compiles or runs.
+- [x] `examples/tiny/HELLO.COB` compiles after import. A typo shows the compiler's error on the right line.
+- [x] An imported program with a copybook and a called program compiles.
+- [x] `HELLO.COB` prints "Hello from a new project" in the app.
+- [x] An endless loop is stopped, and a crash shows its error and exit code.
+- [x] With Docker off, nothing imported compiles or runs.
 
 ## Phase 4: rehearse, together
 

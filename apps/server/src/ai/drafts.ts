@@ -46,6 +46,8 @@ export interface ProposalV1 extends Draft {
   /** A repair limited to one number (`repairMode: "numeric_literal"`) has a number to choose from. */
   numberRepair?: boolean;
   validation?: Assessment;
+  /** What the compiler said about this edit in the isolated runner. Absent when nothing asked it. */
+  compiled?: import("../services.js").EditCheck["compiled"];
   /** What decides which changed results are expected. Absent when the request did not say. */
   expectation?: import("./rule-draft.js").Expectation;
   selection?: MessageRequest["selection"];

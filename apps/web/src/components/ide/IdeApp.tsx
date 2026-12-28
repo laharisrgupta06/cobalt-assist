@@ -322,7 +322,11 @@ function ProjectEditor() {
           modified={WS.modified}
           onOpen={open}
           onCompare={(p) => T.show({ kind: "diff", path: p })}
-          onResults={L.showBottom}
+          onResults={(tab, asked) => {
+            L.showBottom(tab);
+            // In a narrow window the sidebar covers the panel.
+            if (L.narrow && (asked || tab === "run")) L.setSidebar(false);
+          }}
           onCheck={R.refresh}
         />
       }
@@ -433,7 +437,8 @@ function ProjectEditor() {
                 onOpen={open}
                 run={V.current}
                 compile={compiled}
-                runs={execution.kind !== "analysis-only"}
+                program={runner.programRun}
+                kind={execution.kind}
               />
             }
             assistant={
@@ -477,7 +482,7 @@ function ProjectEditor() {
         <IdeOverlay
           overlay={overlay}
           isolated={
-            // About the bundled samples, whichever project is open: an import itself never runs.
+            // About every project in the list, whichever one is open.
             execution.kind === "isolated" || !!R.readiness?.isolatedRunnerOperational
           }
           files={fileList}

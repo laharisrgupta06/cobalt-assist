@@ -1,6 +1,6 @@
 /**
- * Open a project: the bundled samples and imported projects from GET /api/projects, and an import of a
- * ZIP or a folder (POST /api/projects) for analysis. A project opens in this tab via `?project=`, which
+ * Open a project: the bundled samples and imported projects from GET /api/projects, and an import of
+ * single files, a ZIP or a folder (POST /api/projects), which opens at once. A project opens in this tab via `?project=`, which
  * every API request then uses. What each kind of project allows is the server's rule, stated here as such.
  */
 import { FolderOpen, Upload } from "lucide-react";
@@ -23,7 +23,9 @@ function describe(id: string, isolated: boolean) {
   if (!name)
     return {
       name: `Imported ${id.slice(0, 8)}`,
-      note: "AI can explain and suggest, if you allow it · never compiled or run",
+      note: `AI can explain and suggest, if you allow it · ${
+        isolated ? "compiles and runs in Docker" : "compiles and runs only with Docker"
+      }`,
     };
   return {
     name,
@@ -94,11 +96,12 @@ export function ProjectsDialog({ isolated, onClose }: Props) {
       </ul>
       <div className="border-t border-rule px-4 py-3">
         <p className="text-xs text-ink-2">
-          Import COBOL sources, copybooks, text datasets and an optional cobalt.json for analysis.
+          Import COBOL sources and copybooks. Text datasets and a cobalt.json can come with them.
           Use a clean folder without secrets or build output. The code stays on this server and is
-          never run. Parts of it go to the AI provider only after you allow that for the project.
+          compiled and run only in Docker. Parts of it go to the AI provider only after you allow
+          that for the project.
         </p>
-        <ProjectImports onImported={refresh} />
+        <ProjectImports onImported={(id) => location.assign(projectLink(id))} />
         <div className="mt-3 flex justify-end">
           <Button size="sm" onClick={onClose}>
             Close
@@ -114,6 +117,8 @@ function ImportButton(p: {
   disabled: boolean;
   accept?: string;
   folder?: boolean;
+  /** Several files at once, such as a program with its copybooks. */
+  several?: boolean;
   onFiles: (f: FileList | null) => void;
 }) {
   return (
@@ -127,7 +132,7 @@ function ImportButton(p: {
         className="sr-only"
         accept={p.accept}
         disabled={p.disabled}
-        multiple={p.folder}
+        multiple={p.folder || p.several}
         {...(p.folder ? { webkitdirectory: "" } : {})}
         onChange={(e) => {
           p.onFiles(e.target.files);
@@ -164,7 +169,6 @@ export function ProjectImports({
         body = texts;
       }
       const { id } = await api.importProject(body);
-      setNote(`Imported as ${id.slice(0, 8)}. Open it below.`);
       await onImported(id);
     } catch (e) {
       setNote(e instanceof Error ? e.message : String(e));
@@ -176,6 +180,13 @@ export function ProjectImports({
   return (
     <>
       <div className="mt-2 flex flex-wrap items-center gap-2">
+        <ImportButton
+          label="Import file"
+          disabled={busy}
+          accept=".cob,.cbl,.cobol,.cpy,.copy"
+          several
+          onFiles={(f) => upload(f, false)}
+        />
         <ImportButton
           label="Import ZIP"
           disabled={busy}

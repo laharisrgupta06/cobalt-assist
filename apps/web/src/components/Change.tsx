@@ -185,8 +185,8 @@ export function Change({ files, theme, onCite, onImpact, onApplied, onMeta }: Pr
   if (projectMode === "analysis")
     return (
       <p className="p-6">
-        Imported code is never run, so changes to it cannot be validated here. Open the project in
-        the main editor to ask the AI for a suggestion.
+        An imported project has no reference results, so changes to it cannot be validated here.
+        Open it in the main editor to compile it, run it or ask the AI for a suggestion.
       </p>
     );
   return (

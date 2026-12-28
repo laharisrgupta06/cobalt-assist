@@ -5,7 +5,8 @@
  */
 import { FlaskConical, ShieldCheck, Wrench } from "lucide-react";
 import { useState } from "react";
-import { NOT_RUN, type Execution } from "../../ide/execution";
+import type { ProposalV1 } from "../../api/v1";
+import { importNote, isImport, type Execution } from "../../ide/execution";
 import { ruleChangeNote } from "../../ide/ruleChange";
 import type { ValidationRun } from "../../ide/useValidation";
 import { Button } from "../../ui/Button";
@@ -18,6 +19,8 @@ const MAX_REPAIRS = 2;
 interface Props {
   run: ValidationRun | undefined;
   execution: Execution;
+  /** What the compiler said about this proposal, for an imported project. */
+  compiled?: ProposalV1["compiled"];
   block: string | null;
   /** How many times the AI has already repaired this proposal, as counted by the server. */
   repairs: number;
@@ -43,16 +46,28 @@ export function ProposalValidation(p: Props) {
   const refused = run?.status === "refused";
   const repairable = p.repairs < MAX_REPAIRS;
   const note = ruleChangeNote(run, p.repairs);
-  if (p.execution.kind === "analysis-only")
+  if (isImport(p.execution)) {
+    const said = importNote(p.compiled);
     return (
       <div className="mt-1.5 border-t border-accent/30 pt-1.5 text-xs">
-        <p className="font-semibold text-warn">{NOT_RUN}</p>
+        <p className={`font-semibold ${said.color}`}>{said.text}</p>
         <p className="mt-0.5 text-ink-2">
-          Read the full diff, then revise, reject or apply it to your local copy. Compile and test
-          it yourself before you rely on it.
+          Read the full diff, then revise, reject or apply it to your local copy.{" "}
+          {p.execution.kind === "standalone" ? (
+            <>
+              After you save it, you can{" "}
+              <button type="button" className="text-accent hover:underline" onClick={p.onExecution}>
+                run the program
+              </button>
+              .
+            </>
+          ) : (
+            "Compile and test it yourself before you rely on it."
+          )}
         </p>
       </div>
     );
+  }
   return (
     <div className="mt-1.5 space-y-1 border-t border-accent/30 pt-1.5 text-xs">
       <div className="flex flex-wrap items-center gap-2">

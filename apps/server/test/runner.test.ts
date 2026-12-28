@@ -87,9 +87,50 @@ it("separates declared configuration from import permission", async () => {
     mode: "analysis",
     reviewedSampleExecution: false,
   });
+  const run = { revision: body.revision, program: "src/A.cbl", confirmed: true };
   await api
     .post(prefix + "/execution/compile")
     .send({ revision: body.revision })
+    .expect(403);
+  await api
+    .post(prefix + "/execution/run")
+    .send(run)
+    .expect(403);
+});
+it("never compiles or runs an import when Docker is off, not even with a native compiler", async () => {
+  const api = request(projectApp({ ...testEnv().cfg, COBALT_RUNNER_IMAGE: image }));
+  vi.stubEnv("DOCKER_HOST", "unix:///nonexistent-cobalt-test.sock");
+  try {
+    const hello = readFileSync(join(REPO_ROOT, "examples/tiny/HELLO.COB"), "utf8");
+    const { id } = (await api.post("/api/projects").send({ files: { "HELLO.COB": hello } })).body;
+    const prefix = "/api/projects/" + id;
+    const { body } = await api.get(prefix + "/ai/v1/readiness").expect(200);
+    expect(body).toMatchObject({
+      mode: "analysis",
+      dockerAvailable: false,
+      standaloneCompilation: false,
+      programRun: false,
+      programs: ["HELLO.COB"],
+    });
+    const { revision } = body;
+    await api
+      .post(prefix + "/execution/compile")
+      .send({ revision })
+      .expect(503);
+    await api
+      .post(prefix + "/execution/run")
+      .send({ revision, program: "HELLO.COB", confirmed: true })
+      .expect(503);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+}, 30000);
+it("runs one program only for imports, because a sample is a whole job", async () => {
+  const api = request(projectApp({ ...testEnv().cfg, COBALT_RUNNER_IMAGE: image }));
+  const { revision } = (await api.get(bank + "/ai/v1/status")).body;
+  await api
+    .post(bank + "/execution/run")
+    .send({ revision, program: "src/PROCESS.cbl", confirmed: true })
     .expect(403);
 });
 

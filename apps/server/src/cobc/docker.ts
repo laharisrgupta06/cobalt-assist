@@ -57,7 +57,14 @@ export function localDockerHost(
 }
 
 // Empty config prevents Docker client proxy variables/credentials entering the container.
-async function cli(args: string[], timeout: number, input?: string, maxBuffer = 256 * 1024) {
+async function cli(
+  args: string[],
+  timeout: number,
+  input?: string,
+  maxBuffer = 256 * 1024,
+  /** On too much output, stop and return the beginning instead of failing. */
+  keepStart = false,
+) {
   const host = localDockerHost();
   const dir = mkdtempSync(join(tmpdir(), "cobalt-cli-"));
   const start = Date.now();
@@ -74,22 +81,25 @@ async function cli(args: string[], timeout: number, input?: string, maxBuffer = 
       stderr: string;
       durationMs: number;
       timedOut: boolean;
+      truncated: boolean;
     }>((resolve, reject) => {
       const child = execFile(
         "docker",
         args,
         { env, timeout, maxBuffer, killSignal: "SIGKILL", encoding: "utf8" },
         (err, stdout, stderr) => {
-          if (err?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
+          const truncated = err?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
+          if (truncated && !keepStart)
             return reject(new RunnerError("output_limit", "Container output limit exceeded"));
-          if (err && !err.killed && typeof err.code !== "number")
+          if (err && !truncated && !err.killed && typeof err.code !== "number")
             return reject(new RunnerError("docker_unavailable", "Docker CLI unavailable"));
           resolve({
             exitCode: err ? (typeof err.code === "number" ? err.code : null) : 0,
             stdout,
             stderr,
             durationMs: Date.now() - start,
-            timedOut: !!err?.killed,
+            timedOut: !!err?.killed && !truncated,
+            truncated,
           });
         },
       );
@@ -175,6 +185,43 @@ export class Sandbox {
     if (r.exitCode !== 0 && !r.stderr.includes("No such container"))
       throw new RunnerError("cleanup_failed", "Check disposable container " + this.name);
   }
+  /** Copies the sources in. A container takes them once. */
+  async send(files: Record<string, string>) {
+    await this.bridge("sources", files);
+  }
+  /** Runs one compiler command. The caller builds it from fixed flags and names, never from a request. */
+  async compile(name: string, command: string[], timeout: number): Promise<CompileResult> {
+    const { truncated: _, ...r } = await cli(
+      ["exec", this.name, ...command],
+      Math.min(timeout, 60000),
+    );
+    return {
+      ...r,
+      command,
+      executable: name,
+      ok: r.exitCode === 0 && !r.timedOut,
+      diagnostics: parseDiagnostics(r.stdout + "\n" + r.stderr),
+    };
+  }
+  /** Runs one built program in an empty folder, without input, and keeps what it printed until it was stopped. */
+  async start(name: string, timeout: number) {
+    await this.bridge("inputs", {});
+    return cli([...this.program(), "/work/" + name], timeout, undefined, undefined, true);
+  }
+  /** The start of every command that runs a built program: in io/, with nothing from the environment. */
+  private program(env: string[] = []) {
+    return [
+      "exec",
+      "-w",
+      "/work/io",
+      this.name,
+      "/usr/bin/env",
+      "-i",
+      "PATH=/usr/bin:/bin",
+      "TMPDIR=/work",
+      ...env,
+    ];
+  }
   async build(
     m: Manifest,
     files: Record<string, string>,
@@ -184,7 +231,7 @@ export class Sandbox {
   ) {
     if (!supported(m))
       throw new RunnerError("configuration", "Unsupported execution configuration");
-    await this.bridge("sources", files);
+    await this.send(files);
     const results: CompileResult[] = [];
     // Compile unlinked program edits too, without adding executables to the job manifest.
     const linked = new Set(m.executables.flatMap((e) => [e.main, ...e.link]));
@@ -212,15 +259,9 @@ export class Sandbox {
       });
     for (const { name, command } of commands) {
       signal?.throwIfAborted();
-      const r = await cli(["exec", this.name, ...command], Math.min(timeout, 60000));
-      results.push({
-        ...r,
-        command,
-        executable: name,
-        ok: r.exitCode === 0 && !r.timedOut,
-        diagnostics: parseDiagnostics(r.stdout + "\n" + r.stderr),
-      });
-      if (r.exitCode !== 0 || r.timedOut) break;
+      const r = await this.compile(name, command, timeout);
+      results.push(r);
+      if (!r.ok) break;
     }
     return results;
   }
@@ -241,19 +282,8 @@ export class Sandbox {
         traces.push(trace);
         env.push("COB_SET_TRACE=Y", "COB_TRACE_FILE=/work/io/" + trace);
       }
-      const r = await cli(
-        [
-          "exec",
-          "-w",
-          "/work/io",
-          this.name,
-          "/usr/bin/env",
-          "-i",
-          "PATH=/usr/bin:/bin",
-          "TMPDIR=/work",
-          ...env,
-          "/work/" + step.executable,
-        ],
+      const { truncated: _, ...r } = await cli(
+        [...this.program(env), "/work/" + step.executable],
         Math.min(30000, timeout),
       );
       job.steps.push({ ...r, step: step.step, executable: step.executable, skipped: false });

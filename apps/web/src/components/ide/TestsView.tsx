@@ -5,11 +5,12 @@
  * loaded as a change in the UI.
  */
 import { projectMode } from "../../api/client";
-import type { Execution } from "../../ide/execution";
+import { isImport, type Execution } from "../../ide/execution";
 import type { Runner } from "../../ide/useRunner";
 import type { SampleChange } from "../../ide/useSampleChange";
 import { ExecutionCard } from "./ExecutionCard";
 import { OwnEditsView } from "./OwnEditsView";
+import { RunProgramView } from "./RunProgramView";
 import { SampleChangeView } from "./SampleChangeView";
 import { SavedCompileView } from "./SavedCompileView";
 
@@ -24,7 +25,8 @@ interface Props {
   onOpen: (file: string, line?: number) => void;
   onCompare: (file: string) => void;
   /** Shows the latest run, or the compiler's output, in the bottom panel. */
-  onResults: (tab: "validation" | "compiler") => void;
+  /** `asked`: the person clicked a link to see it. */
+  onResults: (tab: "validation" | "compiler" | "run", asked?: boolean) => void;
   onCheck: () => Promise<void>;
 }
 
@@ -51,7 +53,16 @@ export function TestsView(p: Props) {
         <SavedCompileView
           runner={runner}
           unsaved={unsaved.size}
-          onOutput={() => p.onResults("compiler")}
+          imported={isImport(execution)}
+          onOutput={(asked) => p.onResults("compiler", asked)}
+        />
+      ) : null}
+      {execution.programs ? (
+        <RunProgramView
+          runner={runner}
+          programs={execution.programs}
+          unsaved={unsaved.size}
+          onOutput={() => p.onResults("run")}
         />
       ) : null}
       <SampleChangeView
