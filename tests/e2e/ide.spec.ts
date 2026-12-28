@@ -399,6 +399,9 @@ test.describe("welcome", () => {
               ),
           )
           .toBe(3);
+        // Every picture follows the theme, not only the first.
+        for (const picture of await page.locator("main img").all())
+          await expect(picture).toHaveAttribute("src", new RegExp(`-${theme}\\b`));
         expect(
           await page
             .locator("html")
