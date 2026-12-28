@@ -16,12 +16,14 @@ import {
   collectThresholds,
   compareRecords,
   compareReport,
+  inputRecords,
   jobFor,
   unifiedDiff,
   type BoundaryRecord,
   type Counts,
   type DatasetComparison,
   type DatasetResult,
+  type InputRecords,
   type IntentSpec,
   type Threshold,
 } from "@cobalt/core";
@@ -64,6 +66,8 @@ export interface ValidationRequest {
   request?: string;
   /** Test only the job steps that this program's source file needs. For previews: it proves less. */
   program?: string;
+  /** Input datasets whose records the caller's rules read. Those that `intent.scope` names are added. */
+  inputs?: string[];
 }
 
 /** What a run left out, when it tested one program instead of the whole project. */
@@ -105,7 +109,8 @@ export interface ValidationResult {
   };
   runs: { baseline: StepResult[]; candidate: StepResult[] };
   coverage?: { baseline: ParagraphCoverage; candidate: ParagraphCoverage };
-  characterization?: { datasets: DatasetResult[]; counts: Counts };
+  /** `inputs`: the original input records that the intent or the caller's rules read. */
+  characterization?: { datasets: DatasetResult[]; counts: Counts; inputs?: InputRecords };
   verdict: Verdict;
   stages: StageEvent[];
 }
@@ -389,7 +394,20 @@ async function validateRun(
           : { dataset: name, report: compareReport(before, after) },
       );
     }
-    return classify(req.intent, comparisons);
+    const read: InputRecords = {};
+    for (const name of new Set([
+      ...req.intent.scope.map((p) => p.dataset),
+      ...(req.inputs ?? []),
+    ])) {
+      const ds = ws.manifest.datasets[name];
+      if (ds?.role !== "input" || !ds.key) continue;
+      const layout = datasetLayout(baseDir, ws.manifest, ds.layout, ds.key);
+      if (layout) read[name] = inputRecords(layout, inputs[name] ?? "");
+    }
+    return {
+      ...classify(req.intent, comparisons, read),
+      ...(Object.keys(read).length ? { inputs: read } : {}),
+    };
   });
   const c = result.characterization.counts;
   mkdirSync(run.dir, { recursive: true });

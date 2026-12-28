@@ -191,6 +191,8 @@ export function ChatPanel({
                   onStop={chat.stop}
                   onRetry={chat.retry}
                   onSend={chat.send}
+                  status={chat.status}
+                  onRule={chat.settleRule}
                 />
               ),
             )}
@@ -225,7 +227,7 @@ export function ChatPanel({
         {...(chat.status && unsynced.size ? { disabledReason: "Save your edits to ask" } : {})}
         focusNonce={focusNonce}
         prefill={local && (!prefill || local.nonce > prefill.nonce) ? local : prefill}
-        onSend={chat.send}
+        onSend={(text, ctx) => chat.send(text, { expectation: "ask", ...ctx })}
         onStop={chat.stop}
       />
     </section>

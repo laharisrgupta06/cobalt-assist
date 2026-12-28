@@ -4,7 +4,7 @@
  *  - unexpected:        any change outside scope, or in a field/dataset not declared, or added/removed records
  *  - missing-expected:  in scope for a dataset that should change, but none of its declared fields changed
  */
-import type { RecordComparison, ReportComparison } from "./compare.js";
+import type { InputRecords, RecordComparison, ReportComparison } from "./compare.js";
 import { scopeKeys, type Predicate } from "./predicate.js";
 
 export interface IntentSpec {
@@ -63,10 +63,11 @@ function bump(c: Counts, cls: Classification): void {
 export function classify(
   intent: IntentSpec,
   comparisons: DatasetComparison[],
+  inputs: InputRecords = {},
 ): { datasets: DatasetResult[]; counts: Counts } {
   const byDataset: Record<string, RecordComparison[]> = {};
   for (const c of comparisons) if (c.records) byDataset[c.dataset] = c.records;
-  const inScope = scopeKeys(intent.scope, byDataset);
+  const inScope = scopeKeys(intent.scope, byDataset, inputs);
   const allowed = new Map(intent.expectChange.map((e) => [e.dataset, e.fields]));
   const total = zero();
   const datasets: DatasetResult[] = comparisons.map((c) => {

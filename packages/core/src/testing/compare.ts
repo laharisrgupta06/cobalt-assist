@@ -75,6 +75,16 @@ export function compareRecords(
   return out;
 }
 
+/** Records of input files by dataset, then by key. Both versions of a program read the same ones. */
+export type InputRecords = Record<string, Record<string, Record<string, string | null>>>;
+
+/** One input file's records by key. A key that occurs twice is left out: it does not name one record. */
+export function inputRecords(layout: RecordLayoutRef, text: string): InputRecords[string] {
+  const all = decodeAll(layout, text);
+  const unique = [...all].filter(([key]) => !key.includes("#") && !all.has(key + "#2"));
+  return Object.fromEntries(unique);
+}
+
 export interface ReportComparison {
   changed: boolean;
   ops: LineOp[];

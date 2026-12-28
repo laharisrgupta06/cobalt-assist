@@ -168,6 +168,10 @@ export function ScopeExpansion({
             onSend(text.trim(), {
               targets: chosen,
               ...(again.action ? { action: again.action } : {}),
+              // The rule was settled for this request; the wider ranges do not change it.
+              ...(asked?.criteriaId
+                ? { criteriaId: asked.criteriaId }
+                : { expectation: asked?.expectation ?? "ask" }),
             });
           }}
         >

@@ -318,7 +318,7 @@ explain it and suggest edits after you allow it for that project. Imported code 
 | Command | What it does | Uses AI |
 | --- | --- | --- |
 | `/explain` | Explains code or behaviour, with sources | yes |
-| `/edit` | Changes the selected code or files | yes |
+| `/edit` | Shows what should change for you to confirm, then changes the selected code or files | yes |
 | `/refactor` | Restructures code without changing what it does | yes |
 | `/generate` | Writes new code, or a new file such as `@copybooks/NAME.cpy` | yes |
 | `/impact` | Lists what a change would affect | no |

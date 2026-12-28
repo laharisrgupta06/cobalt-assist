@@ -10,7 +10,9 @@ import {
   type AiStatus,
   type Conversation,
   type MessageRequest,
+  type Criteria,
   type ProposalV1,
+  type RuleDraft,
   type Target,
 } from "../api/v1";
 import { needsModel } from "./commands";
@@ -37,6 +39,8 @@ export interface MessageContext {
   targets?: Target[];
   /** A reviewed, confirmed business policy for an edit. */
   criteriaId?: string;
+  /** What an edit may change: "ask" gets a rule to confirm before any code is written. */
+  expectation?: NonNullable<MessageRequest["expectation"]>;
   /** Approved paths for new files (generation). */
   newFiles?: string[];
   repairMode?: "numeric_literal";
@@ -252,6 +256,7 @@ export function useChat(options: ChatOptions = {}) {
         ...(ctx.proposalId ? { proposalId: ctx.proposalId } : {}),
         ...(ctx.targets?.length ? { targets: ctx.targets } : {}),
         ...(ctx.criteriaId ? { criteriaId: ctx.criteriaId } : {}),
+        ...(ctx.expectation ? { expectation: ctx.expectation } : {}),
         ...(ctx.newFiles?.length ? { newFiles: ctx.newFiles } : {}),
         ...(ctx.repairMode ? { repairMode: ctx.repairMode } : {}),
         ...(bypassCache ? { bypassCache: true } : {}),
@@ -293,6 +298,25 @@ export function useChat(options: ChatOptions = {}) {
 
   const send = (text: string, ctx: MessageContext = {}) => void run(text.trim(), ctx);
 
+  /** Writes the edit that a rule card was about, once the developer has settled what may change. */
+  const settleRule = async (
+    { request }: RuleDraft,
+    choice: { criteria: Criteria } | "nothing" | "none",
+  ) => {
+    if (!status || busy) return;
+    const { instruction, ...sent } = request;
+    const ctx = Object.fromEntries(
+      Object.entries(sent).filter(([, v]) => v !== undefined),
+    ) as MessageContext;
+    if (typeof choice === "string") return send(instruction, { ...ctx, expectation: choice });
+    const { criteriaId } = await v1.confirmCriteria(
+      status.workspaceId,
+      status.revision,
+      choice.criteria,
+    );
+    send(instruction, { ...ctx, criteriaId });
+  };
+
   const stop = () => {
     abort.current?.abort();
     if (status && current) void v1.cancel(status.workspaceId, current).catch(() => undefined);
@@ -303,7 +327,8 @@ export function useChat(options: ChatOptions = {}) {
     const last = [...items].reverse().find((i): i is UserItem => i.kind === "user");
     if (!last) return;
     const { kind: _k, id: _i, text, ...ctx } = last;
-    void run(text, ctx, true);
+    // A saved message does not keep its rule, so an edit from one asks for it again.
+    void run(text, ctx.criteriaId ? ctx : { expectation: "ask", ...ctx }, true);
   };
 
   const grant = () => {
@@ -356,6 +381,7 @@ export function useChat(options: ChatOptions = {}) {
     earlier,
     busy,
     send,
+    settleRule,
     stop,
     retry,
     open,

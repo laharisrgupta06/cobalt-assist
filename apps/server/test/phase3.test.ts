@@ -68,9 +68,7 @@ const id = (field: string) => fs.find((f) => f.field === field)!.id;
 const p = {
   clarification: "",
   description: "Additional annual tax",
-  baselineMeasure: id("PAY-TAXABLE-ANN"),
-  threshold: "3000000",
-  comparison: ">",
+  conditions: [{ field: id("PAY-TAXABLE-ANN"), comparison: ">", value: "3000000" }],
   affected: [
     "PAY-TAX-ANN",
     "PAY-CESS-ANN",
@@ -81,25 +79,29 @@ const p = {
     "F16-TOTAL-TAX",
     "*",
   ].map(id),
-  output: id("PAY-TAX-ANN"),
-  operation: "marginal",
-  oldRate: "0.30",
-  newRate: "0.35",
-  amount: "",
   examples: ["3100000 adds 5000"],
 };
+const marginal = {
+  output: id("PAY-TAX-ANN"),
+  operation: "marginal",
+  value: "3000000",
+  measure: id("PAY-TAXABLE-ANN"),
+  oldRate: "0.30",
+  newRate: "0.35",
+};
+const rule = (check = {}) => ({ ...p, checks: [{ ...marginal, ...check }] });
 it("audits both wire schemas", () => {
   auditSchema(schema("replacement", targetZ(ts)).schema);
   auditSchema(schema("policy", policyZ(fs)).schema);
 });
 it.each(["TAX-SLAB-COUNT", "F999"])("rejects invalid output %s", (output) =>
-  expect(() => compilePolicy(s, fs, { ...p, output })).toThrow(),
+  expect(() => compilePolicy(s, fs, rule({ output }))).toThrow(),
 );
 it("maps approved catalogue and verifies numerical boundaries", () =>
-  expect(Object.values(probes(s, compilePolicy(s, fs, p))).every(Boolean)).toBe(true));
+  expect(Object.values(probes(s, compilePolicy(s, fs, rule()))).every(Boolean)).toBe(true));
 it("detects a wrong numerical rule", () =>
   expect(
-    Object.values(probes(s, compilePolicy(s, fs, { ...p, newRate: "0.36" }))).every(Boolean),
+    Object.values(probes(s, compilePolicy(s, fs, rule({ newRate: "0.36" })))).every(Boolean),
   ).toBe(false));
 const req = {
   messages: [{ role: "user" as const, content: "test" }],
@@ -142,14 +144,12 @@ it("includes indirect output assignments as evidence", () => {
 });
 
 it("compiles a flat threshold increase as a constant difference only in scope", () => {
-  const c = compilePolicy(s, fs, {
-    ...p,
-    operation: "conditional_delta",
-    amount: "7",
-    newRate: "",
-    oldRate: "",
-  });
+  const c = compilePolicy(
+    s,
+    fs,
+    rule({ operation: "conditional_delta", value: "7", measure: "", newRate: "", oldRate: "" }),
+  );
   expect(c.rules[0]?.expression).toEqual(["7"]);
   expect(c.rules[0]?.mode).toBe("difference");
-  expect(c.rules[0]?.when).toEqual([expect.objectContaining({ op: ">", value: p.threshold })]);
+  expect(c.rules[0]?.when).toEqual([expect.objectContaining({ op: ">", value: "3000000" })]);
 });

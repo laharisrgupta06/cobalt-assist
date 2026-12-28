@@ -177,8 +177,7 @@ test.describe("when the runner is not ready", () => {
   test("a busy runner asks to try again, and works once it is free", async ({ app }) => {
     await app.open("banking");
     await app.openFile(F);
-    await app.script({ text: reply(edit("M1")) });
-    await app.ask("/edit " + TEAM_PROMPT);
+    await app.askEdit("/edit " + TEAM_PROMPT, [reply(edit("M1"))]);
     await expect(app.proposal).toContainText("Scripted: ");
     await app.hold();
     await app.button("Validate", app.proposal).click();
@@ -214,8 +213,7 @@ for (const [name, setup, label, native] of [
       await app.open("banking", false);
       await expect(app.status).toHaveText(label, { timeout: 20_000 });
       await app.openFile(F);
-      await app.script({ text: reply(edit("M1")) });
-      await app.ask("/edit " + TEAM_PROMPT);
+      await app.askEdit("/edit " + TEAM_PROMPT, [reply(edit("M1"))]);
       await expect(app.proposal).toContainText("Scripted: ");
       const validate = app.button("Validate", app.proposal);
       if (await validate.isEnabled()) {

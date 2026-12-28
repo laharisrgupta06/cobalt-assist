@@ -23,6 +23,7 @@ export interface UserItem {
   proposalId?: string;
   targets?: NonNullable<MessageRequest["targets"]>;
   criteriaId?: string;
+  expectation?: NonNullable<MessageRequest["expectation"]>;
   newFiles?: string[];
   repairMode?: "numeric_literal";
 }

@@ -5,12 +5,11 @@ import { expect, test, type App } from "./app.js";
 async function propose(app: App, e: Edit) {
   await app.open(e.project);
   await app.openFile(e.file);
-  await app.script({ text: reply(e) });
-  await app.ask("/edit " + e.prompt);
+  await app.askEdit("/edit " + e.prompt, [reply(e)]);
   await expect(app.proposal).toContainText("Scripted: " + e.title);
 }
 
-test.describe("asked with /edit", () => {
+test.describe("asked with /edit, without a rule", () => {
   for (const e of EDITS)
     test(`${e.id} ${e.level}: ${e.title}`, async ({ app }) => {
       await propose(app, e);

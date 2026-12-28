@@ -3,8 +3,16 @@
  * streaming, then the server's final text with checked citations, structured parts, warnings and model
  * provenance (cached answers say so, with the time).
  */
-import { CircleAlert, FileCode2, FilePlus2, RotateCw, Square, TextSelect } from "lucide-react";
-import type { ProposalV1 } from "../../api/v1";
+import {
+  CircleAlert,
+  FileCode2,
+  FilePlus2,
+  ListChecks,
+  RotateCw,
+  Square,
+  TextSelect,
+} from "lucide-react";
+import type { AiStatus, ProposalV1, RuleDraft } from "../../api/v1";
 import type { Citation } from "../Markdown";
 import { Markdown } from "../Markdown";
 import {
@@ -19,6 +27,7 @@ import { Spinner } from "../../ui/Feedback";
 import type { MessageContext } from "../../chat/useChat";
 import { originOf } from "../../chat/origin";
 import { CriteriaCard, ImpactCard, ProposalCard } from "./AnswerParts";
+import { RuleCard, type RuleChoice } from "./RuleCard";
 import {
   Clarification,
   RateLimitWait,
@@ -41,11 +50,19 @@ const ERRORS: Record<string, string> = {
   no_outputs: "Business policies are not available for this project.",
 };
 
+/** What the developer settled for this edit, once it is no longer being asked. */
+function settled(item: UserItem): string | null {
+  if (item.criteriaId) return "with the confirmed rule";
+  if (item.expectation === "nothing") return "nothing should change";
+  return item.expectation === "none" ? "no rule" : null;
+}
+
 export function UserMessage({ item }: { item: UserItem }) {
+  const rule = settled(item);
   return (
     <div className="ml-6 rounded-sm bg-accent-tint px-3 py-2 text-sm text-ink">
       <p className="break-words whitespace-pre-wrap">{item.text}</p>
-      {item.filePath || item.scope?.length || item.newFiles?.length ? (
+      {item.filePath || item.scope?.length || item.newFiles?.length || rule ? (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {item.filePath ? (
             <ContextTag icon={item.selection ? TextSelect : FileCode2}>
@@ -65,6 +82,7 @@ export function UserMessage({ item }: { item: UserItem }) {
               new: {s.split("/").pop()}
             </ContextTag>
           ))}
+          {rule ? <ContextTag icon={ListChecks}>{rule}</ContextTag> : null}
         </div>
       ) : null}
     </div>
@@ -98,6 +116,8 @@ interface Props {
   onStop: () => void;
   onRetry: () => void;
   onSend: (text: string, ctx: MessageContext) => void;
+  status: AiStatus | null;
+  onRule: (draft: RuleDraft, choice: RuleChoice) => Promise<void>;
 }
 
 export function AssistantMessage({
@@ -110,6 +130,8 @@ export function AssistantMessage({
   onStop,
   onRetry,
   onSend,
+  status,
+  onRule,
 }: Props) {
   const a = item.answer;
   const busy = isBusy(item);
@@ -160,7 +182,15 @@ export function AssistantMessage({
           </button>
         </div>
       ) : null}
-      {item.text ? (
+      {a?.ruleDraft && status ? (
+        <RuleCard
+          draft={a.ruleDraft}
+          status={status}
+          open={last}
+          busy={chatBusy}
+          onChoose={(choice) => onRule(a.ruleDraft!, choice)}
+        />
+      ) : item.text ? (
         <Markdown text={item.text} citeStatus={(c) => citationState(item, c)} onCite={onCite} />
       ) : null}
       {a?.clarification ? <Clarification text={a.clarification} /> : null}

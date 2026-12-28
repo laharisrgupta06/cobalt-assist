@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { splitLines } from "@cobalt/core";
 import { digest, requireValid } from "./sessions.js";
-import { outputCatalogue } from "./tasks/change.js";
+import { inputCatalogue, outputCatalogue } from "./tasks/change.js";
 import { checked } from "./criteria.js";
 import type { Services } from "../services.js";
 export type Range = { file: string; start: number; end: number };
@@ -79,6 +79,30 @@ export function fields(s: Services) {
     .map((f, i) => ({ ...f, id: "F" + (i + 1) }));
 }
 type Fields = ReturnType<typeof fields>;
+/** Texts that the source compares with, or moves to, each text field: the codes that a rule can use. */
+export function literals(files: Record<string, string>, fs: Fields): Record<string, string[]> {
+  const known = new Set(fs.filter((f) => !isNumber(f.type)).map((f) => f.field.toUpperCase()));
+  const found = new Map<string, Set<string>>();
+  const add = (field: string | undefined, value: string | undefined) => {
+    if (!field || !value || !known.has(field)) return;
+    found.set(field, (found.get(field) ?? new Set()).add(value));
+  };
+  for (const [file, source] of Object.entries(files)) {
+    if (!/\.(cob|cbl)$/i.test(file)) continue;
+    let subject: string | undefined;
+    for (const raw of splitLines(source)) {
+      if (/^.{6}[*\/]/.test(raw)) continue;
+      const line = raw.slice(6, 72);
+      subject = /\bEVALUATE +([\w-]+)/i.exec(line)?.[1]?.toUpperCase() ?? subject;
+      add(subject, /\bWHEN +"([^"]+)"/i.exec(line)?.[1]);
+      if (/\bEND-EVALUATE\b/i.test(line)) subject = undefined;
+      for (const m of line.matchAll(/([\w-]+) *= *"([^"]+)"/g)) add(m[1]!.toUpperCase(), m[2]);
+      for (const m of line.matchAll(/\bMOVE +"([^"]+)" +TO +([\w-]+)/gi))
+        add(m[2]!.toUpperCase(), m[1]);
+    }
+  }
+  return Object.fromEntries([...found].map(([k, v]) => [k, [...v].slice(0, 8)]));
+}
 // Evidence only. Never change an approved field list based on lexical matches.
 export function assignmentEvidence(files: Record<string, string>, fs: Fields, scope: string[]) {
   const byName = new Map(
@@ -104,99 +128,178 @@ export function assignmentEvidence(files: Record<string, string>, fs: Fields, sc
   }
   return result;
 }
-export function policyZ(fs: Fields) {
-  const field = z.enum(fs.filter((f) => f.type !== "report").map((f) => f.id));
+const OPERATIONS = [
+  "equals",
+  "same_as",
+  "greater",
+  "less",
+  "conditional_delta",
+  "marginal",
+  "percentage",
+  "unchanged",
+  "cross_equal",
+] as const;
+/** Input fields that a rule may read, with their own IDs. */
+export function inputFields(s: Services): Fields {
+  return inputCatalogue(s)
+    .flatMap((d) => d.fields.map((f) => ({ dataset: d.name, field: f.name, type: f.pic })))
+    .map((f, i) => ({ ...f, id: "I" + (i + 1) }));
+}
+/** The form a model fills in for a business rule. Fields are IDs, so it cannot invent one. */
+export function policyZ(fs: Fields, inputs: Fields = []) {
+  const outputs = fs.filter((f) => f.type !== "report").map((f) => f.id);
+  const originals = [...outputs, ...inputs.map((f) => f.id)];
   return z.strictObject({
     clarification: z.string(),
     description: z.string(),
-    baselineMeasure: field,
-    threshold: z.string(),
-    comparison: z.enum([">", ">=", "<", "<=", "=", "!="]),
+    conditions: z
+      .array(
+        z.strictObject({
+          field: z.enum(originals),
+          comparison: z.enum([">", ">=", "<", "<=", "=", "!="]),
+          value: z.string(),
+        }),
+      )
+      .max(4),
     affected: z.array(z.enum(fs.map((f) => f.id))),
-    output: field,
-    operation: z.enum([
-      "marginal",
-      "percentage",
-      "equals",
-      "greater",
-      "less",
-      "unchanged",
-      "cross_equal",
-      "conditional_delta",
-    ]),
-    oldRate: z.string(),
-    newRate: z.string(),
-    amount: z.string(),
+    checks: z
+      .array(
+        z.strictObject({
+          output: z.enum(outputs),
+          operation: z.enum(OPERATIONS),
+          value: z.string(),
+          measure: z.enum(["", ...originals]),
+          oldRate: z.string(),
+          newRate: z.string(),
+        }),
+      )
+      .max(8),
     examples: z.array(z.string()),
   });
 }
+export type PolicyForm = z.infer<ReturnType<typeof policyZ>>;
+/** Display formats such as Z,ZZ9.99 hold text, not a number that can be calculated with. */
+const isNumber = (type: string) => /\bnumeric\b(?!-)/.test(type);
+/** A condition that every record meets, for a rule without conditions. */
+function everyRecord(s: Services) {
+  const d = outputCatalogue(s).find(
+    (x) => !x.report && x.key && x.fields.some((f) => f.name === x.key),
+  );
+  requireValid(d?.key, "Add at least one condition");
+  const numeric = isNumber(d.fields.find((f) => f.name === d.key)!.pic);
+  return { dataset: d.name, field: d.key, op: ">=" as const, value: numeric ? "0" : "" };
+}
 export function compilePolicy(s: Services, fs: Fields, raw: unknown) {
-  const p = policyZ(fs).parse(raw);
-  const get = (id: string) => fs.find((f) => f.id === id)!;
-  const measure = get(p.baselineMeasure),
-    output = get(p.output);
-  const decimal = (v: string) => {
-    requireValid(/^-?\d+(\.\d+)?$/.test(v), "Expected decimal literal");
-    return v;
+  const inputs = inputFields(s);
+  const p = policyZ(fs, inputs).parse(raw);
+  const all = [...fs, ...inputs];
+  const get = (id: string) => {
+    const f = all.find((x) => x.id === id);
+    requireValid(f, "Choose a measure for this check");
+    return f;
   };
-  const scope = [
-    {
-      dataset: measure.dataset,
-      field: measure.field,
-      op: p.comparison,
-      value: decimal(p.threshold),
-    },
-  ];
-  const grouped = new Map<string, Set<string>>();
-  for (const id of p.affected) {
-    const f = get(id);
-    if (!grouped.has(f.dataset)) grouped.set(f.dataset, new Set());
-    grouped.get(f.dataset)!.add(f.field);
-  }
-  const expectChange = [...grouped].map(([dataset, set]) => ({ dataset, fields: [...set] }));
-  const before = "before:" + measure.dataset + ":" + measure.field;
-  const op = p.operation;
-  if (op === "marginal")
-    requireValid(p.comparison === ">" || p.comparison === ">=", "Unsupported marginal direction");
-  const expression =
-    op === "marginal"
-      ? [before, p.threshold, "-", "0", "max", decimal(p.newRate), decimal(p.oldRate), "-", "*"]
-      : op === "percentage"
-        ? [before, decimal(p.newRate), "*"]
-        : op === "unchanged"
-          ? []
-          : op === "cross_equal"
-            ? ["after:" + measure.dataset + ":" + measure.field]
-            : [decimal(p.amount)];
-  const rule = {
-    id: "R1",
-    description: p.description,
-    dataset: output.dataset,
-    field: output.field,
-    expression,
-    mode:
+  const decimal = (v: string) => {
+    requireValid(/^-?\d+(\.\d+)?$/.test(v.trim()), "Expected decimal literal, not '" + v + "'");
+    return v.trim();
+  };
+  const text = (v: string) => {
+    const plain = v.trim().replace(/^(["'])(.*)\1$/, "$2");
+    requireValid(plain, "Expected a text value");
+    return plain;
+  };
+  const conditions = p.conditions.map((c) => {
+    const { dataset, field, type } = get(c.field);
+    const value = isNumber(type) ? decimal(c.value) : text(c.value);
+    return { dataset, field, op: c.comparison, value };
+  });
+  requireValid(p.checks.length, "Add at least one check");
+  const rules = p.checks.map((c, i) => {
+    const output = get(c.output),
+      op = c.operation,
+      numeric = isNumber(output.type);
+    const ref = (side: "before" | "after") => {
+      const m = get(c.measure);
+      requireValid(
+        op === "same_as" ? isNumber(m.type) === numeric : isNumber(m.type),
+        m.field + " and " + output.field + " are not the same kind of value",
+      );
+      requireValid(side === "before" || fs.includes(m), "Compare with an output field");
+      return side + ":" + m.dataset + ":" + m.field;
+    };
+    requireValid(
+      numeric || ["equals", "same_as", "unchanged"].includes(op),
+      output.field + " holds text: use equals, same_as or unchanged",
+    );
+    const expression = () => {
+      switch (op) {
+        case "unchanged":
+          return [];
+        case "same_as":
+          return [ref("before")];
+        case "cross_equal":
+          return [ref("after")];
+        case "percentage":
+          return [ref("before"), decimal(c.newRate), "*"];
+        case "marginal": {
+          const part = [ref("before"), decimal(c.value), "-", "0", "max"];
+          return [...part, decimal(c.newRate), decimal(c.oldRate), "-", "*"];
+        }
+        default:
+          return [numeric ? decimal(c.value) : text(c.value)];
+      }
+    };
+    const mode =
       op === "cross_equal"
         ? "relationship"
         : op === "unchanged"
           ? "unchanged"
           : ["marginal", "percentage", "conditional_delta"].includes(op)
             ? "difference"
-            : "value",
-    op: op === "greater" ? ">" : op === "less" ? "<" : "=",
-    when: op === "marginal" ? [] : scope,
-    scale: 2,
-    tolerance: "0",
-  };
+            : numeric
+              ? "value"
+              : "text";
+    return {
+      id: "R" + (i + 1),
+      description: p.checks.length > 1 ? output.field + ": " + p.description : p.description,
+      dataset: output.dataset,
+      field: output.field,
+      expression: expression(),
+      mode,
+      op: op === "greater" ? ">" : op === "less" ? "<" : "=",
+      // A marginal amount is already zero at and below its threshold, so it holds for every record.
+      when: op === "marginal" ? [] : conditions,
+      scale: 2,
+      tolerance: "0",
+    };
+  });
+  const changes = p.checks.filter((c) => !["unchanged", "cross_equal"].includes(c.operation));
+  // A check that sets a new value makes no sense for an output that may not change.
+  const grouped = new Map<string, Set<string>>();
+  for (const id of [...p.affected, ...changes.map((c) => c.output)]) {
+    const f = get(id);
+    grouped.set(f.dataset, (grouped.get(f.dataset) ?? new Set()).add(f.field));
+  }
   return checked(s, {
-    intent: ["unchanged", "cross_equal"].includes(op)
-      ? { kind: "preserve_behavior", description: p.description }
-      : { kind: "business_rule_change", description: p.description, scope, expectChange },
-    rules: [rule],
+    intent: changes.length
+      ? {
+          kind: "business_rule_change",
+          description: p.description,
+          scope: conditions.length ? conditions : [everyRecord(s)],
+          expectChange: [...grouped].map(([dataset, set]) => ({ dataset, fields: [...set] })),
+        }
+      : { kind: "preserve_behavior", description: p.description },
+    rules,
     examples: p.examples,
-    assumptions: ["Shared keys and two decimal places. Review baseline measure and rate units."],
+    assumptions: ["Shared keys and two decimal places. Review the conditions and rate units."],
   });
 }
-export const policyPrompt =
-  "Return one testable policy. If ambiguous put a specific question in clarification, otherwise empty string. Use field IDs only. baselineMeasure selects records by comparison against threshold. For a fixed or flat addition after a threshold choose conditional_delta with amount equal to the signed increment, never marginal. Do not put example totals in rate fields. Only for per-unit excess rates choose operation marginal, oldRate from the highest applicable existing source band and newRate from the instruction, both decimal fractions. Use plain decimal strings without separators. output is the single field to verify numerically. affected includes ALL changed output field IDs including derived fields in other datasets and report IDs. Distinguish the baseline measure from changed amounts. Never include unchanged measures. Examine each potentialOutputs ID and its source path. Follow indirect CALL results through MOVE and COMPUTE to periodic outputs. Include changed derived fields even if not checked numerically. Exclude unaffected conditional branches. Read assignmentEvidence. Follow every computed result through CALL output groups and MOVEs. Include indirect changes even if periodicity differs. Trace deductions to net payments and aggregates, including monthly, annual and report outputs where relevant. For above use strict greater than. Give examples of incremental change only. Use empty string for unused amounts.";
+export const policyPrompt = [
+  "Return one testable business rule. Use field IDs only. If the rule is ambiguous put one specific question in clarification, otherwise an empty string.",
+  "conditions (0 to 4) select the records that must change; ALL of them must hold. They read ORIGINAL values: input fields (I IDs), and output fields (F IDs) as the current programs write them before the change. Include every restriction in the instruction, such as the kind of account or transaction and the status that the record has today. A limit on what an operation leaves behind is a condition on the original output that holds the result. Use strict < or > when the boundary value itself is allowed. Leave conditions empty only when every record must change.",
+  "checks (1 to 8) state what each changed output must become. equals: output is value, a number or an exact text. same_as: output equals the original value of measure, for example the opening balance when an operation is refused. greater, less: compared with value. conditional_delta: output changes by value, a signed fixed amount; use it for a fixed or flat addition after a threshold, never marginal. percentage: output changes by newRate times measure. marginal: only for per-unit excess rates; value is the threshold, measure the amount it applies to, oldRate the highest applicable existing source band and newRate the instructed rate, both decimal fractions. unchanged: output stays. cross_equal: output equals the new value of measure. Add a check for every changed output whose correct value follows from the instruction.",
+  "Use plain decimal strings without separators and an empty string for unused values. Do not put example totals in rate fields.",
+  "affected includes ALL changed output field IDs including derived fields in other datasets and report IDs. Distinguish measures from changed amounts. Never include unchanged measures. Examine each potentialOutputs ID and its source path. Follow indirect CALL results through MOVE and COMPUTE to periodic outputs. Include changed derived fields even if not checked. Exclude unaffected conditional branches. Read assignmentEvidence. Follow every computed result through CALL output groups and MOVEs. Trace deductions to net payments and aggregates, including monthly, annual and report outputs where relevant.",
+  "literals lists the texts that the source compares with or moves to a field; use them exactly. For a text field that is not listed, take its codes from SOURCE, also when they reach it through another field. Give examples of incremental change only.",
+].join(" ");
 export const targetPrompt =
   "Return only replacement code per target ID, complete fixed-format lines without line numbers. Preserve existing indentation and case. Keep all unchanged tokens of the selected lines including initial keywords. Do not add terminators, enclosing statements or comments. Use only approved targets. For repair replace only faulty targets against original coordinates. Each replacement must contain the COMPLETE previous replacement including inserted lines, changing only the faulty tokens. For numerical failures compare expected and actual deltas with the candidate constants. Omitted prior targets will be kept as-is. Do not change tests or criteria. If more scope is essential set scopeExpansionRequired true with reason and empty edits. Otherwise false. Use a concise reason.";

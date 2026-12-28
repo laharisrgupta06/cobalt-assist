@@ -1,0 +1,197 @@
+/** An edit asked for in the chat: the rule comes first, and the code only once the rule is settled. */
+import { join } from "node:path";
+import request from "supertest";
+import { describe, expect, it } from "vitest";
+import { fields, inputFields } from "../src/ai/constrained.js";
+import type { Answer } from "../src/ai/assistant.js";
+import { REPO_ROOT } from "../src/config.js";
+import { createApp, createServices, ProviderError } from "../src/index.js";
+import { FakeProvider, type Step } from "./fake-provider.js";
+import { testEnv } from "./helpers.js";
+
+const file = "src/WITHDRAW.cbl";
+const asked = "/edit Reject savings withdrawals that leave less than 1000.00";
+
+async function setup(...steps: Step[]) {
+  const fake = new FakeProvider(steps);
+  const cfg = {
+    ...testEnv().cfg,
+    DEMO_REPO: join(REPO_ROOT, "examples/banking-system"),
+    LLM_TPM_BUDGET: 100000,
+    LLM_MODELS: ["a"],
+  };
+  const s = createServices(cfg, { workspaceId: "banking", provider: fake });
+  const api = request(createApp(s));
+  const { revision } = (await api.get("/api/ai/v1/status").expect(200)).body as {
+    revision: string;
+  };
+  const root = "/api/ai/v1/workspaces/banking";
+  const { id } = (await api.post(root + "/conversations").send({ revision })).body as {
+    id: string;
+  };
+  const send = async (instruction: string, extra: object = {}, status = 200) => {
+    const r = await api
+      .post(`${root}/conversations/${id}/messages`)
+      .send({ revision, provider: "fake", instruction, filePath: file, ...extra });
+    expect(r.status, r.text.slice(0, 300)).toBe(status);
+    return r.body as Answer & { code?: string; error?: string };
+  };
+  const all = [...fields(s), ...inputFields(s)];
+  const field = (name: string) => all.find((f) => f.field === name)!.id;
+  return { api, fake, field, id, revision, root, s, send };
+}
+type Setup = Awaited<ReturnType<typeof setup>>;
+
+const nothing = {
+  expects: "nothing",
+  clarification: "",
+  description: "Rename a paragraph",
+  conditions: [],
+  affected: [],
+  checks: [],
+  examples: [],
+};
+/** Field IDs depend only on the project, so any setup can name them. */
+const minimum = (field: Setup["field"]) => ({
+  expects: "change",
+  clarification: "",
+  description: "Reject savings withdrawals that leave less than 1000.00",
+  conditions: [
+    { field: field("OUT-KIND"), comparison: "=", value: "S" },
+    { field: field("TX-KIND"), comparison: "=", value: "W" },
+    { field: field("OUT-BAL"), comparison: "<", value: "1000.00" },
+  ],
+  affected: [field("OUT-STATUS"), field("OUT-BAL")],
+  checks: [
+    {
+      output: field("OUT-STATUS"),
+      operation: "equals",
+      value: "REJECT",
+      measure: "",
+      oldRate: "",
+      newRate: "",
+    },
+    {
+      output: field("OUT-BAL"),
+      operation: "same_as",
+      value: "",
+      measure: field("ACCT-BAL"),
+      oldRate: "",
+      newRate: "",
+    },
+  ],
+  examples: ["A withdrawal that leaves 999.00 is rejected"],
+});
+const field = (await setup()).field;
+const rule: Step = { text: JSON.stringify(minimum(field)) };
+const code = (text = "100-CHECK-FUNDS."): Step => ({
+  text: JSON.stringify({
+    summary: "Scripted edit",
+    warnings: [],
+    assumptions: [],
+    edits: [
+      {
+        file,
+        startLine: 9,
+        endLine: 8,
+        originalText: "",
+        replacement: `      * ${text}`,
+        explanation: "Scripted",
+      },
+    ],
+  }),
+});
+
+describe("asking for the rule first", () => {
+  it("returns a rule to confirm and writes no code", async () => {
+    const t = await setup(rule);
+    const a = await t.send(asked, { expectation: "ask" });
+    expect(a.proposal).toBeUndefined();
+    expect(a.ruleDraft).toMatchObject({
+      expects: "rule",
+      criteria: {
+        intent: { kind: "business_rule_change", scope: [{}, { dataset: "TRANSACTIONS" }, {}] },
+        rules: [{ mode: "text" }, { expression: ["before:ACCOUNTS:ACCT-BAL"] }],
+      },
+      request: { instruction: asked, filePath: file },
+    });
+    expect(t.fake.calls.map((c) => c.schema)).toEqual(["rule"]);
+    // The card has to come back when the conversation is opened again.
+    const saved = (await t.api.get(`${t.root}/conversations/${t.id}`)).body as {
+      messages: Answer[];
+    };
+    expect(saved.messages.at(-1)!.ruleDraft).toEqual(a.ruleDraft);
+  });
+  it("checks the later edit against the confirmed rule", async () => {
+    const t = await setup(rule, code());
+    const { ruleDraft } = await t.send(asked, { expectation: "ask" });
+    const { criteriaId } = (
+      await t.api
+        .post(t.root + "/criteria")
+        .send({ revision: t.revision, confirmed: true, criteria: ruleDraft!.criteria })
+        .expect(200)
+    ).body as { criteriaId: string };
+    // "ask" is ignored once a rule is confirmed.
+    const { proposal } = await t.send(asked, { expectation: "ask", criteriaId });
+    expect(proposal).toMatchObject({ expectation: "rule", criteria: ruleDraft!.criteria });
+  });
+  it("says so when no result should change", async () => {
+    const t = await setup({ text: JSON.stringify(nothing) });
+    const a = await t.send("/edit Rename a paragraph", { expectation: "ask" });
+    expect(a.ruleDraft).toMatchObject({ expects: "nothing" });
+    expect(a.ruleDraft!.criteria).toBeUndefined();
+  });
+  it("passes on a question", async () => {
+    const question = "Does this apply to current accounts too?";
+    const t = await setup({ text: JSON.stringify({ ...nothing, clarification: question }) });
+    const a = await t.send(asked, { expectation: "ask" });
+    expect(a.ruleDraft).toMatchObject({ expects: "unclear", note: question });
+  });
+  it("still offers a card to fill in after an unusable draft", async () => {
+    const bad: Step = { text: JSON.stringify({ ...minimum(field), checks: [] }) };
+    const t = await setup(bad, bad, bad, bad);
+    const a = await t.send(asked, { expectation: "ask" });
+    expect(a.ruleDraft).toMatchObject({ expects: "unclear", request: { instruction: asked } });
+    expect(a.ruleDraft!.note).toContain("could not draft a rule");
+  });
+  it("reports a provider failure as a failure, not as a card", async () => {
+    const t = await setup({ error: new ProviderError("auth", "no") });
+    const a = await t.send(asked, { expectation: "ask" }, 503);
+    expect(a.code).toBe("unavailable");
+  });
+  it("checks the request before it spends a call", async () => {
+    const t = await setup();
+    await t.send(asked, { expectation: "ask", filePath: undefined }, 400);
+    await t.send(asked, { expectation: "ask", provider: undefined }, 403);
+    expect(t.fake.calls).toEqual([]);
+  });
+  it("tells the AI what was asked earlier, but not what its code did", async () => {
+    const t = await setup(code("SECRET MARKER"), rule);
+    await t.send("/edit First request");
+    await t.send(asked, { expectation: "ask" });
+    const prompt = t.fake.calls[1]!.req.messages.map((m) => m.content).join("\n");
+    expect(prompt).toContain("First request");
+    expect(prompt).not.toContain("SECRET MARKER");
+    expect(prompt).not.toContain("Scripted edit");
+  });
+});
+
+describe("what a proposal says about its expectation", () => {
+  it.each([
+    ["nothing", asked, { expectation: "nothing" }],
+    ["none", asked, { expectation: "none" }],
+    ["nothing", "/refactor Tidy this", { expectation: "ask" }],
+    [undefined, asked, {}],
+  ])("%s for %s %j", async (expected, text, extra) => {
+    const t = await setup(code());
+    const { proposal } = await t.send(text, extra);
+    expect(proposal!.expectation).toBe(expected);
+    expect(proposal!.criteria.rules).toEqual([]);
+  });
+  it("carries it over to a revision", async () => {
+    const t = await setup(code(), code("ANOTHER COMMENT."));
+    const { proposal } = await t.send(asked, { expectation: "none" });
+    const next = await t.send("Use other words", { action: "revise", proposalId: proposal!.id });
+    expect(next.proposal).toMatchObject({ expectation: "none", parentId: proposal!.id });
+  });
+});
