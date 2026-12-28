@@ -270,7 +270,7 @@ Imported code is never compiled or run without the isolated runner, not even whe
 
 Errors are 400 (`confirmation`, or `invalid` when `program` is not in `programs`), 403 on a sample or without a runner image, 409 for an old revision and 503 when Docker does not answer.
 
-**The safety check** (`checkRun` in `cobc/denylist.ts`) covers all the code that would run, not only edits. A program may call the project's own programs and a short list of harmless library routines. System calls, calls whose target is only known at run time and file names outside plain DD names are refused.
+**The safety check** (`checkRun` in `cobc/denylist.ts`) covers all the code that would run, not only edits. A program may call the project's own programs and a short list of harmless library routines. System calls, calls and file names that are only known at run time, file names with a path, and changes to environment settings are refused. The container stays the real boundary: it has no network, none of your files and no application settings.
 
 **Suggested edits.** `proposal.compiled` is `ok`, `failed`, `failed-before` (the saved code already has an error, so the edit is not blamed for it) or `unchecked` (no runner). The first error is in `warnings`. The field is missing on samples. An edit that adds a system call is refused, with or without Docker.
 

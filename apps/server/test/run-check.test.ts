@@ -31,10 +31,52 @@ describe("what must change before an import may run", () => {
     ["a target chosen while running", ["CALL WS-NAME."], "DYNAMIC_CALL"],
     ["a name in two parts", ['CALL "SYS" & "TEM".'], "DYNAMIC_CALL"],
     ["a name after a calling convention", ['CALL STATIC "SYSTEM".'], "DYNAMIC_CALL"],
+    ["a changed setting", ['SET ENVIRONMENT "DD_A" TO "/etc/x".'], "DYNAMIC_ASSIGN"],
+    ["the older way to change one", ['DISPLAY "/x" UPON ENVIRONMENT-VALUE.'], "DYNAMIC_ASSIGN"],
     ["text replaced later", ["REPLACE ==X== BY ==CALL==."], "UNREADABLE"],
     ["free format, which this check cannot read", [">>SOURCE FORMAT IS FREE"], "UNREADABLE"],
   ])("refuses %s", (_, body, rule) => {
     expect(run(body)).toEqual([[rule, 4]]);
+  });
+  it("knows a program only by the name that can be called", () => {
+    const named = cobol("execlp", ['CALL "execlp" USING "sh".']).replace(
+      "execlp.",
+      'execlp AS "Z".',
+    );
+    expect(checkRun({ "M.cbl": named }).map((f) => f.rule)).toEqual(["UNKNOWN_CALL"]);
+    const own = cobol("M", ['CALL "Z".']);
+    const sub = cobol("X").replace("X.", 'X AS "Z".');
+    expect(checkRun({ "M.cbl": own, "X.cbl": sub })).toEqual([]);
+  });
+  it.each([
+    ['"ACCTIN"', []],
+    ["ACCTIN", []],
+    ["DISK", []],
+    ["WS-FILE", ["DYNAMIC_ASSIGN"]],
+    ["DYNAMIC WS-FILE", ["DYNAMIC_ASSIGN"]],
+    ["DISK WS-FILE", ["DYNAMIC_ASSIGN"]],
+    ['"../x"', ["ABSOLUTE_ASSIGN"]],
+    ['DISK "/etc/passwd"', ["ABSOLUTE_ASSIGN"]],
+  ])("accepts only a plain file name: ASSIGN TO %s", (target, rules) => {
+    const text = `       IDENTIFICATION DIVISION.
+       PROGRAM-ID. M.
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT F ASSIGN TO ${target}
+               FILE STATUS IS WS-STATUS.
+       DATA DIVISION.
+       FILE SECTION.
+       FD F.
+       01 R PIC X(80).
+       WORKING-STORAGE SECTION.
+       01 WS-STATUS PIC XX.
+       01 WS-NAMES.
+          05 WS-FILE PIC X(20) VALUE "/etc/passwd".
+       PROCEDURE DIVISION.
+           GOBACK.
+`;
+    expect(checkRun({ "M.cbl": text }).map((f) => f.rule)).toEqual(rules);
   });
   it("reads debug lines, copybooks and file names too, and reports each place once", () => {
     const files = {

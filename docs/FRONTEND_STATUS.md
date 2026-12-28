@@ -445,8 +445,8 @@ The rule is now: imported code is never compiled or run without Docker. The rout
 - **Labels.** The title bar says "Compile and run" while Docker works. Without it, it says "Analysis only" and why.
 - **AI suggestions** say whether they were compiled, and that their results were not compared. There is still no
   Validate, repair or accept button.
-- **Limits.** A program gets no data files and no typed input, and stops after 10 seconds. Programs that use system calls
-  or calls that are only known at run time are refused with their line.
+- **Limits.** A program gets no data files and no typed input, and stops after 10 seconds. Programs that use system calls,
+  or calls and file names that are only known at run time, are refused with their line.
 
 ## Checks
 

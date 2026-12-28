@@ -6,7 +6,13 @@
 import { mapResolver, preprocess, tokenize, type Origin, type Token } from "@cobalt/core";
 
 export interface DenylistFinding {
-  rule: "DENIED_CALL" | "UNKNOWN_CALL" | "DYNAMIC_CALL" | "ABSOLUTE_ASSIGN" | "UNREADABLE";
+  rule:
+    | "DENIED_CALL"
+    | "UNKNOWN_CALL"
+    | "DYNAMIC_CALL"
+    | "ABSOLUTE_ASSIGN"
+    | "DYNAMIC_ASSIGN"
+    | "UNREADABLE";
   message: string;
   origin: Origin;
 }
@@ -143,6 +149,9 @@ export function checkAdded(
   });
 }
 
+/** Words that may stand between ASSIGN and the file name. */
+const ASSIGN_WORDS =
+  /^(TO|USING|FILE|EXTERNAL|MULTIPLE|REEL|UNIT|DISK|DISC|RANDOM|TAPE|MAGNETIC-TAPE|CASSETTE|CARD-PUNCH|CARD-READER|PRINT|PRINTER|LINE|ADVANCING)$/;
 const FORMAT_CHANGE = />>\s*(SET\s+)?SOURCE|\$\s*SET\s+SOURCEFORMAT/i;
 
 /**
@@ -178,14 +187,49 @@ export function checkRun(files: Record<string, string>): DenylistFinding[] {
   for (const { tokens } of programs)
     tokens.forEach((t, i) => {
       if (t.kind !== "word" || t.upper !== "PROGRAM-ID") return;
-      const name = tokens[i + 1]?.kind === "period" ? tokens[i + 2] : tokens[i + 1];
+      const at = tokens[i + 1]?.kind === "period" ? i + 2 : i + 1;
+      // PROGRAM-ID. X AS "Y" can only be called as "Y".
+      const name = tokens[at + 1]?.upper === "AS" ? tokens[at + 2] : tokens[at];
       if (name) names.add(name.text);
     });
   for (const { path, tokens } of programs) {
     for (const f of scanTokens(path, tokens).findings)
       add(f.rule, f.origin, f.message.replace(" in candidate code", ""));
+    // Data items: a level number at the start of a sentence, then the name.
+    const fields = new Set(
+      tokens
+        .filter(
+          (t, i) =>
+            /^\d{1,2}$/.test(tokens[i - 1]?.text ?? "") &&
+            tokens[i - 2]?.kind === "period" &&
+            t.kind === "word",
+        )
+        .map((t) => t.upper),
+    );
     tokens.forEach((t, i) => {
       if (t.kind !== "word") return;
+      if (t.upper === "ASSIGN") {
+        let at = i + 1;
+        while (ASSIGN_WORDS.test(tokens[at]?.upper ?? "")) at++;
+        const target = tokens[at];
+        if (target?.kind === "string" && /[/\\$~]/.test(target.text))
+          add("ABSOLUTE_ASSIGN", t.origin, `ASSIGN TO "${target.text}" must be a plain DD name`);
+        else if (target?.upper === "DYNAMIC" || (target && fields.has(target.upper)))
+          add(
+            "DYNAMIC_ASSIGN",
+            t.origin,
+            `ASSIGN TO ${target.text} chooses its file while running, so it cannot be checked first`,
+          );
+      }
+      if (
+        (t.upper === "SET" && tokens[i + 1]?.upper === "ENVIRONMENT") ||
+        (t.upper === "UPON" && tokens[i + 1]?.upper === "ENVIRONMENT-VALUE")
+      )
+        add(
+          "DYNAMIC_ASSIGN",
+          t.origin,
+          "Changing an environment setting is not allowed: it can point a file name somewhere else",
+        );
       if (t.upper === "REPLACE")
         add("UNREADABLE", t.origin, "A program that uses REPLACE cannot be checked and run yet");
       const next = tokens[i + 1];
