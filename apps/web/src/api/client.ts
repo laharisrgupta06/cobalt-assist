@@ -123,7 +123,7 @@ export const api = {
   fileOperation: (revision: string, operation: FileOperation) =>
     post<SaveResult>("/workspace/files/operation", { revision, operation }),
   projects: () => fetch("/api/projects").then(json<string[]>),
-  /** Imports a folder (relative path → text) or a ZIP for analysis; returns the new project id. */
+  /** Imports files (relative path → text) or a ZIP; returns the new project id. */
   importProject: (body: Record<string, string> | Blob) =>
     fetch("/api/projects", {
       method: "POST",

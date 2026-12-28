@@ -247,7 +247,8 @@ export function Welcome() {
                 </a>
               ))}
               <p className="mt-4 text-sm text-ink-2">
-                Import COBOL for analysis only. Leave out secrets and build files.
+                Import your own COBOL. It is compiled and run only in Docker. Leave out secrets and
+                build files.
               </p>
               <ProjectImports onImported={(id) => location.assign(projectLink(id))} />
             </section>
