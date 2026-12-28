@@ -239,12 +239,9 @@ export async function draftRule(
     // An unusable draft still leaves a card to fill in. Limits and connection errors are reported as such.
     if (!(e instanceof LlmUnavailableError) || !["refused", "unreadable"].includes(e.reason))
       throw e;
-    const why = e.info.refusal
-      ? ` The last draft was refused: ${e.info.refusal.slice(0, 300)}.`
-      : e.reason === "unreadable"
-        ? " Its answer could not be read."
-        : "";
-    const note = `The AI could not draft a rule that can be checked.${why} Fill it in, or choose below.`;
+    // What the checks said is written for the model, so it is not shown.
+    const why = e.reason === "unreadable" ? " Its answer could not be read." : "";
+    const note = `The AI could not draft a rule that can be checked.${why} Fill it in below, or ask again in other words.`;
     return { ...turn, text: note, ruleDraft: { expects: "unclear", note, ...marked, request } };
   }
 }

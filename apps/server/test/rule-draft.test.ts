@@ -176,13 +176,18 @@ describe("asking for the rule first", () => {
     expect(plain!.reasoningEffort).toBeUndefined();
     expect(plain!.messages[0]!.content).not.toContain("go through scope one by one");
   });
-  it("still offers a card to fill in after an unusable draft", async () => {
-    const bad: Step = { text: JSON.stringify({ ...minimum(field), checks: [] }) };
+  it.each([
+    ["without a check", { checks: [] }],
+    ["that asks about our form (seen live)", { clarification: "Which F ID holds the cess?" }],
+  ])("offers a card to fill in, in plain words, after a draft %s", async (_, part) => {
+    const bad: Step = { text: JSON.stringify({ ...minimum(field), ...part }) };
     const t = await setup(bad, bad, bad, bad);
     const a = await t.send(asked, { expectation: "ask" });
     expect(a.ruleDraft).toMatchObject({ expects: "unclear", request: { instruction: asked } });
-    expect(a.ruleDraft!.note).toContain("could not draft a rule");
-    expect(a.ruleDraft!.note).toContain("refused: Add at least one check.");
+    // What the checks told the model stays out of the card.
+    expect(a.ruleDraft!.note).toBe(
+      "The AI could not draft a rule that can be checked. Fill it in below, or ask again in other words.",
+    );
   });
   it("asks again when no sample record meets the rule, and warns if that does not help (seen live)", async () => {
     const good = minimum(field);
@@ -219,9 +224,13 @@ describe("asking for the rule first", () => {
     const good = minimum(field);
     const all = { ...good, conditions: good.conditions.slice(0, 1) };
     const step: Step = { text: JSON.stringify(all) };
-    const t = await setup(step, step);
+    const t = await setup(["a", "b"], step, step);
     const a = await t.send(asked, { expectation: "ask" });
-    expect(a.ruleDraft!.note).toContain("The instruction names 1000.00");
+    expect(a.ruleDraft!.expects).toBe("unclear");
+    expect(a.ruleDraft!.criteria).toBeUndefined();
+    expect(t.fake.calls[1]!.req.messages.at(-1)!.content).toContain(
+      "The instruction names 1000.00",
+    );
     // Without an amount in the request there is nothing to miss.
     const plain = await setup(step);
     const b = await plain.send("/edit Reject all savings transactions", { expectation: "ask" });
