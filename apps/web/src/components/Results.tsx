@@ -1,3 +1,4 @@
+import type { ValidationRun } from "../ide/useValidation";
 import { useState } from "react";
 import { CircleCheck, TriangleAlert, CircleX, Check, Clock3, Minus } from "lucide-react";
 import type { ValidationResult, StageEvent } from "@cobalt/server";
@@ -50,14 +51,18 @@ export function Timeline({ events }: { events: StageEvent[] }) {
 }
 
 const exceptions = (d: DatasetResult) => d.counts.missingExpected + d.counts.unexpected;
+
 export function Results({
+  expectation,
   result: r,
   onDiagnostic,
 }: {
+  expectation?: ValidationRun["expectation"];
   result: ValidationResult;
   onDiagnostic: (file: string, line: number) => void;
 }) {
   const c = r.characterization?.counts;
+  const skipped = expectation === "none";
   const passed = r.verdict === "pass";
   const Icon = passed ? CircleCheck : c ? TriangleAlert : CircleX;
   const datasets = [...(r.characterization?.datasets ?? [])].sort(
@@ -69,7 +74,11 @@ export function Results({
         <div
           className={
             "flex items-center gap-3 border-l-4 px-3 py-3 " +
-            (passed ? "border-ok bg-ok-tint text-ok" : "border-hazard bg-hazard-tint text-hazard")
+            (passed
+              ? "border-ok bg-ok-tint text-ok"
+              : skipped && r.verdict === "needs-review"
+                ? "border-warn text-warn"
+                : "border-hazard bg-hazard-tint text-hazard")
           }
         >
           <Icon size={23} aria-hidden className="shrink-0" />
@@ -91,11 +100,19 @@ export function Results({
                 className={
                   "border-t border-rule px-3 py-2 " +
                   (c[key] && (key === "unexpected" || key === "missingExpected")
-                    ? "bg-hazard-tint text-hazard"
+                    ? skipped && key === "unexpected"
+                      ? "text-warn"
+                      : "bg-hazard-tint text-hazard"
                     : "text-ink")
                 }
               >
-                <dt className="label-caps">{key === "missingExpected" ? "Missing" : key}</dt>
+                <dt className="label-caps">
+                  {key === "missingExpected"
+                    ? "Missing"
+                    : skipped && key === "unexpected"
+                      ? "changed"
+                      : key}
+                </dt>
                 <dd className="font-mono text-2xl tabular-nums">{c[key]}</dd>
               </div>
             ))}
@@ -161,7 +178,7 @@ export function Results({
         <section className="divide-y divide-rule border border-rule bg-surface">
           <h3 className="label-caps bg-ink px-3 py-2 text-paper">Output datasets</h3>
           {datasets.map((d) => (
-            <Dataset key={r.runId + d.dataset} d={d} />
+            <Dataset key={r.runId + d.dataset} d={d} skipped={skipped} />
           ))}
         </section>
       )}
@@ -169,7 +186,8 @@ export function Results({
   );
 }
 
-function Dataset({ d }: { d: DatasetResult }) {
+function Dataset({ d, skipped }: { d: DatasetResult; skipped: boolean }) {
+  const tone = skipped ? "text-warn" : "text-hazard";
   const flagged = exceptions(d);
   const [all, setAll] = useState(false);
   const noteworthy = d.records.filter((x) => x.classification !== "unchanged");
@@ -179,13 +197,15 @@ function Dataset({ d }: { d: DatasetResult }) {
     <details open={!!flagged}>
       <summary
         className={
-          "cursor-pointer px-3 py-2 hover:bg-accent-tint " + (flagged ? "text-hazard" : "text-ink")
+          "cursor-pointer px-3 py-2 hover:bg-accent-tint " +
+          (flagged ? (d.counts.missingExpected ? "text-hazard" : tone) : "text-ink")
         }
       >
         <span className="mr-3 font-mono font-semibold">{d.dataset}</span>
         <span className="text-sm">
           {d.counts.expected} expected
-          {d.counts.unexpected > 0 && " · " + d.counts.unexpected + " unexpected"}
+          {d.counts.unexpected > 0 &&
+            " · " + d.counts.unexpected + (skipped ? " changed" : " unexpected")}
           {d.counts.missingExpected > 0 && " · " + d.counts.missingExpected + " missing"}
           {!flagged && " · No exceptions"}
         </span>
@@ -229,9 +249,7 @@ function Dataset({ d }: { d: DatasetResult }) {
                           {x.diffs.length
                             ? x.diffs.map((f) => (
                                 <div
-                                  className={
-                                    x.unexpectedFields.includes(f.field) ? "text-hazard" : ""
-                                  }
+                                  className={x.unexpectedFields.includes(f.field) ? tone : ""}
                                   key={f.field}
                                 >
                                   {f.field} · {f.before} → {f.after}
@@ -245,14 +263,20 @@ function Dataset({ d }: { d: DatasetResult }) {
                       <td className="px-2 py-1">
                         <StatusCell
                           kind={
-                            missing || x.classification === "unexpected"
-                              ? "miss"
-                              : x.classification === "expected"
-                                ? "ok"
-                                : "edge"
+                            skipped && x.classification === "unexpected"
+                              ? "warn"
+                              : missing || x.classification === "unexpected"
+                                ? "miss"
+                                : x.classification === "expected"
+                                  ? "ok"
+                                  : "edge"
                           }
                         >
-                          {missing ? "Missing change" : x.classification}
+                          {missing
+                            ? "Missing change"
+                            : skipped && x.classification === "unexpected"
+                              ? "changed"
+                              : x.classification}
                         </StatusCell>
                       </td>
                     </tr>

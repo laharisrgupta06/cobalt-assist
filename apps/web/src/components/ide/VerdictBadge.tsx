@@ -72,11 +72,23 @@ export function VerdictBadge({ run }: { run: ValidationRun }) {
   );
 }
 
-export function CheckBadges({ a }: { a: Assessment }) {
+export function CheckBadges({
+  a,
+  expectation,
+}: {
+  a: Assessment;
+  expectation?: ValidationRun["expectation"];
+}) {
   return (
     <>
       <CheckBadge label="compiler" value={a.verification?.compiler} />
-      <CheckBadge label="regression" value={a.verification?.regression} />
+      {expectation === "none" && a.verification?.regression === "failed" ? (
+        <span className="rounded-sm border border-warn/50 px-1 text-[11px] text-warn">
+          results changed: check them
+        </span>
+      ) : (
+        <CheckBadge label="regression" value={a.verification?.regression} />
+      )}
       <CheckBadge label="business rules" value={a.verification?.business} />
     </>
   );

@@ -91,7 +91,7 @@ export function ValidationLog({ run, onOpen }: { run: ValidationRun; onOpen: Ope
     <div className="space-y-3 p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <VerdictBadge run={run} />
-        {a ? <CheckBadges a={a} /> : null}
+        {a ? <CheckBadges a={a} expectation={run?.expectation} /> : null}
         <RanInBadge run={run} />
         <span className="text-xs text-ink-3">
           {a ? `compiled: ${String(a.compiled)} · executed: ${String(a.executed)} · ` : ""}
