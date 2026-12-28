@@ -123,8 +123,8 @@ What counts as expected must come from the confirmed rule, never from what the A
 
 ### Abhiram: branch `phase1/test-your-edits`
 
-- [ ] **Labels:** when `expectation` is `"none"`, show "results changed: check them" and "2 changed" in amber, instead of "regression: failed" and "2 unexpected". The verdict stays "Needs review" (`VerdictBadge.tsx`, `RunOutputs.tsx`, `Results.tsx`).
-- [ ] **Test your edits:** allow up to four conditions, all of which must match (`ide/ownEdits.ts`, `ExpectationFields.tsx`). Today it allows one.
+- [x] **Labels:** when `expectation` is `"none"`, show "results changed: check them" and "2 changed" in amber, instead of "regression: failed" and "2 unexpected". The verdict stays "Needs review" (`VerdictBadge.tsx`, `RunOutputs.tsx`, `Results.tsx`).
+- [x] **Test your edits:** allow up to four conditions, all of which must match (`ide/ownEdits.ts`, `ExpectationFields.tsx`).
 
 ### Done when (prepared AI replies, real Docker runs)
 

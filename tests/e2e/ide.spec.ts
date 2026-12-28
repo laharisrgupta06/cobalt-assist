@@ -222,7 +222,7 @@ test.describe("editing", () => {
     await app.openFile(F);
     await app.type(9, "X");
     await expect(app.page.getByRole("contentinfo")).toContainText("1 unsaved");
-    await app.page.keyboard.press("Control+z");
+    await app.page.keyboard.press("ControlOrMeta+z");
     await expect(app.page.getByRole("contentinfo")).not.toContainText("unsaved");
     await app.type(9, "Y");
     await app.activity("Changes");

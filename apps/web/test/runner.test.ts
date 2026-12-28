@@ -2,6 +2,7 @@
  * The isolated runner's UI: offered only when the server reports it, plain reasons, where a run happened,
  * testing your own edits (which must not be saved first) and compiling the saved code.
  */
+import { scopeKeys } from "@cobalt/core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -133,23 +134,65 @@ describe("what your edits should change", () => {
   it("groups the chosen outputs and applies the condition", () => {
     const where = { dataset: "PAYSLIPS", field: "PAY-TAX", op: ">" as const, value: " 100 " };
     const outputs = ["PAYSLIPS.PAY-TAX", "REPORT.*", "PAYSLIPS.PAY-NET"];
-    const { intent } = intentOf({ kind: "some", outputs, where }, catalogue);
+    const { intent } = intentOf({ kind: "some", outputs, where: [where] }, catalogue);
     expect(intent?.scope).toEqual([{ ...where, value: "100" }]);
     expect(intent?.expectChange).toEqual([
       { dataset: "PAYSLIPS", fields: ["PAY-TAX", "PAY-NET"] },
       { dataset: "REPORT", fields: ["*"] },
     ]);
   });
+  it("matches all conditions against original statements and enforces the four-condition limit", () => {
+    const dataset = "STATEMENTS";
+    const bank = [
+      {
+        name: dataset,
+        report: false,
+        key: "OUT-ID",
+        fields: ["OUT-ID", "OUT-KIND", "OUT-STATUS", "OUT-BAL"].map((name) => ({
+          name,
+          pic: name === "OUT-BAL" ? "numeric" : "text",
+        })),
+      },
+    ];
+    const outputs = ["STATEMENTS.OUT-STATUS", "STATEMENTS.OUT-BAL"];
+    const where = [
+      { dataset, field: "OUT-KIND", op: "=" as const, value: " S " },
+      { dataset, field: "OUT-STATUS", op: "=" as const, value: "ACCEPT" },
+      { dataset, field: "OUT-BAL", op: "<" as const, value: " 1000.00 " },
+      { dataset, field: "OUT-BAL", op: ">=" as const, value: "999.99" },
+    ];
+    const rows = [
+      ["0002", "S", "ACCEPT", "1000.00"],
+      ["0003", "S", "ACCEPT", "999.00"],
+      ["0004", "C", "ACCEPT", "999.00"],
+      ["0005", "S", "REJECT", "999.00"],
+      ["0009", "S", "ACCEPT", "999.99"],
+    ].map(([key, kind, status, bal]) => ({
+      key: key!,
+      status: "unchanged" as const,
+      diffs: [],
+      before: { "OUT-KIND": kind!, "OUT-STATUS": status!, "OUT-BAL": bal! },
+    }));
+    const build = (conditions: typeof where) =>
+      intentOf({ kind: "some", outputs, where: conditions }, bank);
+    const three = build(where.slice(0, 3)).intent!;
+    expect([...scopeKeys(three.scope, { STATEMENTS: rows })]).toEqual(["0003", "0009"]);
+    expect([...scopeKeys(build(where).intent!.scope, { STATEMENTS: rows })]).toEqual(["0009"]);
+    expect(build([...where, where[0]!]).problem).toMatch(/four/);
+    expect(build([...where.slice(0, 3), { ...where[3]!, value: "invalid" }]).problem).toMatch(
+      /digits/,
+    );
+  });
   it("says what is missing instead of sending a guess", () => {
-    const some = { kind: "some" as const, outputs: ["PAYSLIPS.PAY-TAX"], where: null };
+    const some = { kind: "some" as const, outputs: ["PAYSLIPS.PAY-TAX"], where: [] };
     const where = { dataset: "PAYSLIPS", field: "PAY-TAX", op: ">" as const, value: "" };
     expect(intentOf({ ...some, outputs: [] }, catalogue).problem).toMatch(/at least one/);
-    expect(intentOf({ ...some, where: { ...where, field: "" } }, catalogue).problem).toMatch(
+    expect(intentOf({ ...some, where: [{ ...where, field: "" }] }, catalogue).problem).toMatch(
       /field/,
     );
-    expect(intentOf({ ...some, where }, catalogue).problem).toMatch(/value/);
+    expect(intentOf({ ...some, where: [where] }, catalogue).problem).toMatch(/value/);
     expect(
-      intentOf({ ...some, where: { ...where, value: "30,00,000" } }, catalogue).problem,
+      intentOf({ ...some, where: [{ ...where, value: "30,00,000" }] }, catalogue).problem,
     ).toMatch(/digits only/);
     expect(intentOf(some, catalogue).problem).toBeUndefined();
   });

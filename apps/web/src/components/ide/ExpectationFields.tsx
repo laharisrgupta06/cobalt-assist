@@ -1,8 +1,14 @@
 /**
  * What a person expects their edits to change: nothing, or chosen outputs for every record or for the
- * records that meet one condition. Names and types come from the server's output catalogue.
+ * records that meet all conditions. Names and types come from the server's output catalogue.
  */
-import { OPS, type Catalogue, type Expectation } from "../../ide/ownEdits";
+import {
+  MAX_CONDITIONS,
+  type Predicate,
+  OPS,
+  type Catalogue,
+  type Expectation,
+} from "../../ide/ownEdits";
 
 interface Props {
   value: Expectation;
@@ -16,6 +22,13 @@ const control =
 export function ExpectationFields({ value: x, catalogue, onChange }: Props) {
   const records = catalogue.filter((d) => !d.report && d.fields.length);
   const first = records[0];
+  const add = () =>
+    onChange({
+      ...x,
+      where: [...x.where, { dataset: first?.name ?? "", field: "", op: ">", value: "" }],
+    });
+  const update = (index: number, patch: Partial<Predicate>) =>
+    onChange({ ...x, where: x.where.map((p, i) => (i === index ? { ...p, ...patch } : p)) });
   const toggle = (id: string, on: boolean) =>
     onChange({ ...x, outputs: on ? [...x.outputs, id] : x.outputs.filter((o) => o !== id) });
   const box = (id: string, label: string, title?: string) => (
@@ -67,28 +80,29 @@ export function ExpectationFields({ value: x, catalogue, onChange }: Props) {
             <label className="flex items-center gap-2 text-ink">
               <input
                 type="checkbox"
-                checked={!!x.where}
-                onChange={(e) =>
-                  onChange({
-                    ...x,
-                    where: e.target.checked
-                      ? { dataset: first.name, field: "", op: ">", value: "" }
-                      : null,
-                  })
-                }
+                checked={x.where.length > 0}
+                onChange={(e) => (e.target.checked ? add() : onChange({ ...x, where: [] }))}
               />
               Only for some records
             </label>
           ) : null}
-          {x.where ? (
-            <div className="flex flex-wrap gap-1.5">
+          {x.where.length > 0 && (
+            <p className="text-ink-2">All conditions must match the original record.</p>
+          )}
+          {x.where.map((condition, i) => (
+            <div
+              key={i}
+              role="group"
+              aria-label={`Condition ${i + 1}`}
+              className="flex flex-wrap gap-1.5"
+            >
               <select
                 aria-label="Condition field"
                 className={`${control} w-full`}
-                value={x.where.field ? `${x.where.dataset}.${x.where.field}` : ""}
+                value={condition.field ? `${condition.dataset}.${condition.field}` : ""}
                 onChange={(e) => {
                   const [dataset = "", field = ""] = e.target.value.split(".");
-                  onChange({ ...x, where: { ...x.where!, dataset, field } });
+                  update(i, { dataset, field });
                 }}
               >
                 <option value="" disabled>
@@ -107,13 +121,8 @@ export function ExpectationFields({ value: x, catalogue, onChange }: Props) {
               <select
                 aria-label="Condition comparison"
                 className={control}
-                value={x.where.op}
-                onChange={(e) =>
-                  onChange({
-                    ...x,
-                    where: { ...x.where!, op: OPS.find((o) => o === e.target.value) ?? ">" },
-                  })
-                }
+                value={condition.op}
+                onChange={(e) => update(i, { op: OPS.find((o) => o === e.target.value) ?? ">" })}
               >
                 {OPS.map((o) => (
                   <option key={o}>{o}</option>
@@ -122,12 +131,30 @@ export function ExpectationFields({ value: x, catalogue, onChange }: Props) {
               <input
                 aria-label="Condition value"
                 className={`${control} flex-1 font-mono`}
-                placeholder="3000000"
-                value={x.where.value}
-                onChange={(e) => onChange({ ...x, where: { ...x.where!, value: e.target.value } })}
+                placeholder="Value"
+                value={condition.value}
+                onChange={(e) => update(i, { value: e.target.value })}
               />
+              <button
+                type="button"
+                className={control}
+                aria-label={`Remove condition ${i + 1}`}
+                onClick={() => onChange({ ...x, where: x.where.filter((_, j) => i !== j) })}
+              >
+                Remove
+              </button>
             </div>
-          ) : null}
+          ))}
+          {x.where.length > 0 && (
+            <button
+              type="button"
+              className={control}
+              disabled={x.where.length >= MAX_CONDITIONS}
+              onClick={add}
+            >
+              Add condition
+            </button>
+          )}
         </div>
       ) : null}
     </fieldset>

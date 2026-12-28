@@ -16,7 +16,11 @@ import {
 } from "../api/v1";
 import { REASON } from "./execution";
 
+// Optional until the server supplies the reviewed expectation on every proposal.
+type ReviewProposal = ProposalV1 & { expectation?: "none" | "nothing" | "rule" };
+
 export interface ValidationRun {
+  expectation?: ReviewProposal["expectation"];
   proposalId: string;
   summary: string;
   startedAt: string;
@@ -46,7 +50,10 @@ export function useValidation(status: AiStatus | null) {
   /** Records a run around `exec`; resolves to its outcome, or null when there is no result. */
   const track = useCallback(
     async (
-      base: Pick<ValidationRun, "proposalId" | "summary" | "changes" | "diff" | "source">,
+      base: Pick<
+        ValidationRun,
+        "proposalId" | "summary" | "changes" | "diff" | "source" | "expectation"
+      >,
       exec: (onStage: (s: StageEvent) => void) => Promise<RunOutcome>,
     ): Promise<RunOutcome | null> => {
       const startedAt = new Date().toISOString();
@@ -75,10 +82,16 @@ export function useValidation(status: AiStatus | null) {
   );
 
   const validate = useCallback(
-    async (p: ProposalV1): Promise<Assessment | null> => {
+    async (p: ReviewProposal): Promise<Assessment | null> => {
       if (!status) return null;
       const out = await track(
-        { proposalId: p.id, summary: p.summary, changes: p.changes, diff: p.diff },
+        {
+          proposalId: p.id,
+          expectation: p.expectation,
+          summary: p.summary,
+          changes: p.changes,
+          diff: p.diff,
+        },
         async () => ({
           assessment: await v1.validateProposal(status.workspaceId, p.id, status.revision),
         }),
@@ -89,7 +102,7 @@ export function useValidation(status: AiStatus | null) {
   );
 
   /** Shows the evidence saved with a proposal, unless this session already has a run for it. */
-  const showStored = useCallback((p: ProposalV1) => {
+  const showStored = useCallback((p: ReviewProposal) => {
     const run = storedRun(p);
     if (!run) return;
     setRuns((r) => {
@@ -105,10 +118,11 @@ export function useValidation(status: AiStatus | null) {
 }
 
 /** The run a saved proposal's evidence describes, or null when it was never validated. */
-export function storedRun(p: ProposalV1): ValidationRun | null {
+export function storedRun(p: ReviewProposal): ValidationRun | null {
   return p.validation
     ? {
         proposalId: p.id,
+        expectation: p.expectation,
         summary: p.summary,
         startedAt: p.validation.result.startedAt,
         status: "done",
