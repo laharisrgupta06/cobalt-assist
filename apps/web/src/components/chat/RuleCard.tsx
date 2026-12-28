@@ -2,10 +2,12 @@
  * What the AI thinks an edit should change, before it writes any code. The developer corrects it and
  * confirms it, says that nothing should change, or goes on without a rule. The run is checked against that
  * choice. Names come from the server's lists, so a rule cannot name a field that does not exist.
+ * A rule asked for with /policy is only confirmed here; the AI writes code for it on a separate click.
  */
-import { ListChecks, Plus, X } from "lucide-react";
+import { CircleCheck, ListChecks, Plus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import type { AiStatus, Criteria, RuleDraft } from "../../api/v1";
+import { v1, type AiStatus, type Criteria, type PolicyReview, type RuleDraft } from "../../api/v1";
+import { usePolicyReview } from "../../chat/proposalReview";
 import {
   blankCard,
   cardOf,
@@ -22,6 +24,7 @@ import { OPS } from "../../ide/ownEdits";
 import { ruleText } from "../../ide/ruleText";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
+import { ImpactCheck } from "./AnswerParts";
 
 export type RuleChoice = { criteria: Criteria } | "nothing" | "none";
 
@@ -31,14 +34,25 @@ interface Props {
   /** Only the newest card can be answered; older ones show what was decided. */
   open: boolean;
   busy: boolean;
-  onChoose: (choice: RuleChoice) => Promise<void>;
+  /** For a /policy rule, resolves to the ID of the confirmed rule. */
+  onChoose: (choice: RuleChoice) => Promise<string | undefined>;
+  /** For a /policy rule: what the source analysis says it leaves out. */
+  review?: PolicyReview | undefined;
+  /** For a /policy rule: the files that a change may touch, and the request to write it. */
+  files: string[];
+  onWrite: (criteriaId: string) => void;
 }
 
 const control =
   "min-w-0 rounded-sm border border-rule-strong bg-surface px-1.5 py-1 text-xs text-ink hover:border-ink-2 focus-visible:border-accent";
 const short = (key: string) => key.slice(key.indexOf(".") + 1);
 
-export function RuleCard({ draft, status, open, busy, onChoose }: Props) {
+export function RuleCard(p: Props) {
+  const { draft, status, open, busy, onChoose, review } = p;
+  const policy = !!draft.policy;
+  const impact = usePolicyReview();
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  const [touched, setTouched] = useState(false);
   const sources = { catalogue: status.catalogue, inputs: status.inputs };
   const drafted = draft.criteria;
   const [card, setCard] = useState<RuleCardState>(() =>
@@ -83,7 +97,8 @@ export function RuleCard({ draft, status, open, busy, onChoose }: Props) {
     const kind = typeof choice === "string" ? choice : "rule";
     setChosen(kind);
     try {
-      await onChoose(choice);
+      const id = await onChoose(choice);
+      if (policy) setConfirmed(id ?? null);
     } catch (e) {
       setChosen(null);
       setProblem(e instanceof Error ? e.message : String(e));
@@ -96,8 +111,30 @@ export function RuleCard({ draft, status, open, busy, onChoose }: Props) {
     if (r.criteria) void choose({ criteria: r.criteria });
     else setProblem(r.problem);
   };
+  /** A corrected rule is analysed again; the AI's own draft keeps the review that is saved with it. */
+  const reviewImpact = async () => {
+    if (!review || !drafted) return;
+    if (!touched) return impact?.open(drafted, review);
+    const r = criteriaOf(card, sources, drafted);
+    if (!r.criteria) return setProblem(r.problem);
+    setSending(true);
+    try {
+      const { draftCriteria: _d, ...fresh } = await v1.lineageReview(
+        status.workspaceId,
+        status.revision,
+        { ids: review.roots },
+        r.criteria,
+      );
+      impact?.open(r.criteria, fresh);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSending(false);
+    }
+  };
   const patch = (x: Partial<RuleCardState>) => {
     setProblem(null);
+    setTouched(true);
     setCard((c) => ({ ...c, ...x }));
   };
   const setCondition = (i: number, x: Partial<Condition>) =>
@@ -149,9 +186,11 @@ export function RuleCard({ draft, status, open, busy, onChoose }: Props) {
       <header className="flex min-h-8 items-center gap-2 border-b border-rule px-3 py-1.5">
         <ListChecks size={14} strokeWidth={1.75} aria-hidden className="shrink-0 text-accent" />
         <h3 id={heading} className="text-xs font-semibold text-ink-2">
-          What should this edit change?
+          {policy ? "What is the business rule?" : "What should this edit change?"}
         </h3>
-        <span className="ml-auto text-xs text-ink-3">No code written yet</span>
+        <span className="ml-auto text-xs text-ink-3">
+          {policy ? "No code is written" : "No code written yet"}
+        </span>
       </header>
       <div className="space-y-3 p-3">
         {draft.note ? (
@@ -161,11 +200,12 @@ export function RuleCard({ draft, status, open, busy, onChoose }: Props) {
         ) : null}
         {!editing ? (
           <p className="text-ink">
-            The AI read this as an edit that changes no result. If a result does change, the run
-            fails.
+            {policy
+              ? "The AI read this as a request that changes no result, so there is no rule to check."
+              : "The AI read this as an edit that changes no result. If a result does change, the run fails."}
           </p>
         ) : (
-          <fieldset disabled={disabled} className="min-w-0 space-y-3">
+          <fieldset disabled={disabled || !!confirmed} className="min-w-0 space-y-3">
             <Part title="Rule">
               <textarea
                 aria-label="Rule"
@@ -373,34 +413,103 @@ export function RuleCard({ draft, status, open, busy, onChoose }: Props) {
             {problem}
           </p>
         ) : null}
+        {policy && review && editing ? (
+          <ImpactCheck review={review} disabled={disabled} onOpen={() => void reviewImpact()} />
+        ) : null}
+        {confirmed ? (
+          <Confirmed
+            files={p.files}
+            busy={disabled}
+            onWrite={() => p.onWrite(confirmed)}
+            onChange={() => {
+              setConfirmed(null);
+              setChosen(null);
+            }}
+          />
+        ) : null}
         <div className="flex flex-wrap gap-2">
-          {editing ? (
+          {editing && !confirmed ? (
             <Button variant="primary" size="sm" loading={sending} disabled={busy} onClick={confirm}>
-              Confirm and write the change
+              {policy ? "Confirm this rule" : "Confirm and write the change"}
             </Button>
           ) : null}
-          <Button
-            size="sm"
-            variant={editing ? "secondary" : "primary"}
-            disabled={disabled}
-            onClick={() => void choose("nothing")}
-          >
-            Nothing should change
-          </Button>
+          {policy ? null : (
+            <Button
+              size="sm"
+              variant={editing ? "secondary" : "primary"}
+              disabled={disabled}
+              onClick={() => void choose("nothing")}
+            >
+              Nothing should change
+            </Button>
+          )}
           {!editing ? (
             <Button size="sm" disabled={disabled} onClick={() => setEditing(true)}>
               Add a rule
             </Button>
           ) : null}
-          <Button size="sm" variant="ghost" disabled={disabled} onClick={() => void choose("none")}>
-            Skip
-          </Button>
+          {policy ? null : (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => void choose("none")}
+            >
+              Skip
+            </Button>
+          )}
         </div>
-        <p className="text-xs text-ink-3">
-          Skip writes the change without a rule. If a result then changes, the run can&apos;t pass.
-        </p>
+        {confirmed ? null : (
+          <p className="text-xs text-ink-3">
+            {policy
+              ? "Confirming only settles the rule. You decide afterwards whether the AI writes the change."
+              : "Skip writes the change without a rule. If a result then changes, the run can't pass."}
+          </p>
+        )}
       </div>
     </section>
+  );
+}
+
+/** After a /policy rule is confirmed: nothing has been written, and what can come next. */
+function Confirmed({
+  files,
+  busy,
+  onWrite,
+  onChange,
+}: {
+  files: string[];
+  busy: boolean;
+  onWrite: () => void;
+  onChange: () => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <p role="status" className="flex items-center gap-1.5 text-ok">
+        <CircleCheck size={14} strokeWidth={1.75} aria-hidden /> Rule confirmed. No code was
+        written.
+      </p>
+      <p className="text-xs text-ink-2">
+        {files.length ? (
+          <>
+            The AI can write the change now, and a run then checks it against this rule. It may
+            change only <span className="font-mono">{files.join(", ")}</span>.
+          </>
+        ) : (
+          "To have the AI write the change, open the program and send it with /edit."
+        )}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {files.length ? (
+          <Button size="sm" variant="primary" disabled={busy} onClick={onWrite}>
+            Write the change with AI
+          </Button>
+        ) : null}
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onChange}>
+          Change the rule
+        </Button>
+      </div>
+    </div>
   );
 }
 

@@ -3,8 +3,9 @@
  * questions, scope-expansion requests with suggested line ranges, the rate-limit wait and timings. Each
  * renders only the fields the server returned; nothing is inferred from a missing field.
  */
-import { CircleHelp, Clock3, Crop, ShieldCheck, ShieldQuestion } from "lucide-react";
+import { CircleHelp, Clock3, Crop, FlaskConical, ShieldCheck, ShieldQuestion } from "lucide-react";
 import { useEffect, useState } from "react";
+import { projectMode } from "../../api/client";
 import type { Answer, ProposalV1, Target } from "../../api/v1";
 import type { MessageContext } from "../../chat/useChat";
 import type { UserItem } from "../../chat/reducer";
@@ -54,6 +55,32 @@ export function Clarification({ text }: { text: string }) {
         </p>
         <p className="mt-0.5 text-ink">{text}</p>
         <p className="mt-1 text-xs text-ink-3">Answer in a new message. Nothing was approved.</p>
+      </div>
+    </div>
+  );
+}
+
+/** /test answers in words. This says so, and leads to the place where something does run. */
+export function TestIdeas({ onOpen }: { onOpen: () => void }) {
+  const place = projectMode === "analysis" ? "Compile and run" : "Test your edits";
+  return (
+    <div className="flex items-start gap-2 rounded-sm border border-rule bg-sunken px-3 py-2 text-xs">
+      <FlaskConical
+        size={14}
+        strokeWidth={1.75}
+        aria-hidden
+        className="mt-px shrink-0 text-ink-3"
+      />
+      <div className="min-w-0 space-y-1.5">
+        <p className="text-ink-2">
+          <span className="font-semibold text-ink">These are ideas in words. Nothing was run.</span>{" "}
+          {projectMode === "analysis"
+            ? "Compile and run shows what your programs really do."
+            : "To test your own edits against today's results, change the code and use Test your edits."}
+        </p>
+        <Button size="sm" onClick={onOpen}>
+          Open {place}
+        </Button>
       </div>
     </div>
   );

@@ -52,6 +52,7 @@ export function route(m: MessageRequest, policies = true): Action {
     ["/test", "test"],
     ["/fix", "repair"],
     ["/refactor", "refactor"],
+    ["/policy", "assertions"],
   ]);
   if (command?.startsWith("/")) {
     const a = commands.get(command);
@@ -142,7 +143,14 @@ export class Sessions {
   commit(c: Conversation, m: MessageRequest, turn: Turn) {
     if (!c.messages.length && c.title === "New conversation") c.title = m.instruction.slice(0, 80);
     c.messages.push(
-      { role: "user", text: m.instruction, action: turn.action, citations: [], warnings: [] },
+      {
+        role: "user",
+        text: m.instruction,
+        action: turn.action,
+        ...(m.proposalId ? { proposalId: m.proposalId } : {}),
+        citations: [],
+        warnings: [],
+      },
       turn,
     );
     if (turn.proposalId) c.proposals = [...c.proposals, turn.proposalId].slice(-8);

@@ -20,6 +20,7 @@ import {
 import type { Conversation, MessageRequest, Turn } from "./contracts.js";
 import type { Criteria } from "./criteria.js";
 import { measure } from "./diagnostics.js";
+import { indexFor, policyQuery, review } from "./lineage.js";
 import { fitToBudget, promptTokens } from "./fit.js";
 import { retrieve } from "./grounding.js";
 import { LlmUnavailableError, type CallOptions } from "./llm.js";
@@ -38,6 +39,8 @@ export interface RuleDraft {
   expects: "rule" | "nothing" | "unclear";
   criteria?: Criteria;
   note?: string;
+  /** Asked for with /policy: only the rule is settled, and code is written on a separate click. */
+  policy?: true;
   /** The edit to send once the rule is settled. */
   request: Pick<
     MessageRequest,
@@ -104,13 +107,16 @@ export async function draftRule(
   signal: AbortSignal,
   emit: Emit,
   opts: CallOptions,
+  action: "edit" | "assertions" = "edit",
 ): Promise<Turn> {
-  const { instruction, filePath, selection, scope, newFiles, targets } = m;
+  const { filePath, selection, scope, newFiles, targets } = m;
+  const policy = action === "assertions";
+  const instruction = policy ? "/edit " + m.instruction : m.instruction;
   const request = { instruction, filePath, selection, scope, newFiles, targets };
   const outputs = fields(s),
     inputs = inputFields(s),
     codes = literals(s.repo.analysis.files, [...outputs, ...inputs]);
-  emit("retrieving_context", { action: "edit" });
+  emit("retrieving_context", { action });
   const assemble = (history: boolean) =>
     fitToBudget(
       (budget) => {
@@ -159,7 +165,7 @@ export async function draftRule(
     throw new Fault(403, "consent", "Confirm the configured provider before sharing context");
   if (promptTokens(built.messages) + MAX_OUTPUT > s.cfg.LLM_TPM_BUDGET)
     throw new LlmUnavailableError("The prompt exceeds the per-minute budget", "too_large");
-  emit("generating", { action: "edit" });
+  emit("generating", { action });
   const form = policyZ(outputs, inputs).extend({ expects: z.enum(["change", "nothing"]) });
   const read = (raw: unknown): Pick<RuleDraft, "expects" | "criteria" | "note"> => {
     const { expects, ...rule } = form.parse(raw);
@@ -185,9 +191,11 @@ export async function draftRule(
     requireAmount(instruction, criteria);
     return { expects: "rule", criteria };
   };
+  const lineage = indexFor(s, m.revision);
+  const marked = policy ? { policy: true as const } : {};
   const turn = {
     role: "assistant" as const,
-    action: "edit" as const,
+    action,
     context: built.info,
     citations: [],
     warnings: [],
@@ -216,7 +224,17 @@ export async function draftRule(
     );
     const text =
       value.criteria?.intent.description ?? value.note ?? "No result should change with this edit.";
-    return { ...turn, meta, text, ruleDraft: { ...value, request } };
+    const { criteria } = value;
+    const query = policy && criteria && policyQuery(lineage, m.instruction, scope);
+    return {
+      ...turn,
+      meta,
+      text,
+      ...(query && query.ids?.length
+        ? { criteria, policyReview: review(s, lineage.query(query), criteria, m.instruction) }
+        : {}),
+      ruleDraft: { ...value, ...marked, request },
+    };
   } catch (e) {
     // An unusable draft still leaves a card to fill in. Limits and connection errors are reported as such.
     if (!(e instanceof LlmUnavailableError) || !["refused", "unreadable"].includes(e.reason))
@@ -227,6 +245,6 @@ export async function draftRule(
         ? " Its answer could not be read."
         : "";
     const note = `The AI could not draft a rule that can be checked.${why} Fill it in, or choose below.`;
-    return { ...turn, text: note, ruleDraft: { expects: "unclear", note, request } };
+    return { ...turn, text: note, ruleDraft: { expects: "unclear", note, ...marked, request } };
   }
 }

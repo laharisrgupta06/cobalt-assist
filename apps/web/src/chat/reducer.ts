@@ -114,8 +114,14 @@ export function interrupted(a: AssistantItem, message: string): AssistantItem {
     : a;
 }
 
-/** The latest proposal before turn `i`: the one a revision or repair was about (not stored on the turn). */
+/**
+ * The proposal that a revision or repair was about. Older conversations did not keep it: a revision always
+ * has one, so it is the latest before the turn. A repair without one was about the saved code.
+ */
 function parentOf(c: Conversation, i: number): { proposalId?: string } {
+  const turn = c.messages[i]!;
+  if (turn.proposalId || turn.action === "repair")
+    return turn.proposalId ? { proposalId: turn.proposalId } : {};
   const id = c.messages
     .slice(0, i)
     .reverse()

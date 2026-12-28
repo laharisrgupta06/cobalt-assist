@@ -15,7 +15,8 @@ import { FakeProvider, type Step } from "./fake-provider.js";
 import { testEnv } from "./helpers.js";
 
 const bank = join(REPO_ROOT, "examples/banking-system");
-const read = (path: string) => readFileSync(join(bank, path), "utf8");
+// A fresh copy on Windows has \r\n line ends, which would end up between the code and its tags.
+const read = (path: string) => readFileSync(join(bank, path), "utf8").replace(/\r\n/g, "\n");
 const bankFiles = () =>
   Object.fromEntries(
     ["src", "copybooks", "data"]

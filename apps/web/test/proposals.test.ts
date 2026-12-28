@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProposalV1 } from "../src/api/v1";
 import { diffLines, splitLines } from "../src/ide/lineDiff";
-import { trimSelection } from "../src/ide/selection";
+import { lineLengthIn, trimSelection } from "../src/ide/selection";
 import { parseTabId, tabId, tabTitle } from "../src/ide/tabs";
 import {
   applied,
@@ -141,6 +141,13 @@ describe("selection and review tabs", () => {
       endLine: 2,
       endColumn: 21,
     });
+  });
+
+  it("ends at the last character of a line, whatever the file's line ends are", () => {
+    const all = { startLine: 1, startColumn: 1, endLine: 3, endColumn: 1 };
+    for (const text of ["MOVE A\nGOBACK.\n", "MOVE A\r\nGOBACK.\r\n"])
+      expect(trimSelection(all, lineLengthIn(text))).toMatchObject({ endLine: 2, endColumn: 8 });
+    expect(lineLengthIn("A")(9)).toBe(0);
   });
 
   it("leaves partial and single-line selections alone", () => {

@@ -10,7 +10,7 @@ import type { ProposalV1 } from "../../api/v1";
 import { PolicyReviewContext, ProposalReviewContext } from "../../chat/proposalReview";
 import type { Selection } from "../../chat/reducer";
 import { useChat, type MessageContext } from "../../chat/useChat";
-import { trimSelection } from "../../ide/selection";
+import { lineLengthIn, trimSelection } from "../../ide/selection";
 import { isSource, languageOf } from "../../ide/tree";
 import { executionOf } from "../../ide/execution";
 import { policyScope } from "../../ide/policyScope";
@@ -388,8 +388,7 @@ function ProjectEditor() {
                 reveal={T.reveal}
                 onCursor={setCursor}
                 onRange={(r) => {
-                  const lines = (B.value(file ?? "") ?? "").split("\n");
-                  setRange(r && trimSelection(r, (n) => lines[n - 1]?.length ?? 0));
+                  setRange(r && trimSelection(r, lineLengthIn(B.value(file ?? "") ?? "")));
                 }}
                 onAction={A.onEditorAction}
                 graph={
@@ -456,6 +455,7 @@ function ProjectEditor() {
                 unsynced={local}
                 onSave={() => void WS.save()}
                 onCite={(c) => open(c.file, c.start, c.end)}
+                onTests={showExecution}
               />
             }
           />

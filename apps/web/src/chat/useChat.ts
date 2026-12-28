@@ -46,8 +46,7 @@ export interface MessageContext {
   repairMode?: "numeric_literal";
 }
 
-/** `/policy <change>` asks for a business change policy (action `assertions`); the server has no such
- * slash command, so the prefix is removed and the action is set explicitly. */
+/** The rule in `/policy <rule>`, or null for another message. */
 export function policyCommand(text: string): string | null {
   const m = /^\/policy\b\s*/i.exec(text);
   return m ? text.slice(m[0].length) : null;
@@ -221,14 +220,11 @@ export function useChat(options: ChatOptions = {}) {
     const named = opts.current.namedFile?.(text, ctx);
     if (named) ctx = { ...ctx, filePath: named };
     const policy = policyCommand(text);
-    if (policy !== null) {
-      if (!policy.trim()) return;
-      ctx = { ...ctx, action: "assertions" };
-    }
-    if (ctx.action === "assertions") {
-      const scope = opts.current.policyFiles?.(policy ?? text, ctx) ?? [];
-      if (scope.length) ctx = { ...ctx, scope };
-    }
+    if (policy !== null) ctx = { ...ctx, action: "assertions" };
+    // Files to read for a rule. The message keeps what the developer attached, which a change may touch.
+    const related =
+      ctx.action === "assertions" ? (opts.current.policyFiles?.(policy ?? text, ctx) ?? []) : [];
+    const scope = related.length ? related : ctx.scope;
     const withModel = ctx.action ? ctx.action !== "impact" : needsModel(text);
     if (withModel && !consentValid && !granted) {
       setAsking({ text, ctx });
@@ -259,11 +255,11 @@ export function useChat(options: ChatOptions = {}) {
       }
       const body: MessageRequest = {
         revision: status.revision,
-        instruction: policy ?? text,
+        instruction: text,
         ...(withModel ? { provider: status.provider } : {}),
         ...(ctx.filePath ? { filePath: ctx.filePath } : {}),
         ...(ctx.filePath && ctx.selection ? { selection: ctx.selection } : {}),
-        ...(ctx.scope?.length ? { scope: ctx.scope } : {}),
+        ...(scope?.length ? { scope } : {}),
         ...(ctx.action ? { action: ctx.action } : {}),
         ...(ctx.proposalId ? { proposalId: ctx.proposalId } : {}),
         ...(ctx.targets?.length ? { targets: ctx.targets } : {}),
@@ -310,22 +306,29 @@ export function useChat(options: ChatOptions = {}) {
 
   const send = (text: string, ctx: MessageContext = {}) => void run(text.trim(), ctx);
 
-  /** Writes the edit that a rule card was about, once the developer has settled what may change. */
+  /**
+   * Writes the edit that a rule card was about, once the developer has settled what may change. A rule from
+   * /policy is only confirmed: its ID is returned, and writing the change is a separate click.
+   */
   const settleRule = async (
-    { request }: RuleDraft,
+    { request, policy }: RuleDraft,
     choice: { criteria: Criteria } | "nothing" | "none",
-  ) => {
+  ): Promise<string | undefined> => {
     if (!status || busy) return;
     const { instruction, ...sent } = request;
     const ctx = Object.fromEntries(
       Object.entries(sent).filter(([, v]) => v !== undefined),
     ) as MessageContext;
-    if (typeof choice === "string") return send(instruction, { ...ctx, expectation: choice });
+    if (typeof choice === "string") {
+      send(instruction, { ...ctx, expectation: choice });
+      return;
+    }
     const { criteriaId } = await v1.confirmCriteria(
       status.workspaceId,
       status.revision,
       choice.criteria,
     );
+    if (policy) return criteriaId;
     send(instruction, { ...ctx, criteriaId });
   };
 

@@ -10,6 +10,7 @@ import type { MessageContext } from "../chat/useChat";
 import type { Selection } from "../chat/reducer";
 import type { EditorAction } from "../components/Editor";
 import type { ImpactSeed } from "../components/ImpactPanel";
+import { lineLengthIn } from "./selection";
 
 interface Deps {
   send: (text: string, ctx?: MessageContext) => void;
@@ -41,14 +42,14 @@ export function useIdeActions(d: Deps) {
 
   const onEditorAction = (a: EditorAction) => {
     if (a.kind === "explain") {
-      const endText = (d.value(a.file) ?? "").split("\n")[a.range.end - 1] ?? "";
+      const lineLength = lineLengthIn(d.value(a.file) ?? "");
       ask("/explain Explain the selected code.", {
         filePath: a.file,
         selection: d.range ?? {
           startLine: a.range.start,
           startColumn: 1,
           endLine: a.range.end,
-          endColumn: endText.length + 1,
+          endColumn: lineLength(a.range.end) + 1,
         },
       });
     } else if (a.kind === "impact") {

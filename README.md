@@ -326,10 +326,10 @@ its results are not compared. Without Docker you can still explore and edit it. 
 | `/explain` | Explains code or behaviour, with sources | yes |
 | `/edit` | Shows what should change for you to confirm, then changes the selected code or files | yes |
 | `/refactor` | Restructures code without changing what it does | yes |
-| `/generate` | Writes new code, or a new file such as `@copybooks/NAME.cpy` | yes |
+| `/generate` | Writes a new file such as `@copybooks/NAME.cpy`. Asks for a name if you give none | yes |
 | `/impact` | Lists what a change would affect | no |
-| `/test` | Designs tests for a selection or a program | yes |
-| `/policy` | Turns a business rule into checks that you approve | yes |
+| `/test` | Suggests tests in words. **Test your edits** is what runs | yes |
+| `/policy` | Turns a business rule into checks that you approve, without writing code | yes |
 | `/fix` | Repairs saved code that does not compile, a failed proposal, or a problem you describe | yes |
 
 Type `@` to attach a file. A message without a command works too.

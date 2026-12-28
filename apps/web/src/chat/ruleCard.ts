@@ -2,9 +2,10 @@
  * The rule card's state: what the AI thinks an edit should change, in a form a person can correct, and
  * back into the criteria that the server checks a run against. Pure, so it can be tested without a page.
  */
-import type { AiStatus, Criteria } from "../api/v1";
+import type { AiStatus, Criteria, RuleDraft } from "../api/v1";
 import { everyRecord } from "../ide/ownEdits";
 import type { Rule } from "../ide/ruleText";
+import type { UserItem } from "./reducer";
 
 type Catalogue = AiStatus["catalogue"];
 type Predicate = Rule["when"][number];
@@ -40,6 +41,19 @@ export interface RuleCardState {
   /** Outputs that may change, as `DATASET.FIELD` or `DATASET.*` for a report. */
   mayChange: string[];
   checks: Check[];
+}
+
+/**
+ * The files that writing a /policy rule may change: those the developer attached or named. The request also
+ * lists files that were only read for the rule, so a saved conversation falls back to the open file.
+ */
+export function writableFiles(
+  { request }: Pick<RuleDraft, "request">,
+  asked?: Pick<UserItem, "filePath" | "scope">,
+): string[] {
+  if (asked?.scope?.length) return asked.scope;
+  const file = asked?.filePath ?? request.filePath;
+  return file ? [file] : (request.scope ?? []);
 }
 
 const id = (dataset: string, field: string) => `${dataset}.${field}`;

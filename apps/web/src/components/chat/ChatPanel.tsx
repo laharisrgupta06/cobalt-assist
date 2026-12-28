@@ -29,6 +29,7 @@ interface Props {
   /** Save all; absent when saving is not possible here. */
   onSave?: () => void;
   onCite: (c: Citation) => void;
+  onTests: () => void;
 }
 
 const STARTERS = [
@@ -52,6 +53,7 @@ export function ChatPanel({
   unsynced,
   onSave,
   onCite,
+  onTests,
 }: Props) {
   const [showHistory, setShowHistory] = useState(false);
   const [local, setLocal] = useState<{ text: string; nonce: number } | null>(null);
@@ -193,6 +195,9 @@ export function ChatPanel({
                   onSend={chat.send}
                   status={chat.status}
                   onRule={chat.settleRule}
+                  files={files}
+                  folders={folders}
+                  onTests={onTests}
                 />
               ),
             )}

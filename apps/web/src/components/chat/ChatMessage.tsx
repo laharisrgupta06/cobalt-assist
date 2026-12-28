@@ -25,13 +25,16 @@ import {
 import { Button } from "../../ui/Button";
 import { Spinner } from "../../ui/Feedback";
 import type { MessageContext } from "../../chat/useChat";
+import { writableFiles } from "../../chat/ruleCard";
 import { originOf } from "../../chat/origin";
 import { CriteriaCard, ImpactCard, ProposalCard } from "./AnswerParts";
+import { NewFileCard } from "./NewFileCard";
 import { RuleCard, type RuleChoice } from "./RuleCard";
 import {
   Clarification,
   RateLimitWait,
   ScopeExpansion,
+  TestIdeas,
   timingsText,
   VerificationBadge,
 } from "./AnswerExtras";
@@ -129,7 +132,12 @@ interface Props {
   onRetry: () => void;
   onSend: (text: string, ctx: MessageContext) => void;
   status: AiStatus | null;
-  onRule: (draft: RuleDraft, choice: RuleChoice) => Promise<void>;
+  onRule: (draft: RuleDraft, choice: RuleChoice) => Promise<string | undefined>;
+  /** The project's sources and folders, to check the name of a new file. */
+  files: readonly string[];
+  folders?: { program: string[]; copybook: string[] } | undefined;
+  /** Opens the view that compiles and runs. */
+  onTests: () => void;
 }
 
 export function AssistantMessage({
@@ -144,6 +152,9 @@ export function AssistantMessage({
   onSend,
   status,
   onRule,
+  files,
+  folders,
+  onTests,
 }: Props) {
   const a = item.answer;
   const busy = isBusy(item);
@@ -201,11 +212,32 @@ export function AssistantMessage({
           open={last}
           busy={chatBusy}
           onChoose={(choice) => onRule(a.ruleDraft!, choice)}
+          review={a.policyReview}
+          files={writableFiles(a.ruleDraft, asked)}
+          onWrite={(criteriaId) => {
+            const { instruction, filePath, selection } = a.ruleDraft!.request;
+            onSend(instruction, {
+              ...(filePath ? { filePath } : {}),
+              ...(selection ? { selection } : {}),
+              scope: writableFiles(a.ruleDraft!, asked),
+              criteriaId,
+            });
+          }}
+        />
+      ) : a?.newFile ? (
+        <NewFileCard
+          ask={a.newFile}
+          files={files}
+          folders={folders}
+          open={last}
+          busy={chatBusy}
+          onSend={onSend}
         />
       ) : item.text ? (
         <Markdown text={item.text} citeStatus={(c) => citationState(item, c)} onCite={onCite} />
       ) : null}
       {a?.clarification ? <Clarification text={a.clarification} /> : null}
+      {a?.action === "test" && a.meta ? <TestIdeas onOpen={onTests} /> : null}
       {a?.scopeExpansionRequired ? (
         <ScopeExpansion
           answer={a}
@@ -229,7 +261,7 @@ export function AssistantMessage({
             : `The change proposal from this answer could not be loaded: ${item.proposalIssue.message}`}
         </NotKept>
       ) : null}
-      {a?.criteria ? (
+      {a?.ruleDraft ? null : a?.criteria ? (
         <CriteriaCard c={a.criteria} review={a.policyReview} />
       ) : item.restored && a?.action === "assertions" && !a.clarification ? (
         <NotKept>

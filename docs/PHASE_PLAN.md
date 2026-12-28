@@ -243,11 +243,11 @@ Imported programs get no data files and no typed input yet, and their results ar
 
 ### Sushant: branch `phase5/commands`
 
-- [ ] **`/generate`** needs a name typed like `@copybooks/NAME.cpy`. Without one it fails, or can only edit the open file. Ask for the new file's name and suggest one.
+- [x] **`/generate`** needs a name typed like `@copybooks/NAME.cpy`. Without one it fails, or can only edit the open file. Ask for the new file's name and suggest one.
 - [ ] **`/refactor`** once added a rule from an edit that was never accepted. Leave unaccepted changes out of what the AI sees.
-- [ ] **`/policy`** shows the Phase 1 rule card without writing code.
-- [ ] **`/test`** writes test ideas as text. Say so, and link to **Test your edits**, which does run.
-- [ ] **New `tests/e2e/commands.spec.ts`:** run all eight commands with nothing open, a file open, lines selected, a file named in the text, unsaved edits, and an imported project.
+- [x] **`/policy`** shows the Phase 1 rule card without writing code.
+- [x] **`/test`** writes test ideas as text. Say so, and link to **Test your edits**, which does run.
+- [x] **New `tests/e2e/commands.spec.ts`:** run all eight commands with nothing open, a file open, lines selected, a file named in the text, unsaved edits, and an imported project.
 - [ ] **Live check:** try every command once with the chosen AI.
 - [ ] **Show details** lists each model tried. Failed questions stay in the chat after a reload.
 
@@ -262,7 +262,7 @@ Imported programs get no data files and no typed input yet, and their results ar
 
 ### Done when
 
-- [ ] No command ever answers "The server rejected the request as invalid". Each one works or says what to do next.
+- [x] No command ever answers "The server rejected the request as invalid". Each one works or says what to do next.
 - [ ] An imported copy of Banking gives the same 10 records as the sample.
 
 ## If time runs short
