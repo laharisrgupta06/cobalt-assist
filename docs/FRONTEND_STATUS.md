@@ -399,6 +399,24 @@ compiled, validated or accepted is unchanged, and tested.
 - **Limits.** Only fixed-format sources are analysed. The AI has no test results to learn from on these projects, so
   compile and test a suggestion yourself.
 
+### `/generate`, `/policy` and `/test` (29 Dec)
+
+No command answers "The server rejected the request as invalid" any more. Each one works, or says what to type next.
+`tests/e2e/commands.spec.ts` runs all eight with nothing open, a file open, lines selected, a file named in the text,
+unsaved edits and an imported project.
+
+- **`/generate`** without a file name asks what the new file should be called and suggests a free name in the right
+  folder. No AI request is spent on that. With a file open it also offers to add the code there, as an `/edit`.
+- **`/policy`** shows the same rule card as `/edit`, but only settles the rule. **Write the change with AI** appears after
+  **Confirm this rule**. No COBOL field name is needed. If one is named, the **Business impact review** is offered too.
+- **`/test`** says that its ideas are words and that nothing was run, and opens **Test your edits**. For an import it opens
+  **Compile and run**.
+- **A command without a description** (`/edit`, `/generate`, `/policy`), or without a file (`/explain`, `/impact`, `/test`,
+  `/refactor`), says what is missing. No AI request is spent.
+- **Whole lines in Windows files.** Selecting whole lines (Ctrl+A, or dragging beside the line numbers) in a file with
+  Windows line ends made every AI request fail with "Invalid selection". A fresh copy of the project on Windows has such
+  files. The end of the selection is now counted without the line end.
+
 ### Typed `/fix` (29 Dec)
 
 Typing `/fix` used to fail always, because the chat never said which change to repair. Now:

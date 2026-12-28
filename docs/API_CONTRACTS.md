@@ -19,7 +19,7 @@ Monaco coordinates are 1-based, end column exclusive. Edits use complete touched
 ```json
 {"revision":"R","provider":"groq","instruction":"/refactor Use shared bounds","scope":["src/FORM16.cbl","copybooks/TAXSLAB.cpy"]}
 ```
-Commands /explain, /impact, /test (test design), /edit, /generate, /refactor, /fix. Use action plan, assertions, revise or repair for explicit routing. For generation include newFiles. For revise/repair include proposalId. For business edits include reviewed criteriaId. /fix without proposalId works on the saved code: see "Repairing saved code". 
+Commands /explain, /impact, /test (test design), /edit, /generate, /refactor, /policy, /fix. See "Commands that ask first". Use action plan, assertions, revise or repair for explicit routing. For generation include newFiles. For revise/repair include proposalId. For business edits include reviewed criteriaId. /fix without proposalId works on the saved code: see "Repairing saved code". 
 SSE order is request_started, retrieving_context, context_ready, generating, token (text only), citation, proposal_ready, validation_required, completed. Intermediate events may be omitted. Terminal error or cancelled replaces completed. Only render navigation for valid citations from completed. Replace provisional text with completed.text because the server may normalize alternate citation brackets. Example frames
 ```text
 event: token
@@ -305,3 +305,12 @@ POST /conversations/:id/messages with `/fix` and no `proposalId` compiles the sa
 - **Validating a `fixesSaved` proposal.** The saved code has no results, so the run compares with the last saved code that compiles. `result.comparedWith` is `earlier` for that, or `original` for the project as it was opened. It is missing on every other run.
 - **`compileError`** on a proposal is the compiler's first error in it.
 - **Imports.** With a `proposalId`, `/fix` uses `compileError` in place of test results. If the change compiled, a described problem is handled as `revise`.
+
+## Commands that ask first (29 December)
+
+These answers use no AI request, except the rule.
+
+- **Too little text.** `/edit`, `/generate` and `/policy` without a description, and `/explain`, `/impact`, `/test` and `/refactor` without a file, answer 400 `needs_input`. `error` says what to type.
+- **`/generate` without `newFiles` or `scope`** returns `newFile`: `{ suggested, request }`. Send `request` again with `newFiles: [name]`. The same words without the command do this only when no `filePath` is sent.
+- **`/policy`** is action `assertions`. With `expectation: "ask"` it returns the `ruleDraft` of an `/edit`, with `policy: true`. Confirm it with POST /criteria, and send `ruleDraft.request` with that `criteriaId` only if the change should be written. `request.scope` also lists files that were only read, so send the files that may change. If the instruction names a field, `criteria` and `policyReview` come too. Without `expectation`, `assertions` works as before.
+- **`proposalId` on a user message** in a saved conversation is the change that a `revise` or `repair` was about. A `repair` without one was about the saved code.
