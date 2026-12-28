@@ -336,6 +336,16 @@ describe("policy scope", () => {
       "src/FORM16.cbl",
     ]);
   });
+  it("leaves out data files that a word happens to name, which the server refuses", () => {
+    const all = [...files, "data/ACCOUNTS.dat", "copybooks/ACCOUNT.cpy"];
+    const m = { text: "Apply to current accounts", filePath: "src/FORM16.cbl" };
+    expect(policyScope(m, repo, all, () => src)).toEqual(["src/FORM16.cbl"]);
+    // Nor does a data file hide the copybook of the same name.
+    const same = ["copybooks/TXN.cpy", "data/TXN.dat"];
+    expect(policyScope({ text: "Limit TXN" }, { ...repo, copybooks: [] }, same, () => src)).toEqual(
+      ["copybooks/TXN.cpy"],
+    );
+  });
   it("takes COPY statements in the selection, but not commented ones", () => {
     const selection = { startLine: 1, startColumn: 1, endLine: 2, endColumn: 5 };
     expect(at({ text: "Raise it", filePath: "src/TAXCALC.cbl", selection })).toEqual([

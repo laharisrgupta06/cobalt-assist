@@ -27,9 +27,11 @@ export function policyScope(
   /** The one file declaring a data item, if there is exactly one. */
   declaredIn: (name: string) => string | undefined = () => undefined,
 ): string[] {
-  const known = new Set(files);
+  // The server analyses only COBOL sources and refuses a scope with any other file, such as the
+  // ACCOUNTS.dat that the word "accounts" would name.
+  const known = new Set(files.filter((f) => /\.(cbl|cob|cobol|cpy|copy)$/i.test(f)));
   const byName = new Map<string, string>();
-  for (const f of files) byName.set(stem(f), f);
+  for (const f of known) byName.set(stem(f), f);
   for (const p of repo?.programs ?? []) byName.set(p.id.toUpperCase(), p.file);
   for (const c of repo?.copybooks ?? []) byName.set(c.name.toUpperCase(), c.file);
 
