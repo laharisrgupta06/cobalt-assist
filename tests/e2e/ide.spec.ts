@@ -444,6 +444,80 @@ test.describe("welcome", () => {
     await expect(page.getByRole("region", { name: "Reviewed sample change" })).toBeVisible();
     expect(await app.aiCalls()).toBe(0);
   });
+  test("every control works with the keyboard and the mouse, at both widths and in both themes", async ({
+    app,
+  }) => {
+    test.slow();
+    const { page } = app;
+    // A project in the Recent list, so that its link is there too.
+    await page.goto("/?project=banking");
+    await expect(page.getByRole("tree")).toContainText("WITHDRAW.cbl");
+    const targets: [region: string, name: RegExp, lands: RegExp][] = [
+      ["Start", /Payroll sample/, /project=payroll$/],
+      ["Start", /Banking sample/, /project=banking$/],
+      ["Get started", /Trace a change/, /start=impact/],
+      ["Get started", /Ask for an edit/, /start=ask/],
+      ["Get started", /Compare results/, /start=compare/],
+      ["Recent", /bank/i, /project=banking$/],
+    ];
+    for (const [width, theme] of [
+      [390, "dark"],
+      [1366, "light"],
+    ] as const) {
+      await page.setViewportSize({ width, height: 820 });
+      await page.goto("/");
+      if ((await page.locator("html").getAttribute("data-theme")) !== theme)
+        await app.button(theme === "dark" ? "Dark theme" : "Light theme").click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await page.reload(); // Tab starts at the top of a fresh page, and the theme stays.
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await expect(app.button("Check again")).toBeEnabled();
+      await expect(page.getByRole("region", { name: "Recent" }).getByRole("link")).not.toHaveCount(
+        0,
+      );
+
+      // Tab reaches every control, and each shows where the focus is.
+      const all = await page.locator("a:visible, button:visible, input").count();
+      const seen = new Set<string>();
+      for (let i = 0; i < all; i++) {
+        await page.keyboard.press("Tab");
+        const at = await page.evaluate<{ name: string; outline: string }>(`(() => {
+          const el = document.activeElement;
+          const box = el.matches("input") ? el.closest("label") : el;
+          return { name: el.outerHTML.slice(0, 200), outline: getComputedStyle(box).outlineStyle };
+        })()`);
+        expect(at.outline, at.name).not.toBe("none");
+        seen.add(at.name);
+      }
+      expect(seen.size).toBe(all);
+
+      for (const kind of ["ZIP", "folder"]) {
+        const input = page.getByLabel("Import " + kind);
+        const byKey = page.waitForEvent("filechooser");
+        await input.press("Enter");
+        await byKey;
+        const byMouse = page.waitForEvent("filechooser");
+        await page.locator("label", { hasText: "Import " + kind }).click();
+        await byMouse;
+      }
+      const asked = () => page.waitForResponse((r) => r.url().endsWith("/readiness"));
+      for (const act of ["press", "click"] as const) {
+        const answer = asked();
+        await (act === "press"
+          ? app.button("Check again").press("Enter")
+          : app.button("Check again").click());
+        await answer;
+        await expect(app.button("Check again")).toBeEnabled();
+      }
+      for (const [region, name, lands] of targets)
+        for (const act of ["press", "click"] as const) {
+          await page.goto("/");
+          const link = page.getByRole("region", { name: region }).getByRole("link", { name });
+          await (act === "press" ? link.press("Enter") : link.click());
+          await expect(page).toHaveURL(lands);
+        }
+    }
+  });
   test("imports ZIP and folder projects for analysis", async ({ app }, info) => {
     const { page } = app;
     for (const kind of ["ZIP", "folder"]) {
