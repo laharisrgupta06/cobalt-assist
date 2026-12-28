@@ -34,6 +34,7 @@ import {
   Clarification,
   RateLimitWait,
   ScopeExpansion,
+  TestIdeas,
   timingsText,
   VerificationBadge,
 } from "./AnswerExtras";
@@ -135,6 +136,8 @@ interface Props {
   /** The project's sources and folders, to check the name of a new file. */
   files: readonly string[];
   folders?: { program: string[]; copybook: string[] } | undefined;
+  /** Opens the view that compiles and runs. */
+  onTests: () => void;
 }
 
 export function AssistantMessage({
@@ -151,6 +154,7 @@ export function AssistantMessage({
   onRule,
   files,
   folders,
+  onTests,
 }: Props) {
   const a = item.answer;
   const busy = isBusy(item);
@@ -233,6 +237,7 @@ export function AssistantMessage({
         <Markdown text={item.text} citeStatus={(c) => citationState(item, c)} onCite={onCite} />
       ) : null}
       {a?.clarification ? <Clarification text={a.clarification} /> : null}
+      {a?.action === "test" && a.meta ? <TestIdeas onOpen={onTests} /> : null}
       {a?.scopeExpansionRequired ? (
         <ScopeExpansion
           answer={a}

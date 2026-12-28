@@ -1,10 +1,11 @@
-/** The cards behind /generate and /policy. */
+/** The cards behind /generate, /policy and /test. */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AiStatus, RuleDraft } from "../src/api/v1";
 import { newFileProblem } from "../src/chat/commands";
 import { writableFiles } from "../src/chat/ruleCard";
+import { TestIdeas } from "../src/components/chat/AnswerExtras";
 import { NewFileCard } from "../src/components/chat/NewFileCard";
 import { RuleCard } from "../src/components/chat/RuleCard";
 
@@ -75,4 +76,10 @@ describe("a rule asked for with /policy", () => {
     expect(writableFiles({ request })).toEqual([scope[0]]);
     expect(writableFiles({ request: { instruction: "/edit x" } })).toEqual([]);
   });
+});
+
+it("says that test ideas are only words, and leads to the real tests", () => {
+  const html = renderToStaticMarkup(createElement(TestIdeas, { onOpen: () => undefined }));
+  expect(html).toContain("Nothing was run.");
+  expect(html).toContain("Open Test your edits");
 });

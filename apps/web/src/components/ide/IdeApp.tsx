@@ -455,6 +455,7 @@ function ProjectEditor() {
                 unsynced={local}
                 onSave={() => void WS.save()}
                 onCite={(c) => open(c.file, c.start, c.end)}
+                onTests={showExecution}
               />
             }
           />

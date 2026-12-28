@@ -152,6 +152,7 @@ describe("where an answer came from", () => {
         status: null,
         onRule: () => Promise.resolve(undefined),
         files: [],
+        onTests: () => undefined,
       }),
     );
   it("is live only for a fresh reply from a real provider", () => {
@@ -195,6 +196,7 @@ describe("a stopped answer", () => {
         status: null,
         onRule: () => Promise.resolve(undefined),
         files: [],
+        onTests: () => undefined,
       }),
     );
     expect(html).toContain("Your code was not changed.");

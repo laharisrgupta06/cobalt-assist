@@ -41,7 +41,7 @@ export const COMMANDS: readonly Command[] = [
   {
     name: "/test",
     label: "Test",
-    hint: "Design tests for the selection or program",
+    hint: "Ideas for tests, as text; nothing is run",
     usesModel: true,
   },
   {
