@@ -170,6 +170,8 @@ export function useProposals(d: Deps) {
       action: "edit",
       filePath: prompt.file,
       selection: prompt.selection,
+      // The prompt in the editor has no room for a rule card, so no rule is agreed.
+      expectation: "none",
     });
     setInflight({ file: prompt.file, line: prompt.selection.endLine });
     setPrompt((p) => p && { ...p, asked: true, failed: false });
