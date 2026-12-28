@@ -166,14 +166,14 @@ What counts as expected must come from the confirmed rule, never from what the A
 
 ### Abhiram: branch `phase2/demo-start`
 
-- [ ] **`pnpm setup:runner`** checks Docker, builds the image and changes only the `COBALT_RUNNER_IMAGE` line in `.env`. It prints no other values.
-- [ ] **Welcome page.** A first page in the style of VS Code, shown when the app opens without a project. It will be shown to companies, so keep it plain and professional: the app's own colours and fonts (`apps/web/DESIGN.md`), with no animations, gradients or slogans. New `components/ide/Welcome.tsx`.
+- [x] **`pnpm setup:runner`** checks Docker, builds the image and changes only the `COBALT_RUNNER_IMAGE` line in `.env`. It prints no other values.
+- [x] **Welcome page.** A first page in the style of VS Code, shown when the app opens without a project. It will be shown to companies, so keep it plain and professional: the app's own colours and fonts (`apps/web/DESIGN.md`), with no animations, gradients or slogans. New `components/ide/Welcome.tsx`.
 
-  - [ ] **Start:** Payroll sample, Banking sample, import a folder or ZIP.
-  - [ ] **Recent:** the last projects opened.
-  - [ ] **Get started:** three steps with real screenshots: see what a change touches, ask for a change, compare results before accepting. Each opens the real feature.
-  - [ ] **Setup:** whether the AI, Docker and the compiler are ready, with the fix if one isn't.
-  - [ ] **Addresses.** `?project=` links skip this page. Payroll moves from `/` to `/?project=payroll` without losing saved tabs (`useEditorTabs.ts`, `ProjectsDialog.tsx`, and `open` in `tests/e2e/app.ts`).
+  - [x] **Start:** Payroll sample, Banking sample, import a folder or ZIP.
+  - [x] **Recent:** the last projects opened.
+  - [x] **Get started:** three steps with real screenshots: see what a change touches, ask for a change, compare results before accepting. Each opens the real feature.
+  - [x] **Setup:** whether the AI, Docker and the compiler are ready, with the fix if one isn't.
+  - [x] **Addresses.** `?project=` links skip this page. Payroll moves from `/` to `/?project=payroll` without losing saved tabs (`useEditorTabs.ts`, `ProjectsDialog.tsx`, and `open` in `tests/e2e/app.ts`).
 
 ### Done when
 

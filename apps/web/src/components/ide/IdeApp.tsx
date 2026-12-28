@@ -4,7 +4,7 @@
  * v1 assistant and is labelled as such.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, projectMode } from "../../api/client";
+import { api, currentProject, projectMode } from "../../api/client";
 import type { ImpactResponse, Origin } from "../../api/types";
 import type { ProposalV1 } from "../../api/v1";
 import { PolicyReviewContext, ProposalReviewContext } from "../../chat/proposalReview";
@@ -59,7 +59,13 @@ import { TitleBar } from "./TitleBar";
 import { useInlineEditing } from "./useInlineEditing";
 import { WorkspaceNotice } from "./WorkspaceNotice";
 
+import { Welcome, rememberProject } from "./Welcome";
+
 export function IdeApp() {
+  return new URLSearchParams(location.search).get("project") ? <ProjectEditor /> : <Welcome />;
+}
+
+function ProjectEditor() {
   const { prefs, theme, update } = useDisplayPrefs();
   // Code in chat answers uses the editor colours too, even before any file is open.
   useEffect(() => monaco.editor.setTheme(editorThemeId(theme)), [theme]);
@@ -207,6 +213,32 @@ export function IdeApp() {
     showSymbol: dict.show,
     open,
   });
+
+  useEffect(() => {
+    if (W.repo) rememberProject(currentProject ?? "payroll", W.repo.name);
+  }, [W.repo]);
+  // Consume a welcome shortcut once, so reloading restores the user's current tabs.
+  useEffect(() => {
+    if (!W.repo || !files.length) return;
+    const url = new URL(location.href);
+    const step = url.searchParams.get("start");
+    if (!step) return;
+    url.searchParams.delete("start");
+    history.replaceState(history.state, "", url);
+    if (step === "impact" && projectMode === "payroll") {
+      const path = "copybooks/TAXSLAB.cpy";
+      const id = seedIdFor(W.repo, path);
+      T.openFile(path);
+      if (id) A.runImpact("TAXSLAB.cpy", { seeds: [id] });
+      else L.showActivity("graph");
+    } else if (step === "ask" && projectMode === "banking") {
+      open("src/WITHDRAW.cbl");
+      A.focusChat();
+    } else if (step === "compare" && projectMode === "payroll") {
+      L.showActivity("tests");
+      L.showBottom("compare");
+    }
+  }, [W.repo, files, T, A, L, open]);
 
   useGlobalKeys({
     focusChat: A.focusChat,

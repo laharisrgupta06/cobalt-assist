@@ -359,3 +359,113 @@ test.describe("interface", () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 });
+
+test.describe("welcome", () => {
+  test.use({ setup: { native: true } });
+  test("keeps pre-welcome payroll tabs when opening an explicit project link", async ({ app }) => {
+    const { page } = app;
+    await page.goto("/");
+    await page.evaluate(() => {
+      const file = "file:src/FORM16.cbl";
+      localStorage.setItem("ide.tabs", JSON.stringify([file]));
+      localStorage.setItem("ide.activeTab", JSON.stringify(file));
+    });
+    await page.goto("/?project=payroll");
+    await expect(page.getByRole("tab", { name: /FORM16.cbl/ }).first()).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(page.getByRole("heading", { name: "Welcome to CobaltAssist" })).toHaveCount(0);
+  });
+  test("uses real guide images, supports themes and opens both samples from the keyboard", async ({
+    app,
+  }) => {
+    const { page } = app;
+    await page.goto("/");
+    for (const width of [390, 1366]) {
+      await page.setViewportSize({ width, height: 820 });
+      for (const theme of ["light", "dark"]) {
+        await app.button(theme === "light" ? "Light theme" : "Dark theme").press("Enter");
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await expect
+          .poll(() =>
+            page
+              .locator("main img")
+              .evaluateAll(
+                (imgs) =>
+                  imgs.filter((i) => (i as { naturalWidth: number }).naturalWidth > 0).length,
+              ),
+          )
+          .toBe(3);
+        expect(
+          await page
+            .locator("html")
+            .evaluate((el, width) => (el as { scrollWidth: number }).scrollWidth <= width, width),
+        ).toBe(true);
+      }
+    }
+    await expect(app.button("Check again")).toBeEnabled();
+    await app.button("Check again").click();
+    await expect(page.getByRole("region", { name: "Setup" })).toContainText("GnuCOBOL");
+    for (const name of ["Payroll", "Banking"]) {
+      await page
+        .getByRole("link", { name: new RegExp(name + " sample", "i") })
+        .first()
+        .press("Enter");
+      await expect(page).toHaveURL(new RegExp("project=" + name.toLowerCase()));
+      await expect(page.getByRole("tree")).toContainText(
+        name === "Payroll" ? "TAXSLAB.cpy" : "WITHDRAW.cbl",
+      );
+      await page.getByRole("link", { name: "CobaltAssist welcome" }).click();
+    }
+    const recent = page.getByRole("region", { name: "Recent" }).getByRole("link");
+    await expect(recent).toHaveCount(2);
+    await expect(recent.first()).toHaveAttribute("href", "/?project=banking");
+    await recent.first().click();
+    await expect(page).toHaveURL(/project=banking/);
+  });
+  test("opens impact, the banking assistant and the comparison panel without sending a prompt", async ({
+    app,
+  }) => {
+    const { page } = app;
+    await page.goto("/");
+    await page.getByRole("link", { name: /Trace a change/ }).click();
+    await expect(page.getByRole("region", { name: "Hazards" })).toContainText("FORM16");
+    await page.goto("/");
+    await page.getByRole("link", { name: /Ask for an edit/ }).click();
+    await expect(app.composer).toBeVisible();
+    await expect(page.getByRole("tab", { name: /WITHDRAW.cbl/ }).first()).toBeVisible();
+    await page.goto("/");
+    await page.getByRole("link", { name: /Compare results/ }).click();
+    await expect(app.panel.getByRole("tab", { name: "Comparison" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(page.getByRole("region", { name: "Reviewed sample change" })).toBeVisible();
+    expect(await app.aiCalls()).toBe(0);
+  });
+  test("imports ZIP and folder projects for analysis", async ({ app }, info) => {
+    const { page } = app;
+    for (const kind of ["ZIP", "folder"]) {
+      await page.goto("/");
+      const file = page.getByLabel("Import " + kind);
+      if (kind === "ZIP")
+        await file.setInputFiles({
+          name: "bank.zip",
+          mimeType: "application/zip",
+          buffer: zip(bankFiles.map((f) => [f, readFileSync(join(bank, f))])),
+        });
+      else {
+        const dir = info.outputPath("sources");
+        for (const f of bankFiles) {
+          mkdirSync(join(dir, f, ".."), { recursive: true });
+          writeFileSync(join(dir, f), readFileSync(join(bank, f)));
+        }
+        await file.setInputFiles(dir);
+      }
+      await expect(page).toHaveURL(/project=[0-9a-f-]{36}/);
+      await expect(page.getByRole("tree")).toContainText("WITHDRAW.cbl");
+      await expect(app.status).toHaveText(/analysis/i);
+    }
+  });
+});

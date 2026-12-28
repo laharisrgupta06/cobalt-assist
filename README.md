@@ -494,24 +494,20 @@ pnpm dev:server
 pnpm dev:web
 ```
 
-Open <http://localhost:5173> for payroll, or <http://localhost:5173/?project=banking> for the banking sample.
+Open <http://localhost:5173> for the welcome page, <http://localhost:5173/?project=payroll> for payroll, or <http://localhost:5173/?project=banking> for the banking sample.
 
 <details>
 <summary><b>Turn on validation in Docker</b></summary>
 
 <br>
 
-Build the runner image and print its exact ID:
+Start Docker, then run this from the repository root.
 
 ```bash
-docker build -t cobalt-runner:local runner
+pnpm setup:runner
 ```
 
-```bash
-docker image inspect --format '{{.Id}}' cobalt-runner:local
-```
-
-Add the ID to `.env` as `COBALT_RUNNER_IMAGE=sha256:...` and restart the server. The title bar then shows "Isolated
+The command builds the local runner and sets only `COBALT_RUNNER_IMAGE` in `.env`. Restart the server. The title bar then shows "Isolated
 execution". Without it, only the bundled sample changes can run, and AI edits cannot be validated or accepted.
 
 </details>
