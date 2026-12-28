@@ -89,6 +89,10 @@ export function unmetConditions(s: Services, criteria: Criteria): string | undef
   return keys && !keys.size ? used.join(" and ") : undefined;
 }
 
+/** Words of our own form. A question that uses them is not about the business. */
+const ABOUT_THE_FORM =
+  /\b(schema|literals?|field IDs?|[FI] IDs?|same_as|conditional_delta|comparisons?)\b/i;
+
 /** Rules are checked against decoded output fields, so a project without any keeps the plain edit. */
 export const asksForRule = (s: Services, m: MessageRequest) =>
   m.expectation === "ask" && !m.criteriaId && fields(s).some((f) => f.type !== "report");
@@ -156,7 +160,13 @@ export async function draftRule(
   const read = (raw: unknown): Pick<RuleDraft, "expects" | "criteria" | "note"> => {
     const { expects, ...rule } = form.parse(raw);
     const question = rule.clarification.trim();
-    if (question) return { expects: "unclear", note: question };
+    if (question) {
+      requireValid(
+        !ABOUT_THE_FORM.test(question),
+        "clarification asks how to fill in the form, which the developer cannot answer. The result of a calculation is already an F ID, so test that field against the limit",
+      );
+      return { expects: "unclear", note: question };
+    }
     if (expects === "nothing") {
       requireValid(
         !rule.checks.length && !rule.conditions.length,

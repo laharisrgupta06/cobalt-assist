@@ -150,6 +150,32 @@ describe("asking for the rule first", () => {
     const a = await t.send(asked, { expectation: "ask" });
     expect(a.ruleDraft).toMatchObject({ expects: "unclear", note: question });
   });
+  it("does not pass on a question about its own form (seen live)", async () => {
+    const question =
+      'How can the condition "ACCT-BAL minus TX-AMT < 1000.00" be expressed using only simple field-to-literal comparisons in the allowed schema?';
+    const asks: Step = { text: JSON.stringify({ ...nothing, clarification: question }) };
+    const t = await setup(["a", "b"], asks, { text: JSON.stringify(minimum(field)) });
+    expect((await t.send(asked, { expectation: "ask" })).ruleDraft!.expects).toBe("rule");
+    expect(t.fake.calls[1]!.req.messages.at(-1)!.content).toContain("already an F ID");
+  });
+  it("thinks longer about code for a confirmed rule than about another edit", async () => {
+    const t = await setup(
+      { text: JSON.stringify(minimum(field)) },
+      { error: new ProviderError("auth", "no") },
+      { error: new ProviderError("auth", "no") },
+    );
+    const { criteria } = (await t.send(asked, { expectation: "ask" })).ruleDraft!;
+    const saved = await t.api
+      .post(t.root + "/criteria")
+      .send({ revision: t.revision, confirmed: true, criteria });
+    await t.send(asked, { criteriaId: (saved.body as { criteriaId: string }).criteriaId }, 503);
+    await t.send(asked, {}, 503);
+    const [, ruled, plain] = t.fake.calls.map((c) => c.req);
+    expect(ruled!.reasoningEffort).toBe("medium");
+    expect(ruled!.messages[0]!.content).toContain("go through scope one by one");
+    expect(plain!.reasoningEffort).toBeUndefined();
+    expect(plain!.messages[0]!.content).not.toContain("go through scope one by one");
+  });
   it("still offers a card to fill in after an unusable draft", async () => {
     const bad: Step = { text: JSON.stringify({ ...minimum(field), checks: [] }) };
     const t = await setup(bad, bad, bad, bad);

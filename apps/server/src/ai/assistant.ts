@@ -34,6 +34,7 @@ import {
   rulesPrompt,
   syntaxPrompt,
   editPrompt,
+  confirmedRulePrompt,
   repairPrompt,
 } from "./prompts/assistant.js";
 import { cobol } from "./language.js";
@@ -214,6 +215,7 @@ async function generate(
   const assignments = policy
     ? assignmentEvidence(s.repo.analysis.files, fs, m.scope ?? [])
     : undefined;
+  const ruled = edit && "scope" in criteria.intent;
   const maxTokens =
     edit || action === "assertions"
       ? Math.min(
@@ -326,6 +328,7 @@ async function generate(
                     : "",
             edit && !literal ? syntaxPrompt : "",
             repair && !literal ? repairPrompt : "",
+            ruled && !literal ? confirmedRulePrompt : "",
           ].join("\n"),
         },
         {
@@ -392,8 +395,11 @@ async function generate(
     maxTokens,
     signal,
     mode,
-    // Tracing a failed run needs more thought than writing an edit; small answers have no room for it.
-    ...(repair && !literal && maxTokens >= 1600 ? { reasoningEffort: "medium" as const } : {}),
+    // Tracing a failed run, or meeting every condition of a confirmed rule, needs more thought than another
+    // edit. Small answers have no room for it.
+    ...((repair || ruled) && !literal && maxTokens >= 1600
+      ? { reasoningEffort: "medium" as const }
+      : {}),
   };
   const opts = {
     purpose: action,
