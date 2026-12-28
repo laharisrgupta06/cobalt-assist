@@ -23,7 +23,9 @@ function checkPath(name: string) {
         /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(s),
     )
   )
-    throw Error("Invalid import path");
+    throw Error(
+      `Rename "${name.slice(0, 80)}" and import it again: use only letters, digits, spaces and . _ -`,
+    );
 }
 function checkFile(name: string, size: number) {
   checkPath(name);
