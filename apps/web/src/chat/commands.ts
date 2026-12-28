@@ -47,7 +47,7 @@ export const COMMANDS: readonly Command[] = [
   {
     name: "/policy",
     label: "Business policy",
-    hint: "Draft a business change policy and review its impact",
+    hint: "Agree a business rule, without writing code",
     usesModel: true,
     needsRun: true,
   },

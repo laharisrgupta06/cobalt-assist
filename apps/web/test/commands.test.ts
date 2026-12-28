@@ -1,9 +1,12 @@
-/** The card behind /generate. */
+/** The cards behind /generate and /policy. */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import type { AiStatus, RuleDraft } from "../src/api/v1";
 import { newFileProblem } from "../src/chat/commands";
+import { writableFiles } from "../src/chat/ruleCard";
 import { NewFileCard } from "../src/components/chat/NewFileCard";
+import { RuleCard } from "../src/components/chat/RuleCard";
 
 const folders = { program: ["src"], copybook: ["copybooks"] };
 const known = new Set(["src/WITHDRAW.cbl"]);
@@ -36,5 +39,40 @@ describe("the name of a new file", () => {
     expect(card()).not.toContain("instead");
     expect(card("src/WITHDRAW.cbl")).toContain("Add it to WITHDRAW.cbl instead");
     expect(card(undefined, false)).not.toContain("Write this file");
+  });
+});
+
+describe("a rule asked for with /policy", () => {
+  const status = { catalogue: [], inputs: [] } as unknown as AiStatus;
+  const card = (draft: Partial<RuleDraft>) =>
+    renderToStaticMarkup(
+      createElement(RuleCard, {
+        draft: { expects: "unclear", request: { instruction: "/edit Reject" }, ...draft },
+        status,
+        open: true,
+        busy: false,
+        files: [],
+        onChoose: () => Promise.resolve(undefined),
+        onWrite: () => undefined,
+      }),
+    );
+  it("is only confirmed, and never offers to write code first", () => {
+    const html = card({ policy: true });
+    expect(html).toContain("What is the business rule?");
+    expect(html).toContain("Confirm this rule");
+    for (const other of ["Confirm and write the change", "Skip", "Nothing should change"]) {
+      expect(html).not.toContain(other);
+      expect(card({})).toContain(other);
+    }
+    expect(card({ policy: true, expects: "nothing" })).toContain("there is no rule to check");
+  });
+  it("lets a change touch only the files that the developer pointed at", () => {
+    // The scope of the request also lists the copybooks that were read for the rule.
+    const scope = ["src/WITHDRAW.cbl", "copybooks/ACCOUNT.cpy"];
+    const request = { instruction: "/edit x", filePath: "src/WITHDRAW.cbl", scope };
+    expect(writableFiles({ request }, { filePath: "src/WITHDRAW.cbl" })).toEqual([scope[0]]);
+    expect(writableFiles({ request }, { scope: ["src/A.cbl"] })).toEqual(["src/A.cbl"]);
+    expect(writableFiles({ request })).toEqual([scope[0]]);
+    expect(writableFiles({ request: { instruction: "/edit x" } })).toEqual([]);
   });
 });

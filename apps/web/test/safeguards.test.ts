@@ -150,7 +150,7 @@ describe("where an answer came from", () => {
         onRetry: () => undefined,
         onSend: () => undefined,
         status: null,
-        onRule: () => Promise.resolve(),
+        onRule: () => Promise.resolve(undefined),
         files: [],
       }),
     );
@@ -193,7 +193,7 @@ describe("a stopped answer", () => {
         onRetry: () => undefined,
         onSend: () => undefined,
         status: null,
-        onRule: () => Promise.resolve(),
+        onRule: () => Promise.resolve(undefined),
         files: [],
       }),
     );

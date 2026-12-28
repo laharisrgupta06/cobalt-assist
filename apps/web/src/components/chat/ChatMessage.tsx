@@ -25,6 +25,7 @@ import {
 import { Button } from "../../ui/Button";
 import { Spinner } from "../../ui/Feedback";
 import type { MessageContext } from "../../chat/useChat";
+import { writableFiles } from "../../chat/ruleCard";
 import { originOf } from "../../chat/origin";
 import { CriteriaCard, ImpactCard, ProposalCard } from "./AnswerParts";
 import { NewFileCard } from "./NewFileCard";
@@ -130,7 +131,7 @@ interface Props {
   onRetry: () => void;
   onSend: (text: string, ctx: MessageContext) => void;
   status: AiStatus | null;
-  onRule: (draft: RuleDraft, choice: RuleChoice) => Promise<void>;
+  onRule: (draft: RuleDraft, choice: RuleChoice) => Promise<string | undefined>;
   /** The project's sources and folders, to check the name of a new file. */
   files: readonly string[];
   folders?: { program: string[]; copybook: string[] } | undefined;
@@ -207,6 +208,17 @@ export function AssistantMessage({
           open={last}
           busy={chatBusy}
           onChoose={(choice) => onRule(a.ruleDraft!, choice)}
+          review={a.policyReview}
+          files={writableFiles(a.ruleDraft, asked)}
+          onWrite={(criteriaId) => {
+            const { instruction, filePath, selection } = a.ruleDraft!.request;
+            onSend(instruction, {
+              ...(filePath ? { filePath } : {}),
+              ...(selection ? { selection } : {}),
+              scope: writableFiles(a.ruleDraft!, asked),
+              criteriaId,
+            });
+          }}
         />
       ) : a?.newFile ? (
         <NewFileCard
@@ -244,7 +256,7 @@ export function AssistantMessage({
             : `The change proposal from this answer could not be loaded: ${item.proposalIssue.message}`}
         </NotKept>
       ) : null}
-      {a?.criteria ? (
+      {a?.ruleDraft ? null : a?.criteria ? (
         <CriteriaCard c={a.criteria} review={a.policyReview} />
       ) : item.restored && a?.action === "assertions" && !a.clarification ? (
         <NotKept>

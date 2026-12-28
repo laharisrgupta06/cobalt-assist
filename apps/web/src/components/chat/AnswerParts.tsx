@@ -210,31 +210,47 @@ export function CriteriaCard({
       <List title="Assumptions" items={c.assumptions} />
       <List title="The AI's own examples (not checked)" items={c.examples} />
       {review ? (
-        <div className="rounded-sm border border-rule bg-sunken px-2 py-1.5 text-xs">
-          <p className="text-ink-2">
-            <span className="font-semibold text-ink">
-              Business impact check (analysis, not AI):
-            </span>{" "}
-            {review.potentiallyMissingFields.length
-              ? `${review.potentiallyMissingFields.length} field${review.potentiallyMissingFields.length === 1 ? "" : "s"} may also change but ${review.potentiallyMissingFields.length === 1 ? "is" : "are"} not in this policy.`
-              : "no additional fields found by the source analysis."}
-          </p>
-          {policy ? (
-            <button
-              type="button"
-              onClick={() => policy.open(c, review)}
-              className="mt-1 rounded-sm border border-accent px-2 py-0.5 text-accent hover:bg-accent-tint"
-            >
-              {stage === "open" ? "Review business impact" : "Open the saved review"}
-            </button>
-          ) : null}
-        </div>
+        <ImpactCheck review={review} onOpen={() => policy?.open(c, review)} />
       ) : (
         <p className="text-xs text-ink-3">
           No business impact review was returned with this policy.
         </p>
       )}
     </Card>
+  );
+}
+
+/** What the source analysis found that a rule leaves out, and the way to its review page. */
+export function ImpactCheck({
+  review,
+  disabled = false,
+  onOpen,
+}: {
+  review: NonNullable<Answer["policyReview"]>;
+  disabled?: boolean;
+  onOpen: () => void;
+}) {
+  const policy = usePolicyReview();
+  const n = review.potentiallyMissingFields.length;
+  return (
+    <div className="rounded-sm border border-rule bg-sunken px-2 py-1.5 text-xs">
+      <p className="text-ink-2">
+        <span className="font-semibold text-ink">Business impact check (analysis, not AI):</span>{" "}
+        {n
+          ? `${n} field${n === 1 ? "" : "s"} may also change but ${n === 1 ? "is" : "are"} not in this policy.`
+          : "no additional fields found by the source analysis."}
+      </p>
+      {policy ? (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onOpen}
+          className="mt-1 rounded-sm border border-accent px-2 py-0.5 text-accent enabled:hover:bg-accent-tint disabled:opacity-60"
+        >
+          {policy.stage(review) === "open" ? "Review business impact" : "Open the saved review"}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
