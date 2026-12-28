@@ -76,7 +76,9 @@ export { parsePatch, applyFilePatch, PatchError, type FilePatch, type Hunk } fro
 export {
   compareRecords,
   compareReport,
+  inputRecords,
   type FieldDiff,
+  type InputRecords,
   type RecordComparison,
   type RecordStatus,
   type ReportComparison,

@@ -43,6 +43,8 @@ export const messageZ = revisionZ.extend({
   newFiles: z.array(z.string()).max(6).optional(),
   proposalId: z.string().optional(),
   criteriaId: z.string().optional(),
+  /** For an edit. "ask": draft a rule first. "nothing": no result may change. "none": go on without a rule. */
+  expectation: z.enum(["ask", "nothing", "none"]).optional(),
   repairMode: z.literal("numeric_literal").optional(),
   bypassCache: z.boolean().optional(),
 });
@@ -60,6 +62,8 @@ export interface AiStatus {
   language: string;
   capabilities: LanguageAdapter<RepoAnalysis>["capabilities"];
   catalogue: ReturnType<typeof outputCatalogue>;
+  /** Input files whose original values a rule may read. */
+  inputs: ReturnType<typeof outputCatalogue>;
 }
 export type ConfirmCriteria = { revision: string; confirmed: true; criteria: Criteria };
 export type CriteriaReceipt = { criteriaId: string };
@@ -100,6 +104,8 @@ export interface Turn {
     criteriaId?: string;
   };
   proposal?: import("./drafts.js").ProposalV1;
+  /** What an edit should change, for the developer to confirm. No code has been written yet. */
+  ruleDraft?: import("./rule-draft.js").RuleDraft;
   verification?: { source: "verified" | "unverified"; interpretation: boolean };
   role: "user" | "assistant";
   text: string;

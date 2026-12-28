@@ -11,8 +11,7 @@ const explained = "A withdrawal is accepted only when the balance covers it [[S1
 async function propose(app: App) {
   await app.open("banking");
   await app.openFile(F);
-  await app.script({ text: reply(m1) });
-  await app.ask("/edit " + TEAM_PROMPT);
+  await app.askEdit("/edit " + TEAM_PROMPT, [reply(m1)]);
   await expect(app.proposal).toContainText("Scripted: ");
 }
 
@@ -97,8 +96,7 @@ test.describe("commands", () => {
   });
   test("an edit with no file open works when the message names the file", async ({ app }) => {
     await app.open("banking");
-    await app.script({ text: reply(m1) });
-    await app.ask(`/edit @${F} ${TEAM_PROMPT}`);
+    await app.askEdit(`/edit @${F} ${TEAM_PROMPT}`, [reply(m1)]);
     await expect(app.proposal).toContainText("Scripted: ");
   });
   test("an edit with no file at all says what is missing", async ({ app }) => {
@@ -110,8 +108,7 @@ test.describe("commands", () => {
   test("/fix repairs a failed proposal from its evidence", async ({ app }) => {
     await app.open("banking");
     await app.openFile(F);
-    await app.script({ text: reply(edit("W2")) });
-    await app.ask("/edit " + TEAM_PROMPT);
+    await app.askEdit("/edit " + TEAM_PROMPT, [reply(edit("W2"))]);
     await expect(app.proposal).toContainText("Scripted: ");
     await app.validate();
     await expect(app.proposal).toContainText("Needs review");
@@ -172,8 +169,7 @@ test.describe("conversations", () => {
     bad.edits[0]!.file = "src/PROCESS.cbl";
     await app.open("banking");
     await app.openFile(F);
-    await app.script(...Array.from({ length: 6 }, () => ({ text: JSON.stringify(bad) })));
-    await app.ask("/edit " + TEAM_PROMPT);
+    await app.askEdit("/edit " + TEAM_PROMPT, Array<string>(6).fill(JSON.stringify(bad)));
     await expect(app.chat.getByRole("alert")).toContainText("failed the server's checks");
     await expect(app.proposal).toHaveCount(0);
   });
@@ -197,7 +193,9 @@ test.describe("rate limit", () => {
 
 test.describe("proposals", () => {
   test("cannot be accepted before a run passes, on the page or the server", async ({ app }) => {
-    const sent = app.page.waitForResponse((r) => r.url().includes("/messages"));
+    const sent = app.page.waitForResponse(
+      (r) => r.url().includes("/messages") && !!r.request().postData()?.includes('"none"'),
+    );
     await propose(app);
     await expect(app.button("Accept validated change")).toHaveCount(0);
     const stream = await (await sent).text();

@@ -159,6 +159,34 @@ Show mentionedFields as literal mentions only. Distinguish proposedFields, disco
 
 For a repair of a failed business check, optionally add `"repairMode":"numeric_literal"` to the message. Offer it only when the proposal has `numberRepair: true`: the server found at least one number in a VALUE clause that the candidate added or changed. Approved targets are not needed. This restricts a repair to a single enumerated numeric VALUE in an existing replacement. Other edits stay pinned. Continue to show the full diff and require a fresh validation and explicit approval.
 
+## The rule comes before the edit (28 Dec)
+
+An edit can ask what should change before any code is written. Add `"expectation":"ask"` to a message. The server uses it only for an edit without `criteriaId` or `proposalId`, on a project with decoded output records. Otherwise it is ignored, and the edit is written as before.
+
+~~~json
+{"revision":"R","provider":"groq","instruction":"/edit Reject savings withdrawals that leave less than 1000.00","filePath":"src/WITHDRAW.cbl","expectation":"ask"}
+~~~
+
+The answer has `ruleDraft` and no proposal. The draft is saved with the conversation.
+
+| Field | Meaning |
+| --- | --- |
+| `expects` | `rule`: results change as `criteria` says. `nothing`: no result should change. `unclear`: the AI asked something, or drafted nothing that can be checked; `note` says which |
+| `criteria` | Only with `rule`. Let the developer correct it, then send it to POST /criteria |
+| `request` | The edit to send once the rule is settled: `instruction`, `filePath`, `selection`, `scope`, `newFiles`, `targets` |
+
+Then send `request` as a new message with one of these:
+
+| Send | When | `proposal.expectation` |
+| --- | --- | --- |
+| `criteriaId` | The rule was confirmed | `rule` |
+| `"expectation":"nothing"` | No result may change, as in a rename | `nothing` |
+| `"expectation":"none"` | The developer skipped the rule. A run that changes results cannot pass | `none` |
+
+`/refactor` always gives `nothing`. A revision or repair keeps its parent's value. When the field is missing, the request did not say, so show the proposal as before.
+
+**Rules in criteria.** `scope` and `when` may name fields of keyed input files, listed in `inputs` of GET /status, and read their original values from the record with the same key. An expression may read them as `before:DATASET:FIELD`. A key that occurs twice in an input file names no record, so a check that needs it cannot pass. Mode `text` compares exactly with one text or one original field, using `=` or `!=`. `expectChange` and the checked field are still outputs only.
+
 ## File operations (26 Dec)
 
 `POST /workspace/files/operation` creates, renames or deletes one COBOL program or copybook. It is available on every project, imports included, because it compiles and runs nothing. Each call makes one new revision. The protected original never changes, so POST /workspace/reset undoes everything.

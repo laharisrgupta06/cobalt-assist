@@ -7,7 +7,7 @@ import {
   type IntentSpec,
   type AssertionResult,
 } from "@cobalt/core";
-import { intentZ, checkIntent, outputCatalogue } from "./tasks/change.js";
+import { intentZ, checkIntent, inputCatalogue, outputCatalogue } from "./tasks/change.js";
 import type { Services } from "../services.js";
 import type { ValidationResult } from "../characterize/harness.js";
 import { requireValid } from "./sessions.js";
@@ -29,9 +29,11 @@ export const criteriaZ = z.strictObject({
   examples: z.array(z.string()),
 });
 export type Criteria = z.infer<typeof criteriaZ>;
-export function fieldsFor(s: Services): Fields {
-  return new Map(outputCatalogue(s).map((d) => [d.name, new Set(d.fields.map((f) => f.name))]));
-}
+const names = (catalogue: ReturnType<typeof outputCatalogue>): Fields =>
+  new Map(catalogue.map((d) => [d.name, new Set(d.fields.map((f) => f.name))]));
+export const fieldsFor = (s: Services): Fields => names(outputCatalogue(s));
+/** Fields of the input files. A rule may read their original values, and never checks them. */
+export const inputFieldsFor = (s: Services): Fields => names(inputCatalogue(s));
 export function checked(s: Services, value: unknown) {
   const c = criteriaZ.parse(value);
   if ("scope" in c.intent) {
@@ -47,7 +49,7 @@ export function checked(s: Services, value: unknown) {
     requireValid(
       c.rules.some(
         (r) =>
-          (r.mode === "value" || r.mode === "difference") &&
+          ["value", "text", "difference"].includes(r.mode) &&
           "expectChange" in c.intent &&
           c.intent.expectChange.some(
             (x) =>
@@ -57,10 +59,19 @@ export function checked(s: Services, value: unknown) {
       "Provide an independent expectation",
     );
   }
-  const fields = fieldsFor(s);
+  const fields = fieldsFor(s),
+    inputs = inputFieldsFor(s);
   requireValid(new Set(c.rules.map((r) => r.id)).size === c.rules.length, "Duplicate assertion ID");
-  for (const rule of c.rules) checkRule(rule, fields);
+  for (const rule of c.rules) checkRule(rule, fields, inputs);
   return c;
+}
+/** The input files that the rules read, so that a run keeps their records. */
+export function inputsOf(c: Criteria): string[] {
+  const read = c.rules.flatMap((r) => [
+    ...r.when.map((p) => p.dataset),
+    ...r.expression.flatMap((t) => /^before:([^:]+):/.exec(t)?.[1] ?? []),
+  ]);
+  return [...new Set(read)];
 }
 export function legacyIntent(c: Criteria): IntentSpec {
   const i = c.intent;
@@ -73,6 +84,7 @@ export function assess(
   criteria: Criteria,
   fields: Fields,
   uncovered: string[] = [],
+  inputFields: Fields = new Map(),
 ) {
   const data = result.characterization;
   if (data && "scope" in criteria.intent) {
@@ -86,7 +98,15 @@ export function assess(
         uncovered = [...uncovered, "Expected change not exercised for " + expected.dataset];
     }
   }
-  const assertions: AssertionResult[] = evaluateRules(criteria.rules, data?.datasets ?? [], fields);
+  const assertions: AssertionResult[] = evaluateRules(
+    criteria.rules,
+    data?.datasets ?? [],
+    fields,
+    {
+      fields: inputFields,
+      records: data?.inputs ?? {},
+    },
+  );
   const compiled = [result.compile.baseline, result.compile.candidate].every(
     (x) => x.length && x.every((y) => y.ok),
   );

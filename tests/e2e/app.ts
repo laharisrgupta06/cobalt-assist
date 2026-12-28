@@ -1,6 +1,7 @@
 /** Page helpers for the browser tests: one fresh server state per test, and the steps people repeat. */
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
 import type { DatasetResult } from "@cobalt/core";
+import { CHANGES_NOTHING } from "./edits.js";
 import type { Scripted, Setup } from "./server.js";
 
 const SERVER = `http://127.0.0.1:${process.env.E2E_PORT ?? 8797}`;
@@ -118,6 +119,15 @@ export class App {
       .toBeVisible()
       .catch(() => undefined);
     if (await consent.isVisible()) await this.button("Allow for this project", consent).click();
+  }
+  get ruleCard() {
+    return this.page.getByRole("region", { name: "What should this edit change?" });
+  }
+  /** Asks for an edit whose rule card is answered with `choice`; `replies` are what the AI then writes. */
+  async askEdit(text: string, replies: string[], choice = "Skip") {
+    await this.script(...[CHANGES_NOTHING, ...replies].map((text) => ({ text })));
+    await this.ask(text);
+    await this.button(choice, this.ruleCard).click();
   }
   /** Validates the open proposal in Docker and returns what the server answered. */
   async validate(): Promise<Assessment> {

@@ -2,25 +2,48 @@
 
 Two people, two agents, six phases. Each phase ends with working, tested code on `main`.
 
-| Phase                   | Sushant                                              | Abhiram                                                   |
-| ----------------------- | ---------------------------------------------------- | --------------------------------------------------------- |
-| 0. Get ready            | Keys and baseline checks                             | Docker working, baseline checks                           |
-| 1. Correct test results | Rule card before `/edit`                             | Several conditions in **Test your edits**, clearer labels |
-| 2. Foundations          | OpenRouter, clear error messages                     | Compile imported projects, one-command Docker setup       |
-| 3. Make it work         | `/fix`, `/generate`, `/refactor`, `/policy`, `/test` | Run imported programs, full testing, import screens       |
-| 4. Finish               | Payroll edit, live check of all commands             | Welcome page                                              |
-| 5. Together             | Merge, test everything, rehearse the demo            | Same                                                      |
+The demo comes first: Phases 1 and 2 fix what it shows, Phase 3 adds more to show, and everything else waits until after it.
+
+| Phase                        | Sushant                               | Abhiram                                                   |
+| ---------------------------- | ------------------------------------- | --------------------------------------------------------- |
+| 0. Get ready                 | Keys and baseline checks              | Docker working, baseline checks                           |
+| 1. Correct test results      | Rule card before `/edit`              | Clearer labels, several conditions in **Test your edits** |
+| 2. The demo works every time | A dependable AI, clear error messages | Welcome page, one-command Docker setup                    |
+| 3. More to show              | `/fix`, then the Payroll edit         | Import, compile and run a program                         |
+| 4. Rehearse                  | Merge, test everything, rehearse      | Same                                                      |
+| 5. After the demo            | The other commands                    | Full testing of imported projects                         |
+
+## The demo
+
+| Step | What we show                                                                                                                           | Before the demo it still needs            |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| 1    | Open the app on a professional first page                                                                                              | Welcome page (Phase 2)                    |
+| 2    | Payroll: open `TAXSLAB.cpy`, see what a change touches, and jump to the hidden limit at `FORM16.cbl:55`                                | Nothing, it works                         |
+| 3    | Payroll: run the prepared sample change. The app finds the 4 results that the change missed                                            | Nothing, it works                         |
+| 4    | Banking: ask for the savings minimum with `/edit`, confirm the rule card, validate in Docker. Only 0003 and 0009 change, and it passes | A live check with the chosen AI (Phase 2) |
+| 5    | Accept the change and save it                                                                                                          | Nothing, it works                         |
+| 6    | Extra: break a line, save, and let `/fix` repair it                                                                                    | `/fix` (Phase 3)                          |
+| 7    | Extra: import `HELLO.COB` and run it                                                                                                   | Compile and run (Phase 3)                 |
+
+Steps 1 to 5 are the demo. Show 6 and 7 only if they passed in rehearsal. Step 3 is a change prepared by hand, so never present it as the AI's work.
+
+The prompt for step 4, word for word:
+
+> /edit Reject savings account withdrawals if the remaining balance would be less than 1000.00. Allow exactly 1000.00. Preserve all existing current account rules and transaction checks.
+
+**If the AI fails on stage:** say so, then use Banking's prepared sample change. It has the same rule and passes.
 
 ## Rules for both agents
 
 1. Read `AGENTS.md`, then this file. Do only your person's tasks in the current phase.
-2. Start each phase from the latest `main`, on the branch named in that phase. You may start your next phase once your own pull request is merged. Only Phase 5 waits for both people.
+2. Start each phase from the latest `main`, on the branch named in that phase. You may start your next phase once your own pull request is merged. Only Phase 4 waits for both people.
 3. Make one change per commit, under your own GitHub account. Push only when your person says so.
 4. Before each pull request, run `pnpm typecheck`, `pnpm test`, `pnpm build:web`, `pnpm check:env`, `pnpm demo:verify`, `pnpm test:e2e` and the Docker tests. Report the real results, including failures.
 5. Unreviewed and imported code runs only in Docker, never directly on a laptop.
 6. Change a test only when this plan changes the behaviour it checks. Never weaken one to make it pass.
 7. Never print, commit or paste an API key. Ask your person before sending live AI requests, and send only the sample COBOL.
 8. Tick only your own boxes in this file.
+9. A problem in demo steps 1 to 5 comes before any other task.
 
 ### Docker tests
 
@@ -54,7 +77,7 @@ These let both people work without waiting. Change one only after telling the ot
 | Connection                                                                                                                                                        | Provided by      | Used by            |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ------------------ |
 | `proposal.expectation`: `"rule"` (a rule was confirmed), `"nothing"` (no result may change) or `"none"` (skipped). If it's missing, behave as today               | Sushant, Phase 1 | Abhiram's labels   |
-| `services.checkEdit(changes, signal)` also exists for imported projects: returns nothing if it compiles, the first error as text, or `"unchecked"` without Docker | Abhiram, Phase 2 | Sushant's `/fix`   |
+| `services.checkEdit(changes, signal)` also exists for imported projects: returns nothing if it compiles, the first error as text, or `"unchecked"` without Docker | Abhiram, Phase 3 | Sushant's `/fix`   |
 | `POST /execution/run` with `{ revision, program, confirmed: true }` returns `{ ok, exitCode, stdout, stderr, timedOut, durationMs }`                              | Abhiram, Phase 3 | The import screens |
 
 ## Phase 0: get ready
@@ -81,7 +104,7 @@ These let both people work without waiting. Change one only after telling the ot
 
 ### Sushant: branch `phase1/rule-card`
 
-- [ ] **Draft the rule first.** When someone types `/edit`, the AI drafts what should change before writing any code. The chat shows a card that can be corrected:
+- [x] **Draft the rule first.** When someone types `/edit`, the AI drafts what should change before writing any code. The chat shows a card that can be corrected:
 
   | On the card     | Example: savings minimum balance                                |
   | --------------- | --------------------------------------------------------------- |
@@ -90,29 +113,29 @@ These let both people work without waiting. Change one only after telling the ot
   | What may change | Status and balance, nothing else                                |
   | Checks          | Status becomes REJECT. Balance goes back to the opening balance |
 
-- [ ] **Three buttons.** **Confirm and write the change** saves the rule through the existing `/criteria` route and sends its `criteriaId` with the edit. **Nothing should change** is for renames and similar edits. **Skip** continues with no rule, and a run with changed results then can't pass.
-- [ ] **Several conditions and checks.** `ai/constrained.ts` allows one condition today. Allow up to four, all of which must match, and several checks.
-- [ ] **Text checks.** `packages/core/src/testing/assertions.ts` compares only numbers, so "status becomes REJECT" is refused. Add exact text comparison.
-- [ ] **Input fields.** Let rules read input records with the same key, such as `ACCT-BAL` (opening balance) and `TX-KIND` (transaction type). The output holds neither, so without this a deposit that leaves under 1,000 would match the rule.
-- [ ] Set `proposal.expectation`. `/refactor` is always `"nothing"` and shows no card.
+- [x] **Three buttons.** **Confirm and write the change** saves the rule through the existing `/criteria` route and sends its `criteriaId` with the edit. **Nothing should change** is for renames and similar edits. **Skip** continues with no rule, and a run with changed results then can't pass.
+- [x] **Several conditions and checks.** `ai/constrained.ts` allows one condition today. Allow up to four, all of which must match, and several checks.
+- [x] **Text checks.** `packages/core/src/testing/assertions.ts` compares only numbers, so "status becomes REJECT" is refused. Add exact text comparison.
+- [x] **Input fields.** Let rules read input records with the same key, such as `ACCT-BAL` (opening balance) and `TX-KIND` (transaction type). The output holds neither, so without this a deposit that leaves under 1,000 would match the rule.
+- [x] Set `proposal.expectation`. `/refactor` is always `"nothing"` and shows no card.
 
 What counts as expected must come from the confirmed rule, never from what the AI's code did.
 
 ### Abhiram: branch `phase1/test-your-edits`
 
-- [ ] **Test your edits:** allow up to four conditions, all of which must match (`ide/ownEdits.ts`, `ExpectationFields.tsx`). Today it allows one.
 - [ ] **Labels:** when `expectation` is `"none"`, show "results changed: check them" and "2 changed" in amber, instead of "regression: failed" and "2 unexpected". The verdict stays "Needs review" (`VerdictBadge.tsx`, `RunOutputs.tsx`, `Results.tsx`).
+- [ ] **Test your edits:** allow up to four conditions, all of which must match (`ide/ownEdits.ts`, `ExpectationFields.tsx`). Today it allows one.
 
 ### Done when (prepared AI replies, real Docker runs)
 
-- [ ] The savings rule passes. Records 0003 and 0009 are expected, with status REJECT and balance 2,000.00. The other 8 don't change.
-- [ ] These all fail: code that uses 1,500, code that also covers current accounts, and code that rejects but still takes the money.
-- [ ] A rename that changes a result fails.
+- [x] The savings rule passes. Records 0003 and 0009 are expected, with status REJECT and balance 2,000.00. The other 8 don't change.
+- [x] These all fail: code that uses 1,500, code that also covers current accounts, and code that rejects but still takes the money.
+- [x] A rename that changes a result fails.
 - [ ] The same three or four conditions work in **Test your edits**.
 
-## Phase 2: foundations
+## Phase 2: the demo works every time
 
-### Sushant: branch `phase2/openrouter-and-errors`
+### Sushant: branch `phase2/demo-ai`
 
 - [ ] **OpenRouter.** `LLM_PROVIDER=openrouter` or `groq` picks the address, key and models (`config.ts`). Switching is one line and a restart.
 - [ ] **Request settings** (`ai/openai-compatible.ts`). For OpenRouter send `max_tokens`, `reasoning`, and `provider: { require_parameters: true, data_collection: "deny" }`. No gpt-oss-120b host there lists today's `max_completion_tokens`.
@@ -129,7 +152,6 @@ What counts as expected must come from the confirmed rule, never from what the A
   | Our checks refused the answer              | "The AI answered, but the change was refused:" and the exact reason |
   | Something is missing from the request      | What to do next, such as "Open a file first"                        |
 
-- [ ] **Show details** lists each model tried. Failed questions stay in the chat after a reload. One line goes to the server log, without keys or source code.
 - [ ] Tests must blank `OPENROUTER_API_KEY` too, so they never send real requests (`tests/e2e/server.ts`). Update `check-env.ts`, `ai-check.ts`, `.env.example` and the README.
 - [ ] **Choose the AI.** Run `scripts/live-edits.ts` on both models below. Keep the one with more correct edits; speed decides a tie. Record the results in `docs/`.
 
@@ -140,27 +162,32 @@ What counts as expected must come from the confirmed rule, never from what the A
 
   If GLM-5.3 loses, keep gpt-oss-120b on Groq, or use it on OpenRouter for about $0.05 per 100 edits. Free services may store what they receive. If the free model has no host that refuses to store code, say so in the consent box.
 
-### Abhiram: branch `phase2/compile-imports`
+- [ ] **Live check of step 4.** Run the demo prompt five times with the chosen AI, and time it. Ask before sending: that is 10 requests.
 
-**Problem:** `workspace/projects.ts` refuses every project without a `scenario`, which means every import. The Docker runner itself is ready.
+### Abhiram: branch `phase2/demo-start`
 
-- [ ] **Compile any import.** New `cobc/standalone.ts` finds the main programs and the programs they `CALL` by name. `summary()` in `projects.ts` already works out both.
-- [ ] **Map the names.** The runner accepts only `src/` and `copybooks/` paths (`runner/bridge.py`). Copy imported files to those names and turn messages back into the real file and line. Don't change the runner image, or every laptop needs a new one.
-- [ ] **Open the route.** Allow imports in `POST /execution/compile` and set `checkEdit` for them, so AI edits are compiled automatically.
-- [ ] **Check the imported code itself.** `cobc/denylist.ts` flags some calls only when an edit adds them. An import's original code is unreviewed too, so check all of it.
 - [ ] **`pnpm setup:runner`** checks Docker, builds the image and changes only the `COBALT_RUNNER_IMAGE` line in `.env`. It prints no other values.
+- [ ] **Welcome page.** A first page in the style of VS Code, shown when the app opens without a project. It will be shown to companies, so keep it plain and professional: the app's own colours and fonts (`apps/web/DESIGN.md`), with no animations, gradients or slogans. New `components/ide/Welcome.tsx`.
+
+  - [ ] **Start:** Payroll sample, Banking sample, import a folder or ZIP.
+  - [ ] **Recent:** the last projects opened.
+  - [ ] **Get started:** three steps with real screenshots: see what a change touches, ask for a change, compare results before accepting. Each opens the real feature.
+  - [ ] **Setup:** whether the AI, Docker and the compiler are ready, with the fix if one isn't.
+  - [ ] **Addresses.** `?project=` links skip this page. Payroll moves from `/` to `/?project=payroll` without losing saved tabs (`useEditorTabs.ts`, `ProjectsDialog.tsx`, and `open` in `tests/e2e/app.ts`).
 
 ### Done when
 
+- [ ] Step 4 passes at least four times out of five with the live AI, and the time it takes is written down.
 - [ ] Every row of the message table has a test with a prepared failure.
 - [ ] The AI choice is recorded, with correct edits, wrong edits and seconds per answer.
-- [ ] `examples/tiny/HELLO.COB` compiles after import. A typo shows the compiler's error on the right line.
-- [ ] An imported program with a copybook and a called program compiles.
-- [ ] With Docker off, nothing imported compiles or runs.
+- [ ] Every welcome page button works with mouse and keyboard, in light and dark, at phone and laptop widths.
+- [ ] Both people have gone through steps 1 to 5 once, from fresh data.
 
-## Phase 3: make it work
+## Phase 3: more to show
 
-### Sushant: branch `phase3/commands`
+### Sushant: branch `phase3/fix`
+
+Banking and Payroll already have `checkEdit`, so `/fix` doesn't wait for Abhiram.
 
 - [ ] **`/fix`** always fails when typed, because the chat never says which change to fix. Only the **Ask AI to repair** button does. New behaviour:
   - An AI change failed its checks: repair it, using the typed text and the test results.
@@ -169,65 +196,75 @@ What counts as expected must come from the confirmed rule, never from what the A
   - The code compiles and a problem was described: treat it as an edit.
   - The code compiles and there's no text: say "No compile errors found. Describe what's wrong".
   - There are unsaved edits: say "Save your edits first", because the server sees only saved code.
-- [ ] **`/generate`** needs a name typed like `@copybooks/NAME.cpy`. Without one it fails, or can only edit the open file. Ask for the new file's name and suggest one.
-- [ ] **`/refactor`** once added a rule from an edit that was never accepted. Leave unaccepted changes out of what the AI sees.
-- [ ] **`/policy`** shows the Phase 1 rule card without writing code.
-- [ ] **`/test`** writes test ideas as text. Say so, and link to **Test your edits**, which does run.
-- [ ] **New `tests/e2e/commands.spec.ts`:** run all eight commands with nothing open, a file open, lines selected, a file named in the text, unsaved edits, and an imported project.
+- [ ] **Payroll edit,** only after `/fix` works. The AI has often got this one wrong, so two checks come first:
+  - [ ] **Refuse broken edits before they run** (`ai/candidate.ts`), only for problems the edit introduces:
+    - A table with more rows than its data, such as 8 tax slabs with data for 7.
+    - A program that still uses the old row count (`FORM16.cbl:55` and `:73`).
+    - A section header that appears twice.
+  - [ ] **Second file.** When another file must change too, the chat says "FORM16.cbl also needs this change", with an **Ask again with FORM16.cbl** button. Nothing is added without that click.
+  - [ ] **Live check:** ask for the 35% slab three times.
 
 ### Abhiram: branch `phase3/run-imports`
 
+**Problem:** `workspace/projects.ts` refuses every project without a `scenario`, which means every import. The Docker runner itself is ready.
+
+- [ ] **Compile any import.** New `cobc/standalone.ts` finds the main programs and the programs they `CALL` by name. `summary()` in `projects.ts` already works out both.
+- [ ] **Map the names.** The runner accepts only `src/` and `copybooks/` paths (`runner/bridge.py`). Copy imported files to those names and turn messages back into the real file and line. Don't change the runner image, or every laptop needs a new one.
+- [ ] **Open the route.** Allow imports in `POST /execution/compile` and set `checkEdit` for them, so AI edits are compiled automatically.
+- [ ] **Check the imported code itself.** `cobc/denylist.ts` flags some calls only when an edit adds them. An import's original code is unreviewed too, so check all of it.
 - [ ] **Run a program.** `POST /execution/run` runs one main program after a click and returns what it prints, its exit code and any error. `Sandbox.run` needs data files and treats empty output as an error, so this needs its own path. Keep the existing time, memory and no-network limits.
-- [ ] **Full testing.** If an import's own `cobalt.json` is complete and passes `supported()` in `cobc/docker.ts`, use it. Today it's kept only as data (`workspace/import.ts`, `manager.ts`). Validate, Comparison, the rule card and Accept should then work as they do for Banking.
 - [ ] **Import screens.** Add **Import file** beside ZIP and folder, and open the project after import (`ProjectsDialog.tsx`). Add Compile and **Run program** (`TestsView.tsx`), with the output in the bottom panel.
 - [ ] Update the "analysis only" and "never compiled or run" texts and their tests: `imported-ai.test.ts`, `projects.test.ts`, `runner.test.ts`, `execution.test.ts` and `ide.spec.ts`. The new rule is "never without Docker". Ask Sushant to change the ones in the chat files.
 
 ### Done when
 
-- [ ] No command ever answers "The server rejected the request as invalid". Each one works or says what to do next.
 - [ ] Break a line of `WITHDRAW.cbl`, save and type `/fix`: the proposal compiles and the original results come back.
+- [ ] The live payroll change is right at least twice out of three: 89 compared, 9 changed, all expected. If not, the demo keeps the prepared sample.
+- [ ] `examples/tiny/HELLO.COB` compiles after import. A typo shows the compiler's error on the right line.
+- [ ] An imported program with a copybook and a called program compiles.
 - [ ] `HELLO.COB` prints "Hello from a new project" in the app.
 - [ ] An endless loop is stopped, and a crash shows its error and exit code.
-- [ ] An imported copy of Banking gives the same 10 records as the sample.
+- [ ] With Docker off, nothing imported compiles or runs.
 
-## Phase 4: finish
+## Phase 4: rehearse, together
 
-### Sushant: branch `phase4/payroll-edit`
+- [ ] Both people's work is on `main`, and every check in rule 4 passes on both laptops.
+- [ ] Rehearse the demo twice on each laptop with fresh data, starting from the welcome page.
+- [ ] Decide whether to show steps 6 and 7.
+- [ ] Choose which laptop presents, and keep the other ready as a backup.
+- [ ] Check that enough free AI requests are left for the day.
+- [ ] After the last rehearsal, change nothing except a fix for steps you will show.
+- [ ] Update the README screenshots.
 
-- [ ] **Refuse broken edits before they run** (`ai/candidate.ts`), only for problems the edit introduces:
-  - A table with more rows than its data, such as 8 tax slabs with data for 7.
-  - A program that still uses the old row count (`FORM16.cbl:55` and `:73`).
-  - A section header that appears twice.
-- [ ] **Second file.** When another file must change too, the chat says "FORM16.cbl also needs this change", with an **Ask again with FORM16.cbl** button. Nothing is added without that click.
-- [ ] **Live check,** with the AI chosen in Phase 2: every command once, the 35% payroll slab three times, and the savings rule as a plain `/edit`.
+## Phase 5: after the demo
 
-### Abhiram: branch `phase4/welcome-page`
+### Sushant: branch `phase5/commands`
 
-A first page in the style of VS Code, shown when the app opens without a project. It will be shown to companies, so keep it plain and professional: the app's own colours and fonts (`apps/web/DESIGN.md`), with no animations, gradients or slogans. New `components/ide/Welcome.tsx`.
+- [ ] **`/generate`** needs a name typed like `@copybooks/NAME.cpy`. Without one it fails, or can only edit the open file. Ask for the new file's name and suggest one.
+- [ ] **`/refactor`** once added a rule from an edit that was never accepted. Leave unaccepted changes out of what the AI sees.
+- [ ] **`/policy`** shows the Phase 1 rule card without writing code.
+- [ ] **`/test`** writes test ideas as text. Say so, and link to **Test your edits**, which does run.
+- [ ] **New `tests/e2e/commands.spec.ts`:** run all eight commands with nothing open, a file open, lines selected, a file named in the text, unsaved edits, and an imported project.
+- [ ] **Live check:** try every command once with the chosen AI.
+- [ ] **Show details** lists each model tried. Failed questions stay in the chat after a reload. One line goes to the server log, without keys or source code.
 
-- [ ] **Start:** Payroll sample, Banking sample, Import file, folder or ZIP.
-- [ ] **Recent:** the last projects opened.
-- [ ] **Get started:** three steps with real screenshots: see what a change touches, ask for a change, compare results before accepting. Each opens the real feature.
-- [ ] **Setup:** whether the AI, Docker and the compiler are ready, with the fix if one isn't.
-- [ ] **Addresses.** `?project=` links skip this page. Payroll moves from `/` to `/?project=payroll` without losing saved tabs (`useEditorTabs.ts`, `ProjectsDialog.tsx`, and `open` in `tests/e2e/app.ts`).
+### Abhiram: branch `phase5/full-import-testing`
+
+- [ ] **Full testing.** If an import's own `cobalt.json` is complete and passes `supported()` in `cobc/docker.ts`, use it. Today it's kept only as data (`workspace/import.ts`, `manager.ts`). Validate, Comparison, the rule card and Accept should then work as they do for Banking.
+
+### Both
+
+- [ ] Update `docs/E2E_VERIFICATION.md` and `docs/ISOLATED_EXECUTION.md`. Correct the old `/policy` advice.
+- [ ] Warn when no test record sits near a rule's limit, and suggest records that would.
 
 ### Done when
 
-- [ ] The live payroll change is right at least twice out of three: 89 compared, 9 changed, all expected. If not, the demo keeps the prepared sample.
-- [ ] The live savings rule passes after its card is confirmed.
-- [ ] Every welcome page button works with mouse and keyboard, in light and dark, at phone and laptop widths.
-
-## Phase 5: together
-
-- [ ] Both people's work is on `main`, and every check in rule 4 passes on both laptops.
-- [ ] Update the README screenshots, `docs/E2E_VERIFICATION.md` and `docs/ISOLATED_EXECUTION.md`. Correct the old `/policy` advice.
-- [ ] Rehearse the demo on each laptop with fresh data, starting from the welcome page.
-- [ ] Choose which laptop presents, and keep the other ready as a backup.
-- [ ] **Only if time is left:** warn when no test record sits near a rule's limit, and suggest records that would.
+- [ ] No command ever answers "The server rejected the request as invalid". Each one works or says what to do next.
+- [ ] An imported copy of Banking gives the same 10 records as the sample.
 
 ## If time runs short
 
-Finish Phases 0 to 2 first. Then do `/fix`, **Run a program** and the welcome page. Until Phase 1 is merged, Banking's prepared sample already uses the correct rule and can show a pass.
+Finish Phases 0 to 2, then go straight to Phase 4. Of Phase 3, do `/fix` and **Run a program** first. Until then, type only `/edit` in front of an audience: the other commands get their fixes in Phases 3 and 5.
 
 ## Known limits
 

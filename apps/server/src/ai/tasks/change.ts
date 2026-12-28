@@ -55,13 +55,24 @@ const editsZ = z.object({
   risks: z.array(z.string()),
 });
 
+type Catalogue = {
+  name: string;
+  key?: string;
+  report: boolean;
+  fields: { name: string; pic: string }[];
+}[];
+
 /** Output datasets with their record fields (or report), from the baseline layouts. */
-export function outputCatalogue(
-  deps: AiDeps,
-): { name: string; key?: string; report: boolean; fields: { name: string; pic: string }[] }[] {
+export const outputCatalogue = (deps: AiDeps): Catalogue => catalogue(deps, "output");
+
+/** Input files that a rule may read: those with records and a key to find them by. */
+export const inputCatalogue = (deps: AiDeps): Catalogue =>
+  catalogue(deps, "input").filter((d) => d.key && !d.report && d.fields.length);
+
+function catalogue(deps: AiDeps, role: "input" | "output"): Catalogue {
   const ws = deps.repo.workspace;
   return Object.entries(ws.manifest.datasets)
-    .filter(([, d]) => d.role === "output")
+    .filter(([, d]) => d.role === role)
     .map(([name, d]) => {
       const layout = datasetLayout(ws.baseline, ws.manifest, d.layout, d.key);
       const fields = layout
@@ -80,9 +91,10 @@ export function outputCatalogue(
 /** Check an intent against the catalogue; returns problems in plain words. */
 export function checkIntent(intent: IntentSpec, deps: AiDeps): string[] {
   const cat = new Map(outputCatalogue(deps).map((c) => [c.name, c]));
+  const originals = new Map([...inputCatalogue(deps).map((c) => [c.name, c] as const), ...cat]);
   const issues: string[] = [];
   for (const p of intent.scope) {
-    const ds = cat.get(p.dataset);
+    const ds = originals.get(p.dataset);
     if (!ds) issues.push(`scope uses unknown dataset ${p.dataset}`);
     else if (!ds.fields.some((f) => f.name === p.field))
       issues.push(`scope field ${p.field} is not in ${p.dataset}`);
