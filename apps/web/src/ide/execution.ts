@@ -3,12 +3,14 @@
  * the project kind, GET /ai/v1/readiness and whether the project server answered. "Isolated" and "Docker
  * unavailable" appear only if the server reports its runner fields; the UI never assumes a runner.
  */
-import type { Readiness, ValidationResult } from "../api/v1";
+import type { ProposalV1, Readiness, ValidationResult } from "../api/v1";
 import type { ValidationRun } from "./useValidation";
 
 export type ExecutionKind =
   | "isolated"
   | "reviewed-only"
+  /** An imported project, with Docker: compiled and run, but never compared or accepted. */
+  | "standalone"
   | "analysis-only"
   | "compiler-unavailable"
   | "docker-unavailable"
@@ -36,6 +38,8 @@ export interface Execution {
   sample: boolean;
   /** The server compiles the saved revision on its own (POST /execution/compile). */
   compile?: boolean;
+  /** Programs of an import that can run on their own (POST /execution/run). */
+  programs?: readonly string[];
   /** The server runs a person's unsaved edits in isolation (POST /execution/validate). */
   manual?: boolean;
 }
@@ -75,7 +79,10 @@ const reasonText = (reason: string, dockerAvailable?: boolean) =>
 
 /** Docker is still waking up, or other runs hold the runner. Asking again usually succeeds. */
 export const isTransient = (r: Readiness | null) =>
-  !!r && !r.aiGeneratedExecution && (r.reason === "busy" || r.reason === "runner_timeout");
+  !!r &&
+  !r.aiGeneratedExecution &&
+  !r.programRun &&
+  (r.reason === "busy" || r.reason === "runner_timeout");
 
 const RETRY_MS = [2000, 4000, 8000, 15000, 30000];
 /** When to ask the server again by itself after `attempt` earlier retries; null means stop asking. */
@@ -85,28 +92,66 @@ export const recheckDelay = (r: Readiness | null, attempt: number): number | nul
 const BROWSE = "Browsing, search, dependency graph, impact and the data dictionary";
 const AI = "AI explanations, change proposals and policy reviews (with your consent)";
 const EDIT = "Editing, saving and comparing with the original";
-/** Shown on every AI suggestion for an imported project, where no server check can ever run. */
-export const NOT_RUN = "Not validated: imported code is never run here.";
+/** An imported project has no earlier results, so a change to it can be compiled but not compared. */
+export const NOT_COMPARED =
+  "An imported project has no reference results, so changes to it cannot be compared.";
+/** Shown on every AI suggestion for an imported project: exactly what was and was not checked. */
+export function importNote(compiled: ProposalV1["compiled"]): { text: string; color: string } {
+  switch (compiled) {
+    case "ok":
+      return { text: "Compiled in Docker. Its results were not compared.", color: "text-ok" };
+    case "failed":
+      return { text: "This change does not compile.", color: "text-hazard" };
+    case "failed-before":
+      return {
+        text: "The saved code already does not compile, so this change is not fully checked.",
+        color: "text-warn",
+      };
+    default:
+      return {
+        text: "Not compiled: imported code is never compiled or run without Docker.",
+        color: "text-warn",
+      };
+  }
+}
+export const isImport = (x: Execution) => x.kind === "standalone" || x.kind === "analysis-only";
 const SAMPLE = "Compiling and testing the bundled reviewed sample change";
 
-export function executionOf({ project, readiness, error, projectServer }: Input): Execution {
-  if (project === "analysis")
+const IMPORT_AI =
+  "AI explanations and change suggestions (only after you allow it for this project)";
+
+function imported(x: Readiness | null, error: string | null | undefined): Execution {
+  const ai = x?.configured ? [IMPORT_AI] : [];
+  const common = { block: NOT_COMPARED, hint: null, sample: false };
+  if (x?.programRun)
     return {
-      kind: "analysis-only",
-      label: "Analysis only",
-      tone: "warn",
-      why: "This project was imported. Its code is never compiled or run here, so nothing the AI suggests can be tested on this server.",
-      available: [
-        BROWSE,
-        EDIT,
-        ...(readiness?.configured
-          ? ["AI explanations and change suggestions (only after you allow it for this project)"]
-          : []),
-      ],
-      block: NOT_RUN,
-      hint: null,
-      sample: false,
+      ...common,
+      kind: "standalone",
+      label: "Compile and run",
+      tone: "ok",
+      why: "This project was imported. Its code is compiled and run only in Docker, without network access or your files. Results are not compared.",
+      available: [BROWSE, EDIT, "Compiling the saved code, and running one of its programs", ...ai],
+      compile: !!x.standaloneCompilation,
+      programs: x.programs ?? [],
     };
+  const said = x?.reason ? reasonText(x.reason, x.dockerAvailable) : undefined;
+  return {
+    ...common,
+    kind: "analysis-only",
+    label: "Analysis only",
+    tone: "warn",
+    why: "This project was imported. Its code is never compiled or run without Docker, which this server cannot use now.",
+    available: [BROWSE, EDIT, ...ai],
+    ...(said
+      ? { detail: said }
+      : x?.reason || error
+        ? { detail: (x?.reason ?? error)!, quoted: true }
+        : {}),
+  };
+}
+
+export function executionOf({ project, readiness, error, projectServer }: Input): Execution {
+  if (project === "analysis") return imported(readiness, error);
   if (!readiness)
     return {
       kind: "unknown",

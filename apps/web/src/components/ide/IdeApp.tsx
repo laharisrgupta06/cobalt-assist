@@ -433,7 +433,8 @@ function ProjectEditor() {
                 onOpen={open}
                 run={V.current}
                 compile={compiled}
-                runs={execution.kind !== "analysis-only"}
+                program={runner.programRun}
+                kind={execution.kind}
               />
             }
             assistant={
@@ -477,7 +478,7 @@ function ProjectEditor() {
         <IdeOverlay
           overlay={overlay}
           isolated={
-            // About the bundled samples, whichever project is open: an import itself never runs.
+            // About every project in the list, whichever one is open.
             execution.kind === "isolated" || !!R.readiness?.isolatedRunnerOperational
           }
           files={fileList}

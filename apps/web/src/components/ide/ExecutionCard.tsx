@@ -56,20 +56,18 @@ export function ExecutionCard({ x, onCheck }: Props) {
           ))}
         </ul>
       </div>
-      {x.kind === "analysis-only" ? null : (
-        <Button
-          size="sm"
-          variant="ghost"
-          icon={RefreshCw}
-          loading={checking}
-          onClick={() => {
-            setChecking(true);
-            void onCheck().finally(() => setChecking(false));
-          }}
-        >
-          Check again
-        </Button>
-      )}
+      <Button
+        size="sm"
+        variant="ghost"
+        icon={RefreshCw}
+        loading={checking}
+        onClick={() => {
+          setChecking(true);
+          void onCheck().finally(() => setChecking(false));
+        }}
+      >
+        Check again
+      </Button>
     </section>
   );
 }

@@ -9,7 +9,7 @@ import type { Answer } from "../../api/v1";
 import { usePolicyReview, useProposalReview } from "../../chat/proposalReview";
 import type { AssistantItem } from "../../chat/reducer";
 import { STANDING, standingOf } from "../../chat/restore";
-import { NOT_RUN } from "../../ide/execution";
+import { importNote } from "../../ide/execution";
 import { ruleText } from "../../ide/ruleText";
 import { stageOf } from "../../ide/usePolicyReview";
 import { storedRun } from "../../ide/useValidation";
@@ -127,7 +127,9 @@ export function ProposalCard({
         </div>
       ) : null}
       {projectMode === "analysis" ? (
-        <p className="text-xs font-semibold text-warn">{NOT_RUN}</p>
+        <p className={`text-xs font-semibold ${importNote(p.compiled).color}`}>
+          {importNote(p.compiled).text}
+        </p>
       ) : (
         <List title="Validation required" items={checks ?? p.requiredValidation} />
       )}

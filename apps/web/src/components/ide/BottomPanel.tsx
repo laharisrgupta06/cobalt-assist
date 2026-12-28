@@ -7,9 +7,11 @@ import { ChevronDown, CircleAlert, Info, TriangleAlert } from "lucide-react";
 import type { Hazard, RepoInfo } from "../../api/types";
 import type { BottomTab } from "../../ide/useIdeLayout";
 import { resultOf } from "../../ide/execution";
+import type { ExecutionKind } from "../../ide/execution";
+import type { ProgramRunState } from "../../ide/programRun";
 import type { SavedCompile } from "../../ide/useRunner";
 import type { ValidationRun } from "../../ide/useValidation";
-import { SavedCompileOutput } from "./CompilerOutput";
+import { ProgramOutput, SavedCompileOutput } from "./CompilerOutput";
 import { runOutput } from "./RunOutputs";
 import { IconButton } from "../../ui/IconButton";
 
@@ -95,15 +97,31 @@ interface Props {
   run: ValidationRun | null;
   /** A compile of the saved code that is newer than that run. */
   compile: SavedCompile | null;
-  /** False for an imported project: its code is never compiled or run, so nothing will appear here. */
-  runs: boolean;
+  /** The latest run of one program of an imported project. */
+  program: ProgramRunState | null;
+  /** What this server can run, which decides how an empty tab explains itself. */
+  kind: ExecutionKind;
 }
 
-const NEVER = "Nothing appears here for an imported project: its code is never compiled or run.";
+const NEVER =
+  "Nothing appears here now: an imported project is never compiled or run without Docker.";
+const IMPORTED: Partial<Record<BottomTab, string>> = {
+  compiler: "No compiler output yet. Press Compile in the Execution and tests view.",
+  run: "No program has run yet. Press Run program in the Execution and tests view.",
+};
+const NO_COMPARISON =
+  "Nothing appears here for an imported project: it has no reference results to compare with.";
+const emptyText = (kind: ExecutionKind, tab: (typeof TABS)[number] | undefined) =>
+  kind === "analysis-only"
+    ? NEVER
+    : kind === "standalone"
+      ? (IMPORTED[tab?.id ?? "problems"] ?? NO_COMPARISON)
+      : tab?.empty;
 const ICON = { error: CircleAlert, warning: TriangleAlert, info: Info };
 const TONE = { error: "text-hazard", warning: "text-warn", info: "text-accent" };
 
-export function BottomPanel({ tab, onTab, onClose, problems, onOpen, run, compile, runs }: Props) {
+export function BottomPanel(p: Props) {
+  const { tab, onTab, onClose, problems, onOpen, run, compile, program, kind } = p;
   const current = TABS.find((t) => t.id === tab) ?? TABS[0];
   return (
     <section aria-label="Panel" className="flex h-full min-h-0 flex-col bg-surface">
@@ -181,9 +199,11 @@ export function BottomPanel({ tab, onTab, onClose, problems, onOpen, run, compil
           )
         ) : tab === "compiler" && compile ? (
           <SavedCompileOutput c={compile} onOpen={onOpen} />
+        ) : tab === "run" && program ? (
+          <ProgramOutput run={program} onOpen={onOpen} />
         ) : (
           (runOutput(tab, run, onOpen) ?? (
-            <p className="p-3 text-sm text-ink-3">{runs ? current?.empty : NEVER}</p>
+            <p className="p-3 text-sm text-ink-3">{emptyText(kind, current)}</p>
           ))
         )}
       </div>

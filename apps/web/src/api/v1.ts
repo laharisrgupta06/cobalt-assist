@@ -11,6 +11,7 @@ import type {
   Conversation,
   Criteria,
   MessageRequest,
+  ProgramRun,
   ProposalV1,
   StageEvent,
   ValidationResult,
@@ -29,6 +30,7 @@ export type {
   FieldImpact,
   FieldQuery,
   MessageRequest,
+  ProgramRun,
   ProposalV1,
   StageEvent,
   ValidationResult,
@@ -52,13 +54,17 @@ export interface Readiness {
    * Execution permissions from the project server with the Docker runner (docs/ISOLATED_EXECUTION.md on
    * feat/workspace-execution). Absent on servers without it; the UI then never claims isolation.
    */
-  mode?: "isolated" | "reviewed-only" | "analysis";
+  mode?: "isolated" | "standalone" | "reviewed-only" | "analysis";
   dockerAvailable?: boolean;
   isolatedRunnerOperational?: boolean;
   nativeCompilerAvailable?: boolean;
   reviewedSampleExecution?: boolean;
   aiGeneratedExecution?: boolean;
   standaloneCompilation?: boolean;
+  /** An imported project's programs can run one at a time (POST /execution/run). */
+  programRun?: boolean;
+  /** The main programs of an imported project. */
+  programs?: string[];
   /** Why the isolated runner is not in use (a short code). */
   reason?: string | null;
 }
@@ -135,6 +141,9 @@ export const execution = {
     post<{ revision: string; ok: boolean; results: CompileResult[] }>("/execution/compile", {
       revision,
     }),
+  /** Runs one main program of an imported project, after the person pressed Run program. */
+  run: (revision: string, program: string) =>
+    post<ProgramRun>("/execution/run", { revision, program, confirmed: true }),
   /**
    * Runs unsaved edits (full file texts) against the saved revision in the runner. `confirmed` states that
    * the person reviewed them. With `program`, only the jobs that this source file needs are run. A preview

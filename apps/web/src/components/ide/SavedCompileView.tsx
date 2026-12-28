@@ -14,7 +14,8 @@ interface Props {
 
 export function SavedCompileView({ runner: r, unsaved, onOutput }: Props) {
   const c = r.compile;
-  const built = c?.results?.filter((b) => b.ok).length ?? 0;
+  const built = c?.results?.filter((b) => b.ok && !b.syntaxOnly).length ?? 0;
+  const checked = c?.results?.reduce((n, b) => n + (b.syntaxOnly?.length ?? 0), 0) ?? 0;
   return (
     <section
       aria-label="Compile saved code"
@@ -39,11 +40,10 @@ export function SavedCompileView({ runner: r, unsaved, onOutput }: Props) {
       {c?.status === "done" ? (
         <p role="status" className="flex flex-wrap gap-2 text-xs">
           <span className={c.ok ? "text-ok" : "text-hazard"}>
-            {c.ok
-              ? c.results?.length === 1
-                ? "Compiled the 1 program"
-                : `Compiled all ${c.results?.length ?? 0} programs`
-              : `Compilation failed (${built} built before it stopped)`}
+            {!c.ok
+              ? `Compilation failed (${built} built)`
+              : `Compiled ${built} program${built === 1 ? "" : "s"}`}
+            {c.ok && checked ? `, and ${checked} more had no errors` : ""}
           </span>
           <button type="button" className="text-accent hover:underline" onClick={onOutput}>
             Show compiler output

@@ -41,7 +41,8 @@ export function ConsentDialog({ status, onAllow, onCancel }: Props) {
       {projectMode === "analysis" ? (
         <p className="mt-2 text-xs text-warn">
           This is code you imported, not a bundled sample. Allow this only if you may share it with
-          that provider. Data files are never sent, and imported code is never run here.
+          that provider. Data files are never sent. Suggested edits are compiled in Docker when it
+          is available, and nothing runs until you press Run program.
         </p>
       ) : null}
       <p className="mt-2 text-xs text-ink-3">

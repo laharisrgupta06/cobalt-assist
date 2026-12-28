@@ -1,8 +1,9 @@
 /**
  * The compiler's real output, verbatim: both sides of a validation run, or the saved revision compiled on
- * its own.
+ * its own. Also what one imported program printed.
  */
 import type { CompileResult, ValidationResult } from "../../api/v1";
+import { outcomeOf, placesIn, type ProgramRunState } from "../../ide/programRun";
 import type { SavedCompile } from "../../ide/useRunner";
 
 type Open = (file: string, line?: number) => void;
@@ -45,24 +46,72 @@ function Builds({
             {b.timedOut ? " · timed out" : ""}
           </summary>
           <p className="mt-1 font-mono text-[11px] break-all text-ink-3">{b.command.join(" ")}</p>
-          {b.diagnostics.map((d, i) => (
-            <button
-              key={i}
-              type="button"
-              disabled={!d.file || !d.line}
-              onClick={() => d.file && onOpen(d.file, d.line)}
-              className="block w-full px-1 text-left font-mono text-xs hover:bg-accent-tint"
-            >
-              <span className={d.severity === "error" ? "text-hazard" : "text-warn"}>
-                {d.severity}
-              </span>{" "}
-              {d.file}:{d.line} {d.message}
-            </button>
-          ))}
+          <Diagnostics items={b.diagnostics} onOpen={onOpen} />
           <Log text={[b.stdout, b.stderr].filter(Boolean).join("\n")} />
         </details>
       ))}
     </section>
+  );
+}
+
+function Diagnostics({ items, onOpen }: { items: CompileResult["diagnostics"]; onOpen: Open }) {
+  return (
+    <>
+      {items.map((d, i) => (
+        <button
+          key={i}
+          type="button"
+          disabled={!d.file || !d.line}
+          onClick={() => d.file && onOpen(d.file, d.line)}
+          className="block w-full px-1 text-left font-mono text-xs hover:bg-accent-tint"
+        >
+          <span className={d.severity === "error" ? "text-hazard" : "text-warn"}>{d.severity}</span>{" "}
+          {d.file}:{d.line} {d.message}
+        </button>
+      ))}
+    </>
+  );
+}
+
+/** What one program of an imported project printed, or why it did not run. */
+export function ProgramOutput({ run, onOpen }: { run: ProgramRunState; onOpen: Open }) {
+  const r = run.result;
+  const outcome = run.status === "running" ? null : outcomeOf(run);
+  return (
+    <>
+      <p className="border-b border-rule px-3 py-1.5 text-xs text-ink-3">
+        <span className="font-mono">{run.program}</span>, saved code, run in Docker · started{" "}
+        {new Date(run.startedAt).toLocaleString()}
+        {r && !r.refused && !r.build ? ` · ${ms(r.durationMs)}` : ""}
+      </p>
+      <div className="space-y-2 p-3 text-sm">
+        {outcome ? (
+          <p className={outcome.ok ? "text-ok" : "text-hazard"}>{outcome.text}</p>
+        ) : (
+          <p className="text-ink-3">Running on the server…</p>
+        )}
+        {r?.refused ? (
+          <Diagnostics
+            items={r.refused.map((x) => ({ ...x, severity: "error" as const }))}
+            onOpen={onOpen}
+          />
+        ) : r?.build ? (
+          <Builds label="Program" builds={[r.build]} onOpen={onOpen} />
+        ) : r ? (
+          <>
+            <h4 className="text-xs font-semibold text-ink-2">Output</h4>
+            <Log text={r.stdout} />
+            {r.stderr.trim() ? (
+              <>
+                <h4 className="text-xs font-semibold text-ink-2">Errors</h4>
+                <Diagnostics items={placesIn(r.stderr)} onOpen={onOpen} />
+                <Log text={r.stderr.trim()} />
+              </>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    </>
   );
 }
 

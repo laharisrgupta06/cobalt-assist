@@ -10,6 +10,7 @@ import type { Runner } from "../../ide/useRunner";
 import type { SampleChange } from "../../ide/useSampleChange";
 import { ExecutionCard } from "./ExecutionCard";
 import { OwnEditsView } from "./OwnEditsView";
+import { RunProgramView } from "./RunProgramView";
 import { SampleChangeView } from "./SampleChangeView";
 import { SavedCompileView } from "./SavedCompileView";
 
@@ -24,7 +25,7 @@ interface Props {
   onOpen: (file: string, line?: number) => void;
   onCompare: (file: string) => void;
   /** Shows the latest run, or the compiler's output, in the bottom panel. */
-  onResults: (tab: "validation" | "compiler") => void;
+  onResults: (tab: "validation" | "compiler" | "run") => void;
   onCheck: () => Promise<void>;
 }
 
@@ -52,6 +53,14 @@ export function TestsView(p: Props) {
           runner={runner}
           unsaved={unsaved.size}
           onOutput={() => p.onResults("compiler")}
+        />
+      ) : null}
+      {execution.programs ? (
+        <RunProgramView
+          runner={runner}
+          programs={execution.programs}
+          unsaved={unsaved.size}
+          onOutput={() => p.onResults("run")}
         />
       ) : null}
       <SampleChangeView
