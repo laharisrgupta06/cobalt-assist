@@ -27,6 +27,7 @@ import { Spinner } from "../../ui/Feedback";
 import type { MessageContext } from "../../chat/useChat";
 import { originOf } from "../../chat/origin";
 import { CriteriaCard, ImpactCard, ProposalCard } from "./AnswerParts";
+import { NewFileCard } from "./NewFileCard";
 import { RuleCard, type RuleChoice } from "./RuleCard";
 import {
   Clarification,
@@ -130,6 +131,9 @@ interface Props {
   onSend: (text: string, ctx: MessageContext) => void;
   status: AiStatus | null;
   onRule: (draft: RuleDraft, choice: RuleChoice) => Promise<void>;
+  /** The project's sources and folders, to check the name of a new file. */
+  files: readonly string[];
+  folders?: { program: string[]; copybook: string[] } | undefined;
 }
 
 export function AssistantMessage({
@@ -144,6 +148,8 @@ export function AssistantMessage({
   onSend,
   status,
   onRule,
+  files,
+  folders,
 }: Props) {
   const a = item.answer;
   const busy = isBusy(item);
@@ -201,6 +207,15 @@ export function AssistantMessage({
           open={last}
           busy={chatBusy}
           onChoose={(choice) => onRule(a.ruleDraft!, choice)}
+        />
+      ) : a?.newFile ? (
+        <NewFileCard
+          ask={a.newFile}
+          files={files}
+          folders={folders}
+          open={last}
+          busy={chatBusy}
+          onSend={onSend}
         />
       ) : item.text ? (
         <Markdown text={item.text} citeStatus={(c) => citationState(item, c)} onCite={onCite} />

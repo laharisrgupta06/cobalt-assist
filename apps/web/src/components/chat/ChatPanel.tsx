@@ -193,6 +193,8 @@ export function ChatPanel({
                   onSend={chat.send}
                   status={chat.status}
                   onRule={chat.settleRule}
+                  files={files}
+                  folders={folders}
                 />
               ),
             )}

@@ -29,7 +29,7 @@ export const COMMANDS: readonly Command[] = [
   {
     name: "/generate",
     label: "Generate",
-    hint: "Write new code; name a new file like @copybooks/NAME.cpy",
+    hint: "Write a new file, such as @copybooks/NAME.cpy",
     usesModel: true,
   },
   {
@@ -102,6 +102,21 @@ export function newFileMentions(
     (allowed.includes(folder) ? out.created : out.misplaced).push(path);
   }
   return out;
+}
+
+/** Why a typed path cannot be the new file, or null. The server checks it again. */
+export function newFileProblem(
+  path: string,
+  known: ReadonlySet<string>,
+  folders: { program: string[]; copybook: string[] } | undefined,
+): string | null {
+  if (!/^[\w./-]*[\w-]\.(cbl|cob|cpy)$/i.test(path))
+    return "Use letters, digits, - or _ and end the name with .cbl, .cob or .cpy.";
+  if ([...known].some((f) => f.toLowerCase() === path.toLowerCase()))
+    return "That file already exists. Choose another name.";
+  if (folders && !newFileMentions("@" + path, known, folders).created.length)
+    return `Programs go in ${folders.program.join(" or ")}, copybooks in ${folders.copybook.join(" or ")}.`;
+  return null;
 }
 
 /** Files referenced as `@path` in a message, kept only if they exist in `known`. */

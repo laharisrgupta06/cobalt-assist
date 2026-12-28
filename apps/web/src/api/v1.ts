@@ -40,6 +40,7 @@ export type {
 export type PolicyReview = NonNullable<Answer["policyReview"]>;
 /** What an `/edit` should change, for the developer to confirm before any code is written. */
 export type RuleDraft = NonNullable<Answer["ruleDraft"]>;
+export type NewFile = NonNullable<Answer["newFile"]>;
 export type FieldDecision = { key: string; accept: boolean; reason: string };
 export type Target = NonNullable<MessageRequest["targets"]>[number];
 
