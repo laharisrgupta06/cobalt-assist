@@ -330,7 +330,7 @@ its results are not compared. Without Docker you can still explore and edit it. 
 | `/impact` | Lists what a change would affect | no |
 | `/test` | Designs tests for a selection or a program | yes |
 | `/policy` | Turns a business rule into checks that you approve | yes |
-| `/fix` | Repairs a failed proposal from its test results | yes |
+| `/fix` | Repairs saved code that does not compile, a failed proposal, or a problem you describe | yes |
 
 Type `@` to attach a file. A message without a command works too.
 

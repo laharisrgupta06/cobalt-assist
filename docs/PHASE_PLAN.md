@@ -190,7 +190,7 @@ What counts as expected must come from the confirmed rule, never from what the A
 
 Banking and Payroll already have `checkEdit`, so `/fix` doesn't wait for Abhiram.
 
-- [ ] **`/fix`** always fails when typed, because the chat never says which change to fix. Only the **Ask AI to repair** button does. New behaviour:
+- [x] **`/fix`** always fails when typed, because the chat never says which change to fix. Only the **Ask AI to repair** button does. New behaviour:
   - An AI change failed its checks: repair it, using the typed text and the test results.
   - An AI change isn't validated yet: say "Validate this change first".
   - The saved code doesn't compile: get the error from `checkEdit` and send it to the AI with the typed text.
@@ -221,7 +221,7 @@ Imported programs get no data files and no typed input yet, and their results ar
 
 ### Done when
 
-- [ ] Break a line of `WITHDRAW.cbl`, save and type `/fix`: the proposal compiles and the original results come back.
+- [x] Break a line of `WITHDRAW.cbl`, save and type `/fix`: the proposal compiles and the original results come back (tested with prepared AI replies, not yet with a live one).
 - [ ] The live payroll change is right at least twice out of three: 89 compared, 9 changed, all expected. If not, the demo keeps the prepared sample.
 - [x] `examples/tiny/HELLO.COB` compiles after import. A typo shows the compiler's error on the right line.
 - [x] An imported program with a copybook and a called program compiles.

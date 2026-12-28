@@ -19,7 +19,7 @@ Monaco coordinates are 1-based, end column exclusive. Edits use complete touched
 ```json
 {"revision":"R","provider":"groq","instruction":"/refactor Use shared bounds","scope":["src/FORM16.cbl","copybooks/TAXSLAB.cpy"]}
 ```
-Commands /explain, /impact, /test (test design), /edit, /generate, /refactor, /fix. Use action plan, assertions, revise or repair for explicit routing. For generation include newFiles. For revise/repair include proposalId. For business edits include reviewed criteriaId. 
+Commands /explain, /impact, /test (test design), /edit, /generate, /refactor, /fix. Use action plan, assertions, revise or repair for explicit routing. For generation include newFiles. For revise/repair include proposalId. For business edits include reviewed criteriaId. /fix without proposalId works on the saved code: see "Repairing saved code". 
 SSE order is request_started, retrieving_context, context_ready, generating, token (text only), citation, proposal_ready, validation_required, completed. Intermediate events may be omitted. Terminal error or cancelled replaces completed. Only render navigation for valid citations from completed. Replace provisional text with completed.text because the server may normalize alternate citation brackets. Example frames
 ```text
 event: token
@@ -290,3 +290,18 @@ POST /execution/validate takes an optional `program`: the source path of a progr
 - 400 `invalid`: no job step runs the program, or its test uses none of the edited files. 400 `intent`: the intent names another dataset.
 - It needs the isolated runner. There is no fallback to the native compiler, not even for the reviewed sample (403 `restricted`).
 - It is a preview only. AI proposals are always validated in full: that route refuses a `program` field, and a run ID from here cannot be used to accept or approve anything.
+
+## Repairing saved code (29 December)
+
+POST /conversations/:id/messages with `/fix` and no `proposalId` compiles the saved code in the isolated runner first.
+
+| Saved code | Answer |
+| --- | --- |
+| Does not compile | Action `repair`. The model gets every compiler error, and the lines that changed since the code last compiled. `scope` is chosen by the server: the files with errors and the files that changed. The proposal has `fixesSaved: true` |
+| Compiles, and a problem was described | Handled as `/edit` with the same text, including `expectation: "ask"`. The first entry of `warnings` says so |
+| Compiles, and nothing was described | 400 `needs_input` that asks what is wrong |
+| Cannot be compiled (no runner) | As if it compiled. The text says why it was not checked |
+
+- **Validating a `fixesSaved` proposal.** The saved code has no results, so the run compares with the last saved code that compiles. `result.comparedWith` is `earlier` for that, or `original` for the project as it was opened. It is missing on every other run.
+- **`compileError`** on a proposal is the compiler's first error in it.
+- **Imports.** With a `proposalId`, `/fix` uses `compileError` in place of test results. If the change compiled, a described problem is handled as `revise`.
