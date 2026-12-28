@@ -162,7 +162,7 @@ What counts as expected must come from the confirmed rule, never from what the A
 
   If GLM-5.3 loses, keep gpt-oss-120b on Groq, or use it on OpenRouter for about $0.05 per 100 edits. Free services may store what they receive. If the free model has no host that refuses to store code, say so in the consent box.
 
-- [ ] **Live check of step 4.** Run the demo prompt five times with the chosen AI, and time it. Ask before sending: that is 10 requests.
+- [x] **Live check of step 4.** Run the demo prompt five times with the chosen AI, and time it. Ask before sending: that is 10 requests.
 
 ### Abhiram: branch `phase2/demo-start`
 
@@ -177,7 +177,7 @@ What counts as expected must come from the confirmed rule, never from what the A
 
 ### Done when
 
-- [ ] Step 4 passes at least four times out of five with the live AI, and the time it takes is written down.
+- [x] Step 4 passes at least four times out of five with the live AI, and the time it takes is written down.
 - [x] Every row of the message table has a test with a prepared failure.
 - [x] The AI choice is recorded, with correct edits, wrong edits and seconds per answer.
 - [ ] Every welcome page button works with mouse and keyboard, in light and dark, at phone and laptop widths.
