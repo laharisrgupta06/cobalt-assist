@@ -222,6 +222,8 @@ test("/generate asks for a name, checks it, and writes only that file", async ({
   await expect(app.chat).toContainText("new: RATES.cpy");
   await expect(app.proposal).toContainText("RATES.cpy");
   await expect(app.proposal).toContainText("new file");
+  // The open file was only background, so the change is not called incomplete.
+  await expect(app.proposal).not.toContainText("Not changed, although");
 });
 
 test("/generate can add the code to the open file instead", async ({ app }) => {

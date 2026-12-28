@@ -354,6 +354,23 @@ describe("an incomplete proposal", () => {
     };
     expect(untouched(p)).toEqual(["copybooks/TAXSLAB.cpy"]);
   });
+
+  it("does not list the open file when /generate only had to write a new one", () => {
+    const open = "src/WITHDRAW.cbl";
+    const p = (description: string, kind = "code_generation", scope = [open]) =>
+      ({
+        scope,
+        filePath: open,
+        newFiles: ["copybooks/FEES.cpy"],
+        changes: { "copybooks/FEES.cpy": "" },
+        criteria: { intent: { kind, description } },
+      }) as unknown as ProposalV1;
+    expect(untouched(p("/generate A copybook with the fees"))).toEqual([]);
+    // A file that the message names, another attached file, and an edit are still reported.
+    expect(untouched(p("/generate the fees, and use them in @src/WITHDRAW.cbl"))).toEqual([open]);
+    expect(untouched(p("/generate x", undefined, [open, "src/A.cbl"]))).toEqual(["src/A.cbl"]);
+    expect(untouched(p("/edit Move the fees", "structural_refactor"))).toEqual([open]);
+  });
 });
 
 describe("stored evidence", () => {
