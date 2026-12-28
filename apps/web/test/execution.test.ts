@@ -14,7 +14,14 @@ import { ProposalBar } from "../src/components/ide/ProposalBar";
 import { ProposalValidation } from "../src/components/ide/ProposalValidation";
 import { runOutput } from "../src/components/ide/RunOutputs";
 import { evidenceMarkdown } from "../src/ide/evidence";
-import { executionOf, NOT_RUN, resultOf, verdictOf } from "../src/ide/execution";
+import {
+  executionOf,
+  NOT_RUN,
+  resultOf,
+  verdictOf,
+  isTransient,
+  recheckDelay,
+} from "../src/ide/execution";
 import { untouched } from "../src/ide/proposals";
 import { policyScope } from "../src/ide/policyScope";
 import { isRefusal, passingRun, storedRun, type ValidationRun } from "../src/ide/useValidation";
@@ -65,6 +72,28 @@ describe("execution state", () => {
     expect(d.kind).toBe("docker-unavailable");
     expect(d.block).toMatch(/Docker/);
     expect(d.sample).toBe(true);
+  });
+  it("calls a slow or busy runner temporary, and asks again a limited number of times", () => {
+    const at = (reason: string, x: Partial<Readiness> = {}) => ({
+      ...ready,
+      mode: "reviewed-only" as const,
+      dockerAvailable: true,
+      aiGeneratedExecution: false,
+      reason,
+      ...x,
+    });
+    const slow = executionOf({ ...base, readiness: at("runner_timeout") });
+    expect(slow).toMatchObject({ kind: "runner-waiting", label: "Runner starting", block: null });
+    expect(executionOf({ ...base, readiness: at("busy") }).label).toBe("Runner busy");
+    // A runner that is not set up is not going to appear by waiting.
+    for (const reason of ["disabled", "runner_error", "docker_unavailable"]) {
+      expect(isTransient(at(reason))).toBe(false);
+      expect(recheckDelay(at(reason), 0)).toBeNull();
+    }
+    expect(recheckDelay(at("busy"), 0)).toBeGreaterThan(0);
+    expect(recheckDelay(at("busy"), 50)).toBeNull();
+    expect(recheckDelay(at("busy", { aiGeneratedExecution: true }), 0)).toBeNull();
+    expect(recheckDelay(null, 0)).toBeNull();
   });
   it("blocks validation without a compiler and quotes the server", () => {
     const x = executionOf({

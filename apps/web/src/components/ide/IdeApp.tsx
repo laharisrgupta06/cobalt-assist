@@ -131,6 +131,12 @@ export function IdeApp() {
     error: R.error,
     projectServer: WS.connected,
   });
+  // A refused or failed run can mean that the runner changed state, so ask what it can do now.
+  const lastRun = V.runs[0]?.status;
+  const recheck = R.refresh;
+  useEffect(() => {
+    if (lastRun === "refused" || lastRun === "error") void recheck();
+  }, [lastRun, recheck]);
   const sample = useSampleChange(V);
   const runner = useRunner(V, chat.status, B.edits, created, W.repo?.tests);
   const compiled = latestCompile(runner.compile, V.current);
