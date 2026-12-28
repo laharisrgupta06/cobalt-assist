@@ -23,6 +23,7 @@ import { digest, route, requireInput, requireValid, Fault } from "./sessions.js"
 import { retrieve, citations } from "./grounding.js";
 import { checked, criteriaZ, type Criteria } from "./criteria.js";
 import { allowed, draft, editsZ, type ProposalV1 } from "./drafts.js";
+import { missing } from "./commands.js";
 import { problemOf, savedFault, type SavedFault } from "./fix.js";
 import { changedLines, failureEvidence } from "./repair.js";
 import { withoutMargins } from "./anchors.js";
@@ -91,6 +92,14 @@ async function generate(
   let action = route(m, outputs);
   let fault: SavedFault | undefined;
   let note: string | undefined;
+  if (action === "assertions" && !outputs)
+    throw new Fault(
+      409,
+      "no_outputs",
+      "A business policy is checked against the output files a project's jobs write. This project has none that the server can run, so ask a question or ask for a change instead.",
+    );
+  const lacking = missing(m, action);
+  requireInput(!lacking, lacking ?? "");
   if (action === "repair") {
     const problem = problemOf(m.instruction);
     if (!parent) {
@@ -153,12 +162,6 @@ async function generate(
       );
     }
   } else requireValid(!parent, "Use revise or repair for existing proposals");
-  if (action === "assertions" && !outputs)
-    throw new Fault(
-      409,
-      "no_outputs",
-      "A business policy is checked against the output files a project's jobs write. This project has none that the server can run, so ask a question or ask for a change instead.",
-    );
   if (m.criteriaId) requireValid(edit, "Use criteriaId only with an edit");
   requireValid(!parent || !m.targets, "Cannot change approved targets");
   if (m.targets && !parent) {
@@ -429,7 +432,9 @@ async function generate(
       ...base,
       text: built.summary.programs.length
         ? "Affected programs: " + built.summary.programs.join(", ")
-        : "No affected programs resolved.",
+        : built.impact.seeds.length
+          ? "No affected programs resolved."
+          : "Nothing in the code matches this. Open a file, or name a program, copybook or field.",
     };
   if (!s.llm.configured)
     throw new LlmUnavailableError("Configure an AI provider or use /impact", "not_configured");
@@ -612,7 +617,10 @@ async function generate(
       warnings: [...base.warnings, ...evidence.warnings],
     };
   }
-  if (!built.info.refs.length && ["lookup", "explain", "question", "debug"].includes(action))
+  if (
+    !built.info.refs.length &&
+    ["lookup", "explain", "question", "debug", "test"].includes(action)
+  )
     return {
       ...base,
       text: "No matching source was retrieved. Select a file or supply an identifier.",
