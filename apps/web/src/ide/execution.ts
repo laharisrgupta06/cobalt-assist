@@ -278,6 +278,16 @@ export const RAN_IN: Record<RanIn, string> = {
 export const verdictOf = (run: ValidationRun | null | undefined) =>
   run?.status === "done" ? (run.assessment?.verdict ?? run.result?.verdict) : undefined;
 
+/** What the results were compared with, when it was not the saved code because that does not compile. */
+export function comparedWith(r: ReturnType<typeof resultOf>): string | null {
+  if (!r?.comparedWith) return null;
+  const what =
+    r.comparedWith === "original"
+      ? "the original project"
+      : "your last saved code that did compile";
+  return `The saved code does not compile, so this run compared the change with ${what}.`;
+}
+
 /**
  * The saved code itself failed to compile, so the server stopped before compiling the change. The verdict is
  * still "compile-failed", but it says nothing about the change.

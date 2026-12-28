@@ -6,7 +6,7 @@
 import { FlaskConical, ShieldCheck, Wrench } from "lucide-react";
 import { useState } from "react";
 import type { ProposalV1 } from "../../api/v1";
-import { importNote, isImport, type Execution } from "../../ide/execution";
+import { comparedWith, importNote, isImport, resultOf, type Execution } from "../../ide/execution";
 import { ruleChangeNote } from "../../ide/ruleChange";
 import type { ValidationRun } from "../../ide/useValidation";
 import { Button } from "../../ui/Button";
@@ -46,6 +46,7 @@ export function ProposalValidation(p: Props) {
   const refused = run?.status === "refused";
   const repairable = p.repairs < MAX_REPAIRS;
   const note = ruleChangeNote(run, p.repairs);
+  const reference = comparedWith(resultOf(run));
   if (isImport(p.execution)) {
     const said = importNote(p.compiled);
     return (
@@ -123,6 +124,7 @@ export function ProposalValidation(p: Props) {
           This evidence was saved earlier. Validate again before accepting.
         </p>
       ) : null}
+      {reference ? <p className="text-ink-2">{reference}</p> : null}
       {note ? (
         <p role="note" className="text-warn">
           {note}

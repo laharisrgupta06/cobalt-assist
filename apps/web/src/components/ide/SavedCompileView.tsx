@@ -60,6 +60,12 @@ export function SavedCompileView({ runner: r, unsaved, imported, onOutput }: Pro
           >
             Show compiler output
           </button>
+          {c.ok ? null : (
+            <span className="basis-full text-ink-2">
+              To have the AI repair it, send <code className="font-mono">/fix</code> in the
+              assistant.
+            </span>
+          )}
         </p>
       ) : c?.error ? (
         <p role="alert" className="text-xs text-hazard">
