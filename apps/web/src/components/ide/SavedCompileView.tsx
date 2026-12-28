@@ -9,7 +9,7 @@ import { Button } from "../../ui/Button";
 interface Props {
   runner: Runner;
   unsaved: number;
-  onOutput: () => void;
+  onOutput: (asked?: boolean) => void;
 }
 
 export function SavedCompileView({ runner: r, unsaved, onOutput }: Props) {
@@ -45,7 +45,11 @@ export function SavedCompileView({ runner: r, unsaved, onOutput }: Props) {
               : `Compiled ${built} program${built === 1 ? "" : "s"}`}
             {c.ok && checked ? `, and ${checked} more had no errors` : ""}
           </span>
-          <button type="button" className="text-accent hover:underline" onClick={onOutput}>
+          <button
+            type="button"
+            className="text-accent hover:underline"
+            onClick={() => onOutput(true)}
+          >
             Show compiler output
           </button>
         </p>

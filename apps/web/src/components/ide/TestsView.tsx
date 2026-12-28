@@ -25,7 +25,8 @@ interface Props {
   onOpen: (file: string, line?: number) => void;
   onCompare: (file: string) => void;
   /** Shows the latest run, or the compiler's output, in the bottom panel. */
-  onResults: (tab: "validation" | "compiler" | "run") => void;
+  /** `asked`: the person clicked a link to see it. */
+  onResults: (tab: "validation" | "compiler" | "run", asked?: boolean) => void;
   onCheck: () => Promise<void>;
 }
 
@@ -52,7 +53,7 @@ export function TestsView(p: Props) {
         <SavedCompileView
           runner={runner}
           unsaved={unsaved.size}
-          onOutput={() => p.onResults("compiler")}
+          onOutput={(asked) => p.onResults("compiler", asked)}
         />
       ) : null}
       {execution.programs ? (

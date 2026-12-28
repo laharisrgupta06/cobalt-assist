@@ -322,7 +322,11 @@ function ProjectEditor() {
           modified={WS.modified}
           onOpen={open}
           onCompare={(p) => T.show({ kind: "diff", path: p })}
-          onResults={L.showBottom}
+          onResults={(tab, asked) => {
+            L.showBottom(tab);
+            // In a narrow window the sidebar covers the panel.
+            if (L.narrow && (asked || tab === "run")) L.setSidebar(false);
+          }}
           onCheck={R.refresh}
         />
       }

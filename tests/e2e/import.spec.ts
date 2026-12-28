@@ -68,6 +68,25 @@ test("a single file opens, compiles and runs", async ({ app }) => {
   await expect(app.panel).toContainText("no reference results to compare with");
 });
 
+test("in a narrow window the side panel makes room for the output", async ({ app }) => {
+  await app.page.setViewportSize({ width: 1100, height: 800 });
+  await app.page.goto("/");
+  await app.page
+    .getByLabel("Import file")
+    .setInputFiles({ name: "HELLO.COB", mimeType: "text/plain", buffer: Buffer.from(hello) });
+  await expect(app.page).toHaveURL(/project=[0-9a-f-]{36}/);
+  await app.activity("Execution and tests");
+  const box = view(app, "Compile saved code");
+  await app.button("Compile", box).click({ timeout: 30_000 });
+  await app.button("Show compiler output", box).click({ timeout: 30_000 });
+  await expect(box).toHaveCount(0);
+  await expect(app.panel).toContainText("1/1 compiled");
+  await app.activity("Execution and tests");
+  await app.button("Run program", view(app, "Run a program")).click();
+  await expect(app.panel).toContainText("Hello from a new project", { timeout: 30_000 });
+  await expect(view(app, "Run a program")).toHaveCount(0);
+});
+
 test("a compile error opens its line, in a program and in a copybook", async ({ app }) => {
   await importFiles(app, {
     "BAD.cbl": hello.replace("HELLO", "BAD").replace("DISPLAY", "DISPLAI"),
