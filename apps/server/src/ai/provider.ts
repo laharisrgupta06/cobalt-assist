@@ -62,7 +62,9 @@ export type ProviderErrorKind =
   | "auth"
   | "no_credit"
   | "network"
-  | "invalid_output";
+  | "invalid_output"
+  /** The model answered, but the service could not read its answer and sent none. */
+  | "unreadable";
 
 export class ProviderError extends Error {
   constructor(

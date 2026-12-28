@@ -55,6 +55,7 @@ const ERRORS: Record<string, string> = {
   needs_input: "One more thing is needed.",
   cancelled: "Stopped.",
   network: "The connection to the server was lost.",
+  unreadable: "The AI's answer could not be read.",
   invalid_output: "The AI answered, but the change was refused:",
   invalid: "This request can't be used as it is.",
   inactive: "That proposal is no longer pending.",

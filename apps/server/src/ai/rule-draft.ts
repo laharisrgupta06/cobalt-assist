@@ -214,7 +214,8 @@ export async function draftRule(
     return { ...turn, meta, text, ruleDraft: { ...value, request } };
   } catch (e) {
     // An unusable draft still leaves a card to fill in. Limits and connection errors are reported as such.
-    if (!(e instanceof LlmUnavailableError) || e.reason !== "refused") throw e;
+    if (!(e instanceof LlmUnavailableError) || !["refused", "unreadable"].includes(e.reason))
+      throw e;
     const why = e.info.refusal
       ? ` The last draft was refused: ${e.info.refusal.slice(0, 300)}.`
       : "";

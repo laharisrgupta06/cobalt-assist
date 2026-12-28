@@ -161,6 +161,54 @@ describe("the key and the account", () => {
   });
 });
 
+describe("an answer that the service cannot read", () => {
+  const failure = (message: string, code = "output_parse_failed") => ({
+    error: { message, type: "invalid_request_error", code, failed_generation: "PRIVATE COBOL" },
+  });
+  const wordings = [
+    "Parsing failed. Please adjust your prompt. See 'failed_generation' for more details.",
+    "Parsing failed. Please adjust your prompt.",
+  ];
+  const midStream =
+    (body: object, before = ""): Reply =>
+    (s) => {
+      s.writeHead(200, { "content-type": "text/event-stream" });
+      if (before)
+        s.write(`data: ${JSON.stringify({ choices: [{ delta: { content: before } }] })}\n\n`);
+      s.end(`event: error\ndata: ${JSON.stringify(body)}\n\n`);
+    };
+  const expected = {
+    status: 502,
+    code: "unreadable",
+    error:
+      "The AI answered, but OpenRouter could not read the answer. Your code was not changed. Retry, or ask about less code.",
+  };
+  it.each([
+    ["at once", wordings[0]!, json],
+    ["at once, in other words", wordings[1]!, json],
+    ["in a stream", wordings[0]!, midStream],
+    ["in a stream, in other words", wordings[1]!, midStream],
+  ])("is reported as that, %s", async (_, message, kind) => {
+    queue = [kind === json ? json(400, failure(message)) : midStream(failure(message))];
+    const r = await (await setup())();
+    expect(r).toMatchObject(expected);
+    expect(JSON.stringify(r)).not.toContain("PRIVATE");
+  });
+  it("is reported for an edit too, whatever its code", async () => {
+    queue = [json(400, failure("Failed to validate JSON.", "json_validate_failed"))];
+    expect(await (await setup())("/edit Reject all")).toMatchObject(expected);
+  });
+  it("is reported when part of the answer had already appeared, without starting again", async () => {
+    queue = [midStream(failure(wordings[1]!), "It rejects ")];
+    expect(await (await setup())()).toMatchObject(expected);
+    expect(calls).toBe(1);
+  });
+  it("does not blame the connection for another error in a stream", async () => {
+    queue = [midStream({ error: { message: "Internal error", code: "internal_error" } }, "It ")];
+    expect((await (await setup())()).code).toBe("service_down");
+  });
+});
+
 describe("the service", () => {
   it("cannot be reached", async () => {
     const r = await (await setup({}, undefined, "http://127.0.0.1:9/v1"))();

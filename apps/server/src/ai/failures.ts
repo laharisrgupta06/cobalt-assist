@@ -63,6 +63,15 @@ export function aiFailure(e: LlmUnavailableError | ProviderError, cfg: Config): 
       );
     case "too_large":
       return new Fault(413, reason, "Select a smaller part of the code, or name fewer files.");
+    case "unreadable":
+      return new Fault(
+        502,
+        reason,
+        `The AI answered, but ${name} could not read the answer. Your code was not changed. ` +
+          (wait
+            ? `The limit left no room for another try. ${again}`
+            : "Retry, or ask about less code."),
+      );
     case "refused": {
       const refusal = (ours ? e.info.refusal : undefined) ?? "the answer was not complete";
       return new Fault(
