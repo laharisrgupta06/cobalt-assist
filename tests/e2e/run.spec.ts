@@ -54,6 +54,48 @@ test.describe("execution", () => {
     expect(evidence.result).toMatchObject({ verdict: "pass", executionMode: "docker" });
   });
 
+  test("limits savings changes to accepted savings records below 1000", async ({ app }) => {
+    await app.open("banking");
+    await app.openFile(F);
+    await app.type(11, '\n              AND (ACCT-KIND NOT = "S" OR ACCT-BAL - TX-AMT >= 1000)');
+    await app.status.click();
+    const own = view(app, "Test your edits");
+    await own.getByLabel("Only the outputs I choose").check();
+    for (const field of ["OUT-BAL", "OUT-STATUS"])
+      await own.getByLabel(field, { exact: true }).check();
+    await own.getByLabel("Only for some records").check();
+    const add = app.button("Add condition", own);
+    for (const [index, [field, op, value]] of (
+      [
+        ["OUT-KIND", "=", "S"],
+        ["OUT-STATUS", "=", "ACCEPT"],
+        ["OUT-BAL", "<", "1000.00"],
+        ["OUT-BAL", ">=", "0"],
+      ] as const
+    ).entries()) {
+      if (index) await add.click();
+      const group = own.getByRole("group", { name: "Condition " + (index + 1) });
+      await group.getByLabel("Condition field").selectOption("STATEMENTS." + field);
+      await group.getByLabel("Condition comparison").selectOption(op);
+      await group.getByLabel("Condition value").fill(value);
+    }
+    await expect(add).toBeDisabled();
+    await app.button("Remove condition 4", own).click();
+    await expect(add).toBeEnabled();
+    await own.getByRole("checkbox", { name: /I have reviewed/ }).check();
+    await app.button("Test edits", own).click();
+    await expect(own).toContainText("Passed", { timeout: 45000 });
+    await expect(own).toContainText("ran in Docker");
+    await app.panel.getByRole("tab", { name: "Comparison" }).click();
+    const panel = app.panel.getByRole("tabpanel");
+    await expect(panel).toContainText("10 outputs compared · 8 unchanged · 2 expected");
+    for (const key of ["0003", "0009"]) {
+      const row = panel.getByRole("row").filter({ hasText: key });
+      await expect(row).toContainText("OUT-STATUS ACCEPT → REJECT");
+      await expect(row).toContainText("→ 2000.00");
+    }
+  });
+
   test("tests one program only, and says what was left out", async ({ app }) => {
     await app.open("payroll");
     await app.openFile("src/FORM16.cbl");

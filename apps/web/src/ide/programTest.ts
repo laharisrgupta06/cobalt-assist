@@ -14,13 +14,13 @@ export const listed = (x: readonly string[]) =>
 export const outputsOf = (catalogue: Catalogue, test: ProgramTest | undefined): Catalogue =>
   test ? catalogue.filter((d) => test.outputs.includes(d.name)) : catalogue;
 
-/** Drops the expected outputs, and the condition, that these outputs do not have. */
+/** Drops outputs and conditions outside the selected program’s datasets. */
 export function keepOutputs(x: Expectation, outputs: readonly string[]): Expectation {
   const has = (dataset: string) => outputs.includes(dataset);
   return {
     ...x,
     outputs: x.outputs.filter((o) => has(o.slice(0, o.indexOf(".")))),
-    where: x.where && has(x.where.dataset) ? x.where : null,
+    where: x.where.filter((p) => has(p.dataset)),
   };
 }
 

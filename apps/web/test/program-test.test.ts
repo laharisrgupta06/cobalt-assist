@@ -78,12 +78,12 @@ describe("choosing one program", () => {
     const x: Expectation = {
       kind: "some",
       outputs: ["PAYSLIPS.PAY-NET", "DEPTRPT.*", "FORM16OUT.F16-ID"],
-      where: { dataset: "FORM16OUT", field: "F16-ID", op: "=", value: "E1" },
+      where: [{ dataset: "FORM16OUT", field: "F16-ID", op: "=", value: "E1" }],
     };
     expect(keepOutputs(x, report.outputs)).toEqual({
       kind: "some",
       outputs: ["PAYSLIPS.PAY-NET", "DEPTRPT.*"],
-      where: null,
+      where: [],
     });
     expect(keepOutputs(x, form.outputs).where).toEqual(x.where);
   });

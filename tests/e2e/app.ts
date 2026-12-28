@@ -77,7 +77,7 @@ export class App {
   }
 
   async open(project: string, isolated = true) {
-    await this.page.goto(project === "payroll" ? "/" : `/?project=${project}`);
+    await this.page.goto(`/?project=${project}`);
     await expect(this.composer).toBeEnabled({ timeout: 20_000 });
     if (isolated) await expect(this.status).toHaveText("Isolated execution", { timeout: 30_000 });
   }

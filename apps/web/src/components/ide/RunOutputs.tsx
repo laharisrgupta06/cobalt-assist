@@ -117,11 +117,19 @@ export function InputsOutput({ r }: { r: Result }) {
 const CLS: Record<string, string> = {
   unchanged: "text-ink-3",
   expected: "text-ok",
-  unexpected: "text-hazard",
   "missing-expected": "text-hazard",
 };
 
-export function ComparisonOutput({ r }: { r: Result }) {
+export function ComparisonOutput({
+  r,
+  expectation,
+}: {
+  r: Result;
+  expectation?: ValidationRun["expectation"];
+}) {
+  const skipped = expectation === "none";
+  const label = (value: string) => (skipped && value === "unexpected" ? "changed" : value);
+  const tone = skipped ? "text-warn" : "text-hazard";
   const c = r.characterization;
   if (!c)
     return (
@@ -132,8 +140,8 @@ export function ComparisonOutput({ r }: { r: Result }) {
       <p className="text-xs text-ink-2">
         {c.counts.total} outputs compared · {c.counts.unchanged} unchanged · {c.counts.expected}{" "}
         expected ·{" "}
-        <span className={c.counts.unexpected ? "text-hazard" : ""}>
-          {c.counts.unexpected} unexpected
+        <span className={c.counts.unexpected ? tone : ""}>
+          {c.counts.unexpected} {label("unexpected")}
         </span>{" "}
         ·{" "}
         <span className={c.counts.missingExpected ? "text-hazard" : ""}>
@@ -146,7 +154,7 @@ export function ComparisonOutput({ r }: { r: Result }) {
           <section key={d.dataset}>
             <h4 className="text-xs font-semibold text-ink-2">
               {d.dataset} · {d.kind} · {d.counts.total} compared
-              {d.report ? ` · ${d.report.classification}` : ""}
+              {d.report ? ` · ${label(d.report.classification)}` : ""}
             </h4>
             {changed.length ? (
               <table className="mt-1 w-full text-xs">
@@ -161,8 +169,11 @@ export function ComparisonOutput({ r }: { r: Result }) {
                   {changed.slice(0, 200).map((x) => (
                     <tr key={x.key} className="border-t border-rule align-top">
                       <td className="py-0.5 pr-2 font-mono">{x.key}</td>
-                      <td className={`py-0.5 pr-2 ${CLS[x.classification] ?? ""}`}>
-                        {x.classification} ({x.status})
+                      <td
+                        className={`py-0.5 pr-2 ${x.classification === "unexpected" ? tone : (CLS[x.classification] ?? "")}`}
+                      >
+                        {label(x.classification)}
+                        {label(x.classification) !== x.status ? ` (${x.status})` : ""}
                       </td>
                       <td className="py-0.5 font-mono">
                         {x.classification === "missing-expected" && !x.diffs.length ? (
@@ -172,9 +183,7 @@ export function ComparisonOutput({ r }: { r: Result }) {
                         ) : null}
                         {x.diffs.map((f) => (
                           <div key={f.field}>
-                            <span
-                              className={x.unexpectedFields.includes(f.field) ? "text-hazard" : ""}
-                            >
+                            <span className={x.unexpectedFields.includes(f.field) ? tone : ""}>
                               {f.field}
                             </span>{" "}
                             {f.before ?? "null"} → {f.after ?? "null"}
@@ -217,7 +226,7 @@ export function runOutput(tab: string, run: ValidationRun | null, onOpen: Open):
     ) : tab === "tests" ? (
       <InputsOutput r={r} />
     ) : tab === "compare" ? (
-      <ComparisonOutput r={r} />
+      <ComparisonOutput r={r} expectation={run.expectation} />
     ) : null;
   return body ? (
     <>

@@ -77,7 +77,7 @@ export function ProposalValidation(p: Props) {
         )}
         {a ? (
           <>
-            <CheckBadges a={a} />
+            <CheckBadges a={a} expectation={run?.expectation} />
             {run ? <RanInBadge run={run} /> : null}
             <button type="button" className="text-accent hover:underline" onClick={p.onResults}>
               Show results

@@ -5,7 +5,9 @@ import { describe, expect, it } from "vitest";
 import { ProposalValidation } from "../src/components/ide/ProposalValidation";
 import { executionOf } from "../src/ide/execution";
 import { MAY_BE_INTENDED, MAY_BE_REMOVED, ruleChangeNote } from "../src/ide/ruleChange";
-import type { ValidationRun } from "../src/ide/useValidation";
+import { CheckBadges, VerdictBadge } from "../src/components/ide/VerdictBadge";
+import { ComparisonOutput } from "../src/components/ide/RunOutputs";
+import { storedRun, type ValidationRun } from "../src/ide/useValidation";
 
 interface Shape {
   verdict: string;
@@ -91,4 +93,35 @@ describe("rule change note", () => {
     expect(repaired).toContain(MAY_BE_REMOVED);
     expect(repaired).toContain("Accept validated change");
   });
+});
+
+describe("skipped rule presentation", () => {
+  it.each(["none", "nothing", "rule", undefined] as const)(
+    "keeps the verdict and raw counts with expectation %s",
+    (expectation) => {
+      const a = run({ verdict: "needs-review", unexpected: 2 }).assessment!;
+      const validation = {
+        ...a,
+        verification: { ...a.verification, regression: "failed" as const },
+      };
+      const saved = storedRun({ id: "P", summary: "Test", validation, expectation } as Parameters<
+        typeof storedRun
+      >[0])!;
+      const html = renderToStaticMarkup(
+        createElement(CheckBadges, { a: validation, expectation: saved.expectation }),
+      );
+      const comparison = renderToStaticMarkup(
+        createElement(ComparisonOutput, { r: a.result, expectation: saved.expectation }),
+      );
+      expect(renderToStaticMarkup(createElement(VerdictBadge, { run: saved }))).toContain(
+        "Needs review",
+      );
+      expect(html).toContain(
+        expectation === "none" ? "results changed: check them" : "regression: failed",
+      );
+      expect(comparison).toContain(expectation === "none" ? "2 changed" : "2 unexpected");
+      expect(comparison).toContain(expectation === "none" ? "text-warn" : "text-hazard");
+      expect(a.result.characterization?.counts.unexpected).toBe(2);
+    },
+  );
 });
