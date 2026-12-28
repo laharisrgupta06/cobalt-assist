@@ -1,11 +1,12 @@
 /**
- * Static safety check before running candidate COBOL code.
- * Blocks calls to OS/file-system routines, absolute ASSIGN paths, and dynamic CALLs introduced by a change.
+ * Static safety check before running COBOL code. A change to a reviewed sample may not add calls to OS or
+ * file-system routines, absolute ASSIGN paths or dynamic CALLs. Imported code is unreviewed throughout, so
+ * before a run all of it is checked, more strictly. The disposable container remains the real boundary.
  */
 import { mapResolver, preprocess, tokenize, type Origin, type Token } from "@cobalt/core";
 
 export interface DenylistFinding {
-  rule: "DENIED_CALL" | "DYNAMIC_CALL" | "ABSOLUTE_ASSIGN";
+  rule: "DENIED_CALL" | "UNKNOWN_CALL" | "DYNAMIC_CALL" | "ABSOLUTE_ASSIGN" | "UNREADABLE";
   message: string;
   origin: Origin;
 }
@@ -32,14 +33,35 @@ const DENIED_CALLS = new Set([
   "CBL_CREATE_FILE",
 ]);
 
+/** Library routines that only compute or wait. */
+const HARMLESS_CALLS = new Set([
+  "CBL_AND",
+  "CBL_EQ",
+  "CBL_IMP",
+  "CBL_NIMP",
+  "CBL_NOR",
+  "CBL_NOT",
+  "CBL_OC_NANOSLEEP",
+  "CBL_OR",
+  "CBL_TOLOWER",
+  "CBL_TOUPPER",
+  "CBL_XOR",
+  "C$JUSTIFY",
+  "C$NARG",
+  "C$PARAMSIZE",
+  "C$SLEEP",
+  "C$TOLOWER",
+  "C$TOUPPER",
+]);
+
 interface Scan {
   findings: DenylistFinding[];
-  dynamicCalls: Map<string, number>;
+  dynamicCalls: Map<string, Origin[]>;
 }
 
 function scanTokens(file: string, tokens: Token[]): Scan {
   const findings: DenylistFinding[] = [];
-  const dynamicCalls = new Map<string, number>();
+  const dynamicCalls = new Map<string, Origin[]>();
   tokens.forEach((t, i) => {
     const next = tokens[i + 1];
     if (t.upper === "CALL" && next) {
@@ -53,7 +75,7 @@ function scanTokens(file: string, tokens: Token[]): Scan {
         }
       } else if (next.kind === "word") {
         const k = `${file}:${next.upper}`;
-        dynamicCalls.set(k, (dynamicCalls.get(k) ?? 0) + 1);
+        dynamicCalls.set(k, [...(dynamicCalls.get(k) ?? []), t.origin]);
       }
     }
     if (t.upper === "ASSIGN") {
@@ -71,7 +93,9 @@ function scanTokens(file: string, tokens: Token[]): Scan {
 }
 
 function scanRepo(files: Record<string, string>): Scan {
-  const copybooks = Object.fromEntries(Object.entries(files).filter(([p]) => /\.(cpy|copy)$/i.test(p)));
+  const copybooks = Object.fromEntries(
+    Object.entries(files).filter(([p]) => /\.(cpy|copy)$/i.test(p)),
+  );
   const resolver = mapResolver(copybooks);
   const all: Scan = { findings: [], dynamicCalls: new Map() };
   for (const [path, content] of Object.entries(files)) {
@@ -94,15 +118,99 @@ export function checkCandidate(
   const cand = scanRepo(candidate);
   const base = scanRepo(baseline);
   const findings = [...cand.findings];
-  for (const [k, n] of cand.dynamicCalls) {
-    if (n > (base.dynamicCalls.get(k) ?? 0)) {
-      const [file, name] = k.split(":");
+  for (const [k, calls] of cand.dynamicCalls) {
+    if (calls.length > (base.dynamicCalls.get(k)?.length ?? 0)) {
       findings.push({
         rule: "DYNAMIC_CALL",
-        message: `new dynamic CALL ${name ?? ""} cannot be verified before execution`,
-        origin: { file: file ?? "", line: 0 },
+        message: `new dynamic CALL ${k.split(":")[1] ?? ""} cannot be verified before execution`,
+        origin: calls.at(-1)!,
       });
     }
   }
   return findings;
+}
+
+/** Only what an edit adds: the saved code of an import may already hold such a call. */
+export function checkAdded(
+  candidate: Record<string, string>,
+  saved: Record<string, string>,
+): DenylistFinding[] {
+  const known = checkCandidate(saved, saved).map((f) => f.message);
+  return checkCandidate(candidate, saved).filter((f) => {
+    const at = known.indexOf(f.message);
+    if (at >= 0) known.splice(at, 1);
+    return at < 0;
+  });
+}
+
+const FORMAT_CHANGE = />>\s*(SET\s+)?SOURCE|\$\s*SET\s+SOURCEFORMAT/i;
+
+/**
+ * Everything that must change before these files may run together: a program, all it calls and their
+ * copybooks. A literal CALL must name one of these programs, or a routine that only computes: GnuCOBOL would
+ * look for any other name in the operating system's own library.
+ */
+export function checkRun(files: Record<string, string>): DenylistFinding[] {
+  const findings: DenylistFinding[] = [];
+  const add = (rule: DenylistFinding["rule"], origin: Origin, message: string) => {
+    // A copybook is read once for every program that uses it.
+    if (!findings.some((f) => f.message === message && isSame(f.origin, origin)))
+      findings.push({ rule, message, origin });
+  };
+  for (const [file, text] of Object.entries(files))
+    text.split(/\r?\n/).forEach((line, i) => {
+      if (!/^.{6}[*/]/.test(line) && FORMAT_CHANGE.test(line))
+        add("UNREADABLE", { file, line: i + 1 }, "Only fixed-format source can be checked and run");
+    });
+  const resolver = mapResolver(
+    Object.fromEntries(Object.entries(files).filter(([p]) => /\.(cpy|copy)$/i.test(p))),
+  );
+  const programs = Object.entries(files)
+    .filter(([p]) => /\.(cbl|cob|cobol)$/i.test(p))
+    .map(([path, content]) => {
+      // DEBUGGING MODE turns debug lines into code.
+      const lines = preprocess(path, content, resolver).lines.map((l) =>
+        l.kind === "debug" ? { ...l, kind: "code" as const } : l,
+      );
+      return { path, tokens: tokenize(lines, { splitParens: true }) };
+    });
+  const names = new Set<string>();
+  for (const { tokens } of programs)
+    tokens.forEach((t, i) => {
+      if (t.kind !== "word" || t.upper !== "PROGRAM-ID") return;
+      const name = tokens[i + 1]?.kind === "period" ? tokens[i + 2] : tokens[i + 1];
+      if (name) names.add(name.text);
+    });
+  for (const { path, tokens } of programs) {
+    for (const f of scanTokens(path, tokens).findings)
+      add(f.rule, f.origin, f.message.replace(" in candidate code", ""));
+    tokens.forEach((t, i) => {
+      if (t.kind !== "word") return;
+      if (t.upper === "REPLACE")
+        add("UNREADABLE", t.origin, "A program that uses REPLACE cannot be checked and run yet");
+      const next = tokens[i + 1];
+      if (t.upper !== "CALL" || !next) return;
+      if (next.kind !== "string" || tokens[i + 2]?.upper === "&")
+        add(
+          "DYNAMIC_CALL",
+          t.origin,
+          `CALL ${next.text} chooses its program while running, so it cannot be checked first`,
+        );
+      else if (
+        !names.has(next.text) &&
+        !HARMLESS_CALLS.has(next.text) &&
+        !DENIED_CALLS.has(next.upper.toUpperCase())
+      )
+        add("UNKNOWN_CALL", t.origin, unknown(next.text, names));
+    });
+  }
+  return findings;
+}
+
+const isSame = (a: Origin, b: Origin) => a.file === b.file && a.line === b.line;
+function unknown(name: string, names: Set<string>): string {
+  const near = [...names].find((n) => n.toUpperCase() === name.toUpperCase());
+  return near
+    ? `CALL "${name}" does not match PROGRAM-ID ${near}: upper and lower case differ`
+    : `CALL "${name}" names no program in this project`;
 }
