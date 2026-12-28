@@ -176,6 +176,8 @@ async function generate(
       );
     }
   } else requireValid(!parent, "Use revise or repair for existing proposals");
+  if (action === "assertions")
+    m = { ...m, instruction: m.instruction.replace(/^\/policy\s+/i, "") };
   if (m.criteriaId) requireValid(edit, "Use criteriaId only with an edit");
   requireValid(!parent || !m.targets, "Cannot change approved targets");
   if (m.targets && !parent) {
@@ -219,15 +221,16 @@ async function generate(
   };
   const promptVersion =
     version + "." + digest([c.workspaceId, revision, s.cfg.LLM_BASE_URL, action]);
-  if (action === "edit" && asksForRule(s, m)) {
-    const card = await draftRule(s, c, m, signal, emit, {
+  if ((action === "edit" || action === "assertions") && asksForRule(s, m)) {
+    const call = {
       purpose: "assertions",
       preferred: process.env.AI_MODEL_ASSERTIONS ?? preferred,
       onEvent,
       maxAttempts,
       bypassCache: m.bypassCache,
       promptVersion,
-    });
+    };
+    const card = await draftRule(s, c, m, signal, emit, call, action);
     return note ? { ...card, warnings: [note, ...card.warnings] } : card;
   }
   const expectation: Expectation | undefined = parent

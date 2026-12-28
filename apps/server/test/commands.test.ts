@@ -1,9 +1,10 @@
-/** Typed commands: /generate asks for a file name, and none is spent half finished. */
+/** Typed commands: /generate asks for a file name, /policy settles a rule only, and none is spent half finished. */
 import { join } from "node:path";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import type { Answer } from "../src/ai/assistant.js";
 import { suggestName } from "../src/ai/commands.js";
+import { fields, inputFields } from "../src/ai/constrained.js";
 import { REPO_ROOT } from "../src/config.js";
 import { createApp, createServices } from "../src/index.js";
 import { FakeProvider, type Step } from "./fake-provider.js";
@@ -44,6 +45,7 @@ describe("a command that says too little", () => {
     ["/edit @src/WITHDRAW.cbl", { scope: [F] }, "Say what to change"],
     ["/generate", { filePath: F }, "Describe the new code"],
     ["/generate @copybooks/FEES.cpy", { newFiles: ["copybooks/FEES.cpy"] }, "Describe the new"],
+    ["/policy", { filePath: F }, "Describe the rule"],
     ["/explain", {}, "such as /explain @src/NAME.cbl"],
     ["/test", {}, "such as /test @src/NAME.cbl"],
     ["/impact", {}, "such as /impact @src/NAME.cbl"],
@@ -144,5 +146,82 @@ describe("/generate", () => {
     expect(name("a copybook named AUX")).toBe("copybooks/AUX2.cpy");
     expect(name("a copybook")).toBe("copybooks/NEWBOOK.cpy");
     expect(name("новую программу")).toBe("src/NEWPROG.cbl");
+  });
+});
+
+describe("/policy", () => {
+  const asked = "/policy Reject savings withdrawals that leave less than 1000.00 in ACCT-BAL";
+  async function rule() {
+    const { s } = await setup();
+    const id = (name: string) =>
+      [...fields(s), ...inputFields(s)].find((f) => f.field === name)!.id;
+    const check = { value: "", measure: "", oldRate: "", newRate: "" };
+    return {
+      text: JSON.stringify({
+        expects: "change",
+        clarification: "",
+        description: "Savings accounts keep at least 1000.00",
+        conditions: [{ field: id("OUT-BAL"), comparison: "<", value: "1000.00" }],
+        affected: [id("OUT-STATUS")],
+        checks: [{ ...check, output: id("OUT-STATUS"), operation: "equals", value: "REJECT" }],
+        examples: [],
+      }),
+    };
+  }
+
+  it("drafts the rule card and the business impact, and writes no code", async () => {
+    const t = await setup(await rule());
+    const a = await t.send(asked, { filePath: F });
+    expect(a).toMatchObject({
+      action: "assertions",
+      ruleDraft: {
+        expects: "rule",
+        policy: true,
+        // What a later click on "write the change" sends.
+        request: { instruction: asked.replace("/policy", "/edit"), filePath: F },
+      },
+    });
+    expect(a.proposal).toBeUndefined();
+    expect(a.ruleDraft!.criteria).toEqual(a.criteria);
+    expect(a.policyReview).toMatchObject({
+      reviewId: expect.any(String),
+      status: "review_required",
+    });
+    expect(t.fake.calls.map((c) => c.schema)).toEqual(["rule"]);
+    expect(t.fake.calls[0]!.req.messages.at(-1)!.content).not.toContain("/policy");
+    const [question, answer] = await t.saved();
+    expect(question!.text).toBe(asked);
+    expect(answer!.ruleDraft).toEqual(a.ruleDraft);
+  });
+
+  it("needs no COBOL field name: the card comes without the impact check", async () => {
+    const t = await setup(await rule());
+    const a = await t.send("/policy Refuse unusual zebras", { filePath: F });
+    expect(a.ruleDraft).toMatchObject({ expects: "rule", policy: true });
+    expect(a.policyReview).toBeUndefined();
+    expect(a.criteria).toBeUndefined();
+  });
+
+  it("saves the impact review of the drafted rule", async () => {
+    const t = await setup(await rule());
+    const { policyReview, criteria } = await t.send(asked, { filePath: F });
+    const decisions = policyReview!.potentiallyMissingFields.map((key) => ({
+      key,
+      accept: false,
+      reason: "Must not change",
+    }));
+    const { reviewId, roots } = policyReview!;
+    const body = { revision: t.revision, reviewId, query: { ids: roots }, criteria, decisions };
+    const { draftCriteria } = (
+      await t.api
+        .post(t.root + "/lineage/review")
+        .send(body)
+        .expect(200)
+    ).body as { draftCriteria: object };
+    await t.api
+      .post(t.root + "/criteria")
+      .send({ revision: t.revision, reviewId, confirmed: true, criteria: draftCriteria })
+      .expect(200);
+    expect((await t.saved()).at(-1)!.policyReview?.criteriaId).toBeTruthy();
   });
 });

@@ -52,6 +52,7 @@ export function route(m: MessageRequest, policies = true): Action {
     ["/test", "test"],
     ["/fix", "repair"],
     ["/refactor", "refactor"],
+    ["/policy", "assertions"],
   ]);
   if (command?.startsWith("/")) {
     const a = commands.get(command);
