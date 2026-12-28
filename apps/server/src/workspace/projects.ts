@@ -4,7 +4,9 @@ import { newSourceProblem } from "./source-paths.js";
 import { checkProgramTest } from "./program-test.js";
 import { confine } from "./paths.js";
 import { intelligence } from "../routes/intelligence.js";
-import { checkCandidate } from "../cobc/denylist.js";
+import { checkAdded, checkCandidate } from "../cobc/denylist.js";
+import type { CobcDiagnostic } from "../cobc/diagnostics.js";
+import type { CompileResult } from "../cobc/runner.js";
 import { compileProject, planBuild, runProgram } from "../cobc/standalone.js";
 import { Fault, requireValid } from "../ai/sessions.js";
 import { probe, inSandbox, supported, transient, RunnerError } from "../cobc/docker.js";
@@ -74,6 +76,20 @@ function summary(s: Services) {
     copybooks: books,
     diagnostics: a.diagnostics,
   };
+}
+
+const describe = (d: Pick<CobcDiagnostic, "file" | "line" | "message">) =>
+  [d.file, d.line, d.message].filter(Boolean).join(": ").slice(0, 180);
+
+/** Each error once: a copybook's error is reported for every program that uses it. */
+function errorsIn(results: CompileResult[]) {
+  const seen = new Map<string, Pick<CobcDiagnostic, "file" | "line" | "message">>();
+  for (const r of results.filter((x) => !x.ok)) {
+    const errors = r.diagnostics.filter((d) => d.severity === "error");
+    for (const d of errors.length ? errors : [{ file: r.executable, message: "rejected by cobc" }])
+      seen.set(describe(d), d);
+  }
+  return [...seen.values()];
 }
 
 function projectRouter(s: Services, store: Revisions, scenario?: string) {
@@ -216,7 +232,7 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
       const files = { ...baseline, ...changes };
       const denied = checkCandidate(files, baseline)[0];
       requireValid(!denied, denied?.message ?? "Unsafe edit");
-      if (!image || !supported(ws.manifest)) return "unchecked";
+      if (!image || !supported(ws.manifest)) return { compiled: "unchecked" };
       try {
         const results = await inSandbox(image, (box) => {
           signal.throwIfAborted();
@@ -230,20 +246,48 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
         });
         store.current(revision);
         const failed = results.find((r) => !r.ok);
-        if (!failed) return;
+        if (!failed) return { compiled: "ok" };
         const diagnostic = failed.diagnostics.find((d) => d.severity === "error");
-        if (!diagnostic) {
-          if (failed.timedOut || failed.exitCode !== 1) return "unchecked";
-          return "cobc rejected " + failed.executable;
-        }
-        return [diagnostic.file, diagnostic.line, diagnostic.message]
-          .filter(Boolean)
-          .join(": ")
-          .slice(0, 180);
+        if (diagnostic) return { compiled: "failed", detail: describe(diagnostic) };
+        if (failed.timedOut || failed.exitCode !== 1) return { compiled: "unchecked" };
+        return { compiled: "failed", detail: "cobc rejected " + failed.executable };
       } catch (error) {
         if (!(error instanceof RunnerError)) throw error;
         store.current(revision);
-        return "unchecked";
+        return { compiled: "unchecked" };
+      }
+    };
+  } else {
+    s.checkEdit = async (changes, signal) => {
+      store.current(revision);
+      const files = { ...sources, ...changes };
+      const denied = checkAdded(files, sources)[0];
+      requireValid(!denied, denied?.message ?? "Unsafe edit");
+      const unchecked = (why: string) =>
+        ({ compiled: "unchecked", detail: "Not compiled: " + why }) as const;
+      if (!image) return unchecked("the isolated runner is not set up.");
+      const changed = Object.keys(changes);
+      try {
+        const after = await compileProject(image, files, limits, changed, signal);
+        store.current(revision);
+        if (after.every((x) => x.ok)) return { compiled: "ok" };
+        if (after.some((x) => x.timedOut)) return unchecked("the compiler took too long.");
+        // Only a failure needs the second look: did the saved code fail in the same way?
+        const saved = errorsIn(await compileProject(image, sources, limits, changed, signal));
+        store.current(revision);
+        const known = saved.map((e) => e.file + ":" + e.message);
+        const fresh = errorsIn(after).find((e) => {
+          const at = known.indexOf(e.file + ":" + e.message);
+          if (at >= 0) known.splice(at, 1);
+          return at < 0;
+        });
+        return fresh
+          ? { compiled: "failed", detail: describe(fresh) }
+          : { compiled: "failed-before", detail: describe(saved[0]!) };
+      } catch (error) {
+        if (!(error instanceof RunnerError)) throw error;
+        store.current(revision);
+        return unchecked("the isolated runner did not answer.");
       }
     };
   }

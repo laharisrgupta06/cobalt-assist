@@ -105,8 +105,10 @@ describe("AI on an imported project", () => {
   it("suggests a change that is never compiled or run without Docker, and never accepted", async () => {
     const w = await imported([suggestion()]);
     const { body } = await w.send("/edit make it 2.5%", { scope: [interest] }).expect(200);
-    const { id, changes } = body.proposal;
+    const { id, changes, compiled, warnings } = body.proposal;
     expect(changes[interest]).toContain("ACCT-BAL * 1.025");
+    expect(compiled).toBe("unchecked");
+    expect(warnings[0]).toBe("Not compiled: the isolated runner is not set up.");
 
     const proposal = `${w.v1}/proposals/${id}`;
     for (let i = 0; i < 2; i++) {
@@ -144,6 +146,13 @@ describe("AI on an imported project", () => {
     expect(existsSync(join(w.cfg.COBALT_HOME, "projects/runs"))).toBe(false);
     const { modified } = (await w.api.get(w.project + "/workspace").expect(200)).body;
     expect(modified).toBe(false);
+  });
+
+  it("refuses an edit that adds a system call, whether or not Docker is there", async () => {
+    const unsafe = suggestion(rate, rate + '\n               CALL "SYSTEM" USING "id"');
+    const w = await imported([unsafe, unsafe, unsafe]);
+    const { body } = await w.send("/edit make it 2.5%", { scope: [interest] }).expect(422);
+    expect(body.error).toContain('CALL "SYSTEM" is not allowed');
   });
 
   it("explains that a policy has no outputs to check, without asking the AI", async () => {

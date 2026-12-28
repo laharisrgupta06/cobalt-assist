@@ -223,6 +223,50 @@ describe.skipIf(!image)("an imported project in Docker", () => {
     ]);
   }, 60_000);
 
+  const edit = (file: string, line: string, replacement: string, at: number): Step => ({
+    text: JSON.stringify({
+      summary: "Changed.",
+      warnings: [],
+      assumptions: [],
+      edits: [
+        { file, startLine: at, endLine: at, originalText: line, replacement, explanation: "x" },
+      ],
+    }),
+  });
+  it("compiles an AI edit, and does not blame it for an error that was already there", async () => {
+    const line = '           DISPLAY "Hello from a new project".';
+    const ask = async (files: Record<string, string>, replacement: string) => {
+      const p = await project(files, [edit("HELLO.COB", line, replacement, 4)]);
+      const v1 = `${p.root}/ai/v1/workspaces/${p.ready.workspaceId}/conversations`;
+      const { id } = (await p.api.post(v1).send({ revision: p.revision }).expect(201)).body;
+      const { body } = await p.api.post(`${v1}/${id}/messages`).send({
+        revision: p.revision,
+        provider: "fake",
+        instruction: "/edit Say goodbye",
+        filePath: "HELLO.COB",
+      });
+      return body;
+    };
+    const good = await ask({ "HELLO.COB": hello }, '           DISPLAY "Goodbye".');
+    expect(good.proposal).toMatchObject({ compiled: "ok" });
+    const bad = await ask({ "HELLO.COB": hello }, '           DISPLAI "Goodbye".');
+    expect(bad.proposal).toMatchObject({ compiled: "failed" });
+    expect(bad.proposal.warnings[0]).toMatch(/^Does not compile: HELLO\.COB: 4: /);
+    const old = await ask(
+      {
+        "HELLO.COB": hello.replace(
+          "           STOP RUN.",
+          "           ADD 1 TO NOWHERE.\n           STOP RUN.",
+        ),
+      },
+      '           DISPLAY "Goodbye".',
+    );
+    expect(old.proposal).toMatchObject({ compiled: "failed-before" });
+    expect(old.proposal.warnings[0]).toMatch(
+      /^The saved code already does not compile: HELLO\.COB: 5: /,
+    );
+  }, 90_000);
+
   it("leaves no container behind", async () => {
     const p = await project({ "HELLO.COB": hello });
     const running = () =>

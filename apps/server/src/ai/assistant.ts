@@ -447,13 +447,19 @@ async function generate(
       abort = () => reject(signal.reason);
       signal.addEventListener("abort", abort, { once: true });
     });
-    const problem = await Promise.race([s.checkEdit(proposal.changes, signal), cancelled]).finally(
-      () => signal.removeEventListener("abort", abort),
-    );
-    if (problem === "unchecked") {
-      proposal.warnings.unshift("Docker compilation unverified. Validate before approval.");
-    } else if (problem) {
-      const reason = "Does not compile: " + problem;
+    const { compiled, detail } = await Promise.race([
+      s.checkEdit(proposal.changes, signal),
+      cancelled,
+    ]).finally(() => signal.removeEventListener("abort", abort));
+    proposal.compiled = compiled;
+    if (compiled === "unchecked") {
+      proposal.warnings.unshift(
+        detail ?? "Docker compilation unverified. Validate before approval.",
+      );
+    } else if (compiled === "failed-before") {
+      proposal.warnings.unshift("The saved code already does not compile: " + detail);
+    } else if (compiled === "failed") {
+      const reason = "Does not compile: " + detail;
       proposal.warnings.unshift(reason);
       return reason;
     }
