@@ -39,6 +39,10 @@ import {
 import { cobol } from "./language.js";
 import type { ChatMessage } from "./provider.js";
 import { LlmUnavailableError } from "./llm.js";
+import { asksForRule, draftRule, type Expectation } from "./rule-draft.js";
+import { schema } from "./wire-schema.js";
+
+export { schema };
 
 export type Answer = Turn & {
   timings?: Trace;
@@ -49,74 +53,6 @@ export type Answer = Turn & {
   impact?: ReturnType<typeof impactSummary>;
 };
 export type Emit = <K extends EventName>(event: K, data: StreamPayloads[K]) => void;
-export function schema(
-  name: string,
-  zod: z.ZodType,
-  catalogue?: ReturnType<typeof outputCatalogue>,
-  limits?: ReturnType<typeof allowed>,
-) {
-  const schema = z.toJSONSchema(zod, {
-    target: "draft-7",
-    override: ({ jsonSchema }) => {
-      // Keep wire schemas portable. Zod still enforces all bounds and patterns locally.
-      for (const key of [
-        "minimum",
-        "maximum",
-        "exclusiveMinimum",
-        "exclusiveMaximum",
-        "minItems",
-        "maxItems",
-        "minLength",
-        "maxLength",
-        "pattern",
-      ])
-        delete jsonSchema[key];
-      if (jsonSchema.const !== undefined) {
-        jsonSchema.enum = [jsonSchema.const];
-        delete jsonSchema.const;
-      }
-      if (jsonSchema.oneOf) {
-        jsonSchema.anyOf = jsonSchema.oneOf;
-        delete jsonSchema.oneOf;
-      }
-    },
-  });
-  delete schema.$schema;
-  if (catalogue?.length) {
-    const datasets = catalogue.map((d) => d.name);
-    const fields = [...new Set(catalogue.flatMap((d) => d.fields.map((f) => f.name)))];
-    function constrain(node: unknown) {
-      if (!node || typeof node !== "object") return;
-      const obj = node as { properties?: Record<string, { enum?: string[] }> };
-      if (obj.properties?.dataset) obj.properties.dataset.enum = datasets;
-      if (obj.properties?.field && fields.length) obj.properties.field.enum = fields;
-      for (const child of Object.values(node)) constrain(child);
-    }
-    constrain(schema);
-  }
-  if (limits) {
-    const edit = (
-      schema.properties?.edits as {
-        items?: { properties?: Record<string, { enum?: Array<string | number> }> };
-      }
-    )?.items?.properties;
-    if (edit?.file) edit.file.enum = [...new Set([...limits.scope, ...limits.newFiles])];
-    const r = limits.selection;
-    if (
-      edit?.startLine &&
-      edit.endLine &&
-      r &&
-      limits.scope.length === 1 &&
-      limits.scope[0] === limits.filePath &&
-      !limits.newFiles.length &&
-      r.startLine === r.endLine
-    ) {
-      edit.startLine.enum = [r.startLine, r.startLine + 1];
-      edit.endLine.enum = [r.startLine - 1, r.startLine];
-    }
-  }
-  return { name, schema };
-}
 export async function respond(...args: Parameters<typeof generate>): Promise<Answer> {
   const timing = newTrace(),
     start = performance.now();
@@ -198,6 +134,36 @@ async function generate(
   const ranges =
     parent?.targets ?? (!parent ? m.targets : undefined) ?? (selected ? [selected] : []);
   const ts = targets(s.repo.analysis.files, ranges, revision);
+  const preferred =
+    process.env["AI_MODEL_" + action.toUpperCase()] ??
+    (edit || action === "assertions" ? "openai/gpt-oss-120b" : "openai/gpt-oss-20b");
+  const onEvent = (e: import("./llm.js").LlmEvent) => {
+    if (e.type === "waiting") emit("waiting_for_rate_limit", { model: e.model, waitMs: e.waitMs });
+  };
+  const promptVersion =
+    version + "." + digest([c.workspaceId, revision, s.cfg.LLM_BASE_URL, action]);
+  if (action === "edit" && asksForRule(s, m))
+    return draftRule(s, c, m, signal, emit, {
+      purpose: "assertions",
+      preferred: process.env.AI_MODEL_ASSERTIONS ?? preferred,
+      onEvent,
+      maxAttempts,
+      bypassCache: m.bypassCache,
+      promptVersion,
+    });
+  const expectation: Expectation | undefined = parent
+    ? parent.expectation
+    : action === "refactor"
+      ? "nothing"
+      : m.criteriaId
+        ? "rule"
+        : m.expectation === "ask"
+          ? undefined
+          : m.expectation;
+  const propose = (body: unknown): ProposalV1 => ({
+    ...draft(s, c.id, m, criteria, body, parent, repair),
+    ...(expectation ? { expectation } : {}),
+  });
   const fs = action === "assertions" ? fields(s) : [];
   const originals = action === "assertions" ? inputFields(s) : [];
   const compact = s.llm.providerId === "groq" || process.env.COBALT_COMPACT === "1";
@@ -413,16 +379,11 @@ async function generate(
   };
   const opts = {
     purpose: action,
-    preferred:
-      process.env["AI_MODEL_" + action.toUpperCase()] ??
-      (edit || action === "assertions" ? "openai/gpt-oss-120b" : "openai/gpt-oss-20b"),
-    onEvent: (e: import("./llm.js").LlmEvent) => {
-      if (e.type === "waiting")
-        emit("waiting_for_rate_limit", { model: e.model, waitMs: e.waitMs });
-    },
+    preferred,
+    onEvent,
     maxAttempts,
     bypassCache: m.bypassCache,
-    promptVersion: version + "." + digest([c.workspaceId, revision, s.cfg.LLM_BASE_URL, action]),
+    promptVersion,
   };
   if (policy) {
     const zod = policyZ(fs, originals);
@@ -471,7 +432,7 @@ async function generate(
     const { value, meta } = await s.llm.json(
       req,
       measure("schema", () => schema("literal", literal.schema)),
-      (x) => draft(s, c.id, m, criteria, literal.resolve(x), parent, repair),
+      (x) => propose(literal.resolve(x)),
       opts,
       preflight,
     );
@@ -501,7 +462,7 @@ async function generate(
           }
         }
         return {
-          proposal: draft(s, c.id, m, criteria, body, parent, repair),
+          proposal: propose(body),
           reason: undefined,
         };
       },
@@ -544,7 +505,7 @@ async function generate(
     const { value, meta } = await s.llm.json(
       req,
       schema("edits", editsZ, undefined, limits),
-      (x) => draft(s, c.id, m, criteria, x, parent, repair),
+      propose,
       opts,
       preflight,
     );
