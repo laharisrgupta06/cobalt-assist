@@ -13,7 +13,7 @@ import { FakeProvider, type Step } from "../../apps/server/test/fake-provider.js
 
 /** What a test asks for, as JSON. `waitMs` delays a reply, so that a request can be stopped. */
 export type Scripted =
-  { text: string; waitMs?: number } | { fail: "rate_limit" | "network" | "auth" };
+  { text: string; waitMs?: number } | { fail: "rate_limit" | "network" | "auth"; retryMs?: number };
 export interface Setup {
   /** ready: the configured image. missing: a well-formed ID that does not exist. off: not configured. */
   runner?: "ready" | "missing" | "off";
@@ -65,6 +65,7 @@ function start(setup: Setup): RequestListener {
     {
       ...base,
       GROQ_API_KEY: undefined,
+      OPENROUTER_API_KEY: undefined,
       LLM_API_KEY: undefined,
       LLM_MODELS: ["scripted-model"],
       LLM_TPM_BUDGET: 1_000_000,
@@ -90,7 +91,9 @@ async function body(q: IncomingMessage): Promise<unknown> {
   return text ? JSON.parse(text) : {};
 }
 const step = (s: Scripted): Step & { waitMs?: number } =>
-  "fail" in s ? { error: new ProviderError(s.fail, "scripted " + s.fail, undefined, 60_000) } : s;
+  "fail" in s
+    ? { error: new ProviderError(s.fail, "scripted " + s.fail, undefined, s.retryMs ?? 60_000) }
+    : s;
 
 async function control(name: string, q: IncomingMessage): Promise<unknown> {
   const data = await body(q);

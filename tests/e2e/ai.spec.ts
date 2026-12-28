@@ -159,10 +159,17 @@ test.describe("conversations", () => {
     await app.openFile(F);
     await app.script({ fail: "auth" });
     await app.ask("/explain now");
-    await expect(app.chat.getByRole("alert")).toContainText(
-      "The AI model is unavailable right now.",
-    );
+    const alert = app.chat.getByRole("alert");
+    await expect(alert).toContainText("The AI key was rejected.");
+    await expect(alert).toContainText("from .env. Check it, then restart the server.");
     await expect(app.button("Retry")).toBeEnabled();
+  });
+  test("a used-up limit says when to try again", async ({ app }) => {
+    await app.open("banking");
+    await app.openFile(F);
+    await app.script({ fail: "rate_limit", retryMs: 7_200_000 });
+    await app.ask("/explain now");
+    await expect(app.chat.getByRole("alert")).toContainText("Try again in 2 hours.");
   });
   test("a reply outside the file it was given is refused", async ({ app }) => {
     const bad = JSON.parse(reply(m1)) as { edits: { file: string }[] };
@@ -170,7 +177,9 @@ test.describe("conversations", () => {
     await app.open("banking");
     await app.openFile(F);
     await app.askEdit("/edit " + TEAM_PROMPT, Array<string>(6).fill(JSON.stringify(bad)));
-    await expect(app.chat.getByRole("alert")).toContainText("failed the server's checks");
+    await expect(app.chat.getByRole("alert")).toContainText(
+      "The AI answered, but the change was refused:",
+    );
     await expect(app.proposal).toHaveCount(0);
   });
 });
