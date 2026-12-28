@@ -533,6 +533,60 @@ export const edit = (id: string): Edit => {
   return e;
 };
 
+type Listed = { name: string; report: boolean; fields: { name: string }[] }[];
+/**
+ * An agreed policy as the model's reply to /policy. The model names each field by its place in the lists that
+ * the server sends: F for outputs, I for inputs.
+ */
+export function policyReply(e: Edit, { catalogue }: { catalogue: Listed }): string {
+  const { intent, rules, examples } = e.policy!.criteria as {
+    intent: {
+      description: string;
+      scope: Scope;
+      expectChange: { dataset: string; fields: string[] }[];
+    };
+    rules: { dataset: string; field: string; mode: string; expression: string[] }[];
+    examples: string[];
+  };
+  const all = catalogue.flatMap((d) =>
+    d.report ? [d.name + ".*"] : d.fields.map((f) => `${d.name}.${f.name}`),
+  );
+  const id = (dataset: string, field: string) => {
+    const at = all.indexOf(`${dataset}.${field}`);
+    if (at < 0) throw new Error(`No output ${dataset}.${field}`);
+    return "F" + (at + 1);
+  };
+  const blank = { value: "", measure: "", oldRate: "", newRate: "" };
+  return JSON.stringify({
+    expects: "change",
+    clarification: "",
+    description: intent.description,
+    conditions: intent.scope.map((p) => ({
+      field: id(p.dataset, p.field),
+      comparison: p.op,
+      value: p.value,
+    })),
+    affected: intent.expectChange.flatMap((x) => x.fields.map((f) => id(x.dataset, f))),
+    checks: rules.map(({ dataset, field, mode, expression: [first = "", limit = ""] }) => {
+      const output = id(dataset, field);
+      if (mode === "value") return { ...blank, output, operation: "equals", value: first };
+      const [, from = "", name = ""] = first.split(":");
+      // The one policy that adds a share of an amount is the new 35% slab above the 30% one.
+      return first.startsWith("before:")
+        ? {
+            output,
+            operation: "marginal",
+            value: limit,
+            measure: id(from, name),
+            oldRate: "0.30",
+            newRate: "0.35",
+          }
+        : { ...blank, output, operation: "conditional_delta", value: first };
+    }),
+    examples,
+  });
+}
+
 /** The edit as the reply the model would give: anchored to the original lines. */
 export function reply(e: Edit): string {
   return JSON.stringify({

@@ -1,5 +1,5 @@
 /** Every scripted edit, from the prompt to the results of a real run in Docker. */
-import { edit, EDITS, reply, TEAM_PROMPT, WRONG, type Edit } from "./edits.js";
+import { edit, EDITS, policyReply, reply, TEAM_PROMPT, WRONG, type Edit } from "./edits.js";
 import { expect, test, type App } from "./app.js";
 
 async function propose(app: App, e: Edit) {
@@ -36,8 +36,8 @@ test.describe("asked with /edit, without a rule", () => {
 async function proposeWithPolicy(app: App, e: Edit) {
   await app.open(e.project);
   await app.openFile(e.file);
-  await app.script({ text: JSON.stringify(e.policy!.criteria) }, { text: reply(e) });
-  // The policy must name the COBOL field that drives it.
+  await app.script({ text: policyReply(e, await app.lists(e.project)) }, { text: reply(e) });
+  // The impact review needs the COBOL field that drives the policy.
   const field = e.project === "banking" ? "ACCT-BAL" : "SLAB-RATE";
   await app.ask(`/policy ${field}: ${e.title}`);
   await app.button("Review business impact").click();
@@ -122,10 +122,14 @@ test("H3 saves its new copybook when accepted", async ({ app }) => {
   expect(((await r.json()) as { content: string }).content).toContain("SAVINGS-MINIMUM");
 });
 
-test("a policy request without a COBOL field asks which one, and calls no AI", async ({ app }) => {
+test("a policy request without a COBOL field gets its rule, without the impact review", async ({
+  app,
+}) => {
   await app.open("banking");
   await app.openFile("src/WITHDRAW.cbl");
+  await app.script({ text: policyReply(edit("M1"), await app.lists("banking")) });
   await app.ask("/policy " + TEAM_PROMPT);
-  await expect(app.chat).toContainText("Which field should drive this policy?");
-  expect(await app.aiCalls()).toBe(0);
+  await expect(app.policyCard).toBeVisible();
+  await expect(app.button("Review business impact")).toHaveCount(0);
+  await expect(app.button("Confirm this rule", app.policyCard)).toBeEnabled();
 });

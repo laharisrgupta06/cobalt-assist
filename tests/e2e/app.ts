@@ -123,6 +123,17 @@ export class App {
   get ruleCard() {
     return this.page.getByRole("region", { name: "What should this edit change?" });
   }
+  /** The same card for a rule asked for with /policy. */
+  get policyCard() {
+    return this.page.getByRole("region", { name: "What is the business rule?" });
+  }
+  /** The outputs and inputs that the server offers for rules. */
+  async lists(project: string) {
+    const r = await this.page.request.get(`/api/projects/${project}/ai/v1/status`);
+    return (await r.json()) as {
+      catalogue: { name: string; report: boolean; fields: { name: string }[] }[];
+    };
+  }
   /** Asks for an edit whose rule card is answered with `choice`; `replies` are what the AI then writes. */
   async askEdit(text: string, replies: string[], choice = "Skip") {
     await this.script(...[CHANGES_NOTHING, ...replies].map((text) => ({ text })));
