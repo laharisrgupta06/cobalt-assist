@@ -44,6 +44,7 @@ const ERRORS: Record<string, string> = {
   bad_key: "The AI key was rejected.",
   no_credit: "The AI account has no credit left.",
   rate_limit: "The AI limit is used up.",
+  host_busy: "The AI model is busy.",
   too_large: "This is too much code for one request.",
   unreachable: "The AI service can't be reached.",
   service_down: "The AI service has a problem.",

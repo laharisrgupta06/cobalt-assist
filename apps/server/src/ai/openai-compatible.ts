@@ -101,6 +101,9 @@ export function toProviderError(err: unknown): ProviderError {
     const retry = retryAfter(err.headers);
     const d = sanitized({ ...err, message: err.message, status });
     const about = metadata(err);
+    // The host's capacity for everyone's free requests is full. The account's own limit is not reached.
+    if (status === 429 && String(about.limit_source).startsWith("upstream_provider"))
+      d.category = "host_busy";
     const declined = /^(content_policy_violation|refusal)$/.test(String(about.error_type));
     const kind =
       status === 429

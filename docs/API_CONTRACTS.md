@@ -195,6 +195,7 @@ These codes replace `unavailable`. They come as an error response, or as the `er
 | --- | --- | --- |
 | `not_configured`, `bad_key`, `no_credit` | 503 | The key is missing or rejected, or its spending limit is reached |
 | `rate_limit` | 503 | The limit is used up for longer than the server waits. `error` says when it ends |
+| `host_busy` | 503 | The model's host has no room for free requests right now. The account's own limit is not used up |
 | `too_large` | 413 | The request does not fit, however long you wait |
 | `invalid_output` | 422 | The server's checks refused the answer. `error` starts with the exact reason, also when a limit stopped the second try |
 | `unreachable`, `service_down` | 503 | No connection, or the service failed. The model rests briefly and is not switched off |

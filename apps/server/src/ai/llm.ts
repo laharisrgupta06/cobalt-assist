@@ -49,6 +49,7 @@ export type FailureReason =
   | "bad_key"
   | "no_credit"
   | "rate_limit"
+  | "host_busy"
   | "too_large"
   | "refused"
   | "unreachable"
@@ -78,7 +79,7 @@ export function failureReason(e: ProviderError): FailureReason {
     case "no_credit":
       return "no_credit";
     case "rate_limit":
-      return "rate_limit";
+      return category === "host_busy" ? "host_busy" : "rate_limit";
     case "invalid_output":
       return "refused";
     case "network":
@@ -216,7 +217,9 @@ export class LlmService {
       refusal
         ? new LlmUnavailableError("Invalid model response: " + refusal, "refused", {
             refusal,
-            ...(reason === "rate_limit" && retryAfterMs ? { retryAfterMs } : {}),
+            ...((reason === "rate_limit" || reason === "host_busy") && retryAfterMs
+              ? { retryAfterMs }
+              : {}),
           })
         : new LlmUnavailableError(message, reason, {
             ...(retryAfterMs ? { retryAfterMs } : {}),

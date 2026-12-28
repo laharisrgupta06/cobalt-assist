@@ -94,6 +94,13 @@ describe("limits", () => {
     expect(r.code).toBe("rate_limit");
     expect(r.error).toMatch(/^Try again in (79|80) seconds\.$/);
   });
+  it("does not blame the account when the model's host is full (seen live from GLM-5.3)", async () => {
+    const full = { limit_source: "upstream_provider_shared_pool", provider_name: "Decart" };
+    queue = [error(429, "Provider returned error", full, { "retry-after": "80" })];
+    const r = await (await setup())();
+    expect(r.code).toBe("host_busy");
+    expect(r.error).toContain("Your own limit is not used up. Try again in");
+  });
   it("keeps the reason for a refusal when a limit stops the second try", async () => {
     queue = [answer("not json"), error(429, "slow down", {}, { "retry-after": "300" })];
     const r = await (await setup({ LLM_MODELS: ["z-ai/glm-5.3:free", "b"] }))("/edit Reject all");

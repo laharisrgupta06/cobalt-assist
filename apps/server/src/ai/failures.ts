@@ -55,6 +55,12 @@ export function aiFailure(e: LlmUnavailableError | ProviderError, cfg: Config): 
       );
     case "rate_limit":
       return new Fault(503, reason, again);
+    case "host_busy":
+      return new Fault(
+        503,
+        reason,
+        `Too many people are using this model on ${name}. Your own limit is not used up. ${again} If it stays busy, switch LLM_PROVIDER in .env.`,
+      );
     case "too_large":
       return new Fault(413, reason, "Select a smaller part of the code, or name fewer files.");
     case "refused": {
