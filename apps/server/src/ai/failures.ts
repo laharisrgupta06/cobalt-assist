@@ -1,5 +1,6 @@
 /** Says why the AI gave no usable answer and what to do next. Never includes keys, prompts or raw errors. */
 import type { Config } from "../config.js";
+import type { Trace } from "./diagnostics.js";
 import { failureReason, LlmUnavailableError, type FailureReason } from "./llm.js";
 import type { ProviderError } from "./provider.js";
 import { PROVIDERS } from "./providers.js";
@@ -22,6 +23,21 @@ const sentence = (text: string) =>
     .trim()
     .replace(/^[a-z]/, (c) => c.toUpperCase())
     .replace(/[.\s]*$/, ".");
+
+/**
+ * One line for the server's log about a request that reached a model and failed: each try with its model and
+ * the service's own codes. Never keys, prompts, code, answers or the text of an error.
+ */
+export function failureLine(e: unknown, code: string): string | undefined {
+  const tries = (e as { timings?: Trace } | undefined)?.timings?.attempts;
+  if (!tries?.length) return;
+  const said = tries.map((t) =>
+    [t.model, t.category ?? "ok", t.status, t.code, t.requestId && "request " + String(t.requestId)]
+      .filter(Boolean)
+      .join(" "),
+  );
+  return `${new Date().toISOString()} AI ${String(tries[0]!.purpose)} failed (${code}): ${said.join(", then ")}`;
+}
 
 export function aiFailure(e: LlmUnavailableError | ProviderError, cfg: Config): Fault {
   const known = PROVIDERS[cfg.LLM_PROVIDER];

@@ -38,7 +38,7 @@ import {
 import { draft, type ProposalV1 } from "../ai/drafts.js";
 import { inputCatalogue, outputCatalogue } from "../ai/tasks/change.js";
 import { LlmUnavailableError } from "../ai/llm.js";
-import { aiFailure } from "../ai/failures.js";
+import { aiFailure, failureLine } from "../ai/failures.js";
 import { ProviderError } from "../ai/provider.js";
 import { cobol } from "../ai/language.js";
 import type { Services } from "../services.js";
@@ -213,6 +213,8 @@ export function intelligence(
       else res.json(answer);
     } catch (e) {
       const err = control.signal.aborted ? new Fault(409, "cancelled", "Cancelled") : failure(e, s);
+      const line = failureLine(e, err.code);
+      if (line && !control.signal.aborted) s.log?.(line);
       if (!stream) throw err;
       emit(err.code === "cancelled" ? "cancelled" : "error", {
         code: err.code,

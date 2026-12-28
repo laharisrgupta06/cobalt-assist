@@ -19,6 +19,8 @@ export interface Services extends AiDeps {
   /** Installed only for bundled projects. A diagnostic is recoverable, a safety refusal is not. */
   checkEdit?: (changes: Record<string, string>, signal: AbortSignal) => Promise<string | undefined>;
   proposals: Map<string, Proposal>;
+  /** Receives one line for each AI request that failed. */
+  log?: (line: string) => void;
 }
 
 export function createServices(
