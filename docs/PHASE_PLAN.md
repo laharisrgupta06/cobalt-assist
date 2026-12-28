@@ -81,7 +81,7 @@ These let both people work without waiting. Change one only after telling the ot
 
 ### Sushant: branch `phase1/rule-card`
 
-- [ ] **Draft the rule first.** When someone types `/edit`, the AI drafts what should change before writing any code. The chat shows a card that can be corrected:
+- [x] **Draft the rule first.** When someone types `/edit`, the AI drafts what should change before writing any code. The chat shows a card that can be corrected:
 
   | On the card     | Example: savings minimum balance                                |
   | --------------- | --------------------------------------------------------------- |
@@ -90,11 +90,11 @@ These let both people work without waiting. Change one only after telling the ot
   | What may change | Status and balance, nothing else                                |
   | Checks          | Status becomes REJECT. Balance goes back to the opening balance |
 
-- [ ] **Three buttons.** **Confirm and write the change** saves the rule through the existing `/criteria` route and sends its `criteriaId` with the edit. **Nothing should change** is for renames and similar edits. **Skip** continues with no rule, and a run with changed results then can't pass.
-- [ ] **Several conditions and checks.** `ai/constrained.ts` allows one condition today. Allow up to four, all of which must match, and several checks.
-- [ ] **Text checks.** `packages/core/src/testing/assertions.ts` compares only numbers, so "status becomes REJECT" is refused. Add exact text comparison.
-- [ ] **Input fields.** Let rules read input records with the same key, such as `ACCT-BAL` (opening balance) and `TX-KIND` (transaction type). The output holds neither, so without this a deposit that leaves under 1,000 would match the rule.
-- [ ] Set `proposal.expectation`. `/refactor` is always `"nothing"` and shows no card.
+- [x] **Three buttons.** **Confirm and write the change** saves the rule through the existing `/criteria` route and sends its `criteriaId` with the edit. **Nothing should change** is for renames and similar edits. **Skip** continues with no rule, and a run with changed results then can't pass.
+- [x] **Several conditions and checks.** `ai/constrained.ts` allows one condition today. Allow up to four, all of which must match, and several checks.
+- [x] **Text checks.** `packages/core/src/testing/assertions.ts` compares only numbers, so "status becomes REJECT" is refused. Add exact text comparison.
+- [x] **Input fields.** Let rules read input records with the same key, such as `ACCT-BAL` (opening balance) and `TX-KIND` (transaction type). The output holds neither, so without this a deposit that leaves under 1,000 would match the rule.
+- [x] Set `proposal.expectation`. `/refactor` is always `"nothing"` and shows no card.
 
 What counts as expected must come from the confirmed rule, never from what the AI's code did.
 
@@ -105,9 +105,9 @@ What counts as expected must come from the confirmed rule, never from what the A
 
 ### Done when (prepared AI replies, real Docker runs)
 
-- [ ] The savings rule passes. Records 0003 and 0009 are expected, with status REJECT and balance 2,000.00. The other 8 don't change.
-- [ ] These all fail: code that uses 1,500, code that also covers current accounts, and code that rejects but still takes the money.
-- [ ] A rename that changes a result fails.
+- [x] The savings rule passes. Records 0003 and 0009 are expected, with status REJECT and balance 2,000.00. The other 8 don't change.
+- [x] These all fail: code that uses 1,500, code that also covers current accounts, and code that rejects but still takes the money.
+- [x] A rename that changes a result fails.
 - [ ] The same three or four conditions work in **Test your edits**.
 
 ## Phase 2: foundations
