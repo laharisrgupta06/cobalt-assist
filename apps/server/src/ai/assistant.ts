@@ -4,6 +4,8 @@ import { newTrace, traces, measure, type Trace } from "./diagnostics.js";
 import {
   fields,
   assignmentEvidence,
+  inputFields,
+  literals,
   policyZ,
   compilePolicy,
   targets,
@@ -197,6 +199,7 @@ async function generate(
     parent?.targets ?? (!parent ? m.targets : undefined) ?? (selected ? [selected] : []);
   const ts = targets(s.repo.analysis.files, ranges, revision);
   const fs = action === "assertions" ? fields(s) : [];
+  const originals = action === "assertions" ? inputFields(s) : [];
   const compact = s.llm.providerId === "groq" || process.env.COBALT_COMPACT === "1";
   const constrained = (compact || !!parent?.targets || !!m.targets) && ts.length > 0;
   const literal =
@@ -231,7 +234,7 @@ async function generate(
       ? Math.min(
           s.cfg.LLM_MAX_OUTPUT_PROPOSE,
           policy
-            ? 1450
+            ? 1900
             : literal || (constrained && ts.length === 1 && ts[0]!.startLine === ts[0]!.endLine)
               ? 950
               : repair && constrained
@@ -287,8 +290,9 @@ async function generate(
         assignmentEvidence: assignments,
         potentialOutputs: impact ? hints(impact, fs) : undefined,
         reverseLineage: repair && parent && idx ? repairHints(idx, parent) : undefined,
+        literals: policy ? literals(s.repo.analysis.files, [...fs, ...originals]) : undefined,
         catalogue: policy
-          ? fs
+          ? { outputs: fs, inputs: originals }
           : action === "assertions"
             ? outputCatalogue(s).map((d) => ({
                 dataset: d.name,
@@ -421,7 +425,7 @@ async function generate(
     promptVersion: version + "." + digest([c.workspaceId, revision, s.cfg.LLM_BASE_URL, action]),
   };
   if (policy) {
-    const zod = policyZ(fs);
+    const zod = policyZ(fs, originals);
     const { value, meta } = await s.llm.json(
       req,
       measure("schema", () => schema("policy", zod)),
