@@ -2,7 +2,11 @@
  * Before an edit is written, the AI says what should change, as a rule that the developer can correct and
  * confirm. A run is then checked against that rule, and never against what the AI's code happens to do.
  */
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { evaluatePredicate, inputRecords } from "@cobalt/core";
 import { z } from "zod";
+import { datasetLayout } from "../characterize/repo-models.js";
 import type { Emit } from "./assistant.js";
 import {
   compilePolicy,
@@ -56,6 +60,33 @@ function requireAmount(instruction: string, criteria: Criteria) {
     !amount || values.some((v) => /^-?\d+(\.\d+)?$/.test(v)),
     `The instruction names ${amount}, but no condition or check uses an amount`,
   );
+}
+
+/**
+ * The input conditions that no sample record meets, or undefined. Such a rule can never pass a run. A frequent
+ * cause is a limit on the balance before the operation where the balance after it was meant.
+ */
+export function unmetConditions(s: Services, criteria: Criteria): string | undefined {
+  if (!("scope" in criteria.intent)) return;
+  const { baseline, manifest } = s.repo.workspace;
+  let keys: Set<string> | undefined;
+  const used: string[] = [];
+  for (const [name, d] of Object.entries(manifest.datasets)) {
+    const conditions = criteria.intent.scope.filter((p) => p.dataset === name);
+    // A run adds records at the limits to this file, so the sample alone proves nothing.
+    if (d.role !== "input" || !conditions.length || manifest.boundaryInputs?.dataset === name)
+      continue;
+    const layout = datasetLayout(baseline, manifest, d.layout, d.key);
+    const path = d.path && join(baseline, d.path);
+    if (!layout || !path || !existsSync(path)) continue;
+    const records = Object.entries(inputRecords(layout, readFileSync(path, "utf8"))!);
+    const met = records
+      .filter(([, r]) => conditions.every((p) => evaluatePredicate(p, r[p.field])))
+      .map(([key]) => key);
+    keys = new Set(keys ? met.filter((k) => keys!.has(k)) : met);
+    used.push(...conditions.map((p) => `${p.field} ${p.op} ${p.value}`));
+  }
+  return keys && !keys.size ? used.join(" and ") : undefined;
 }
 
 /** Rules are checked against decoded output fields, so a project without any keeps the plain edit. */
@@ -160,6 +191,13 @@ export async function draftRule(
       measure("schema", () => schema("rule", form)),
       read,
       opts,
+      async (value) => {
+        const unmet = value.criteria && unmetConditions(s, value.criteria);
+        if (!unmet) return;
+        // Shown when no better draft follows. The developer may still know that the rule is right.
+        value.note = `No sample record meets ${unmet}, so a run cannot confirm this rule. Check the conditions.`;
+        return `No sample record meets ${unmet}. These are values BEFORE the operation. A limit on what the operation leaves behind must be a condition on the F ID that holds the result, not on the I ID`;
+      },
     );
     const text =
       value.criteria?.intent.description ?? value.note ?? "No result should change with this edit.";

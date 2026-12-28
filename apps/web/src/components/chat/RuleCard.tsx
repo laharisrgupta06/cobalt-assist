@@ -154,7 +154,7 @@ export function RuleCard({ draft, status, open, busy, onChoose }: Props) {
         <span className="ml-auto text-xs text-ink-3">No code written yet</span>
       </header>
       <div className="space-y-3 p-3">
-        {draft.expects === "unclear" && draft.note ? (
+        {draft.note ? (
           <p role="note" className="rounded-sm bg-warn-tint px-2 py-1 text-xs text-ink">
             {draft.note}
           </p>
