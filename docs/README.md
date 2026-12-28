@@ -7,6 +7,7 @@ New here? Start with the [project README](../README.md). Then try the [interacti
 
 | Document                                          | What it covers                                                       |
 | ------------------------------------------------- | -------------------------------------------------------------------- |
+| [Phase plan](PHASE_PLAN.md)                       | The current work, split between Sushant and Abhiram                  |
 | [Frontend status](FRONTEND_STATUS.md)             | What the interface does today, with every fix and the live AI checks |
 | [API contracts](API_CONTRACTS.md)                 | Requests, responses and errors of the AI v1 API                      |
 | [Workspace integration](WORKSPACE_INTEGRATION.md) | Projects, revisions, saving and file operations                      |
