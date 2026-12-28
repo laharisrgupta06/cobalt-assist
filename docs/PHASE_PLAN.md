@@ -152,6 +152,7 @@ What counts as expected must come from the confirmed rule, never from what the A
   | Our checks refused the answer              | "The AI answered, but the change was refused:" and the exact reason |
   | Something is missing from the request      | What to do next, such as "Open a file first"                        |
 
+- [x] **Answers the service can't read** (Groq's `output_parse_failed`, reported by Abhiram). Name the real cause, retry once with less context, then ask another model. Each failed request leaves one line in the server log, without keys, prompts or source code.
 - [x] Tests must blank `OPENROUTER_API_KEY` too, so they never send real requests (`tests/e2e/server.ts`). Update `check-env.ts`, `ai-check.ts`, `.env.example` and the README.
 - [x] **Choose the AI.** Run `scripts/live-edits.ts` on both models below. Keep the one with more correct edits; speed decides a tie. Record the results in `docs/`.
 
@@ -180,7 +181,7 @@ What counts as expected must come from the confirmed rule, never from what the A
 - [x] Step 4 passes at least four times out of five with the live AI, and the time it takes is written down.
 - [x] Every row of the message table has a test with a prepared failure.
 - [x] The AI choice is recorded, with correct edits, wrong edits and seconds per answer.
-- [ ] Every welcome page button works with mouse and keyboard, in light and dark, at phone and laptop widths.
+- [x] Every welcome page button works with mouse and keyboard, in light and dark, at phone and laptop widths.
 - [ ] Both people have gone through steps 1 to 5 once, from fresh data.
 
 ## Phase 3: more to show
@@ -246,7 +247,7 @@ Banking and Payroll already have `checkEdit`, so `/fix` doesn't wait for Abhiram
 - [ ] **`/test`** writes test ideas as text. Say so, and link to **Test your edits**, which does run.
 - [ ] **New `tests/e2e/commands.spec.ts`:** run all eight commands with nothing open, a file open, lines selected, a file named in the text, unsaved edits, and an imported project.
 - [ ] **Live check:** try every command once with the chosen AI.
-- [ ] **Show details** lists each model tried. Failed questions stay in the chat after a reload. One line goes to the server log, without keys or source code.
+- [ ] **Show details** lists each model tried. Failed questions stay in the chat after a reload.
 
 ### Abhiram: branch `phase5/full-import-testing`
 
