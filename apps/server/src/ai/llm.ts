@@ -31,6 +31,8 @@ export interface CallOptions {
   onEvent?: (e: LlmEvent) => void;
   /** Longest acceptable wait for rate-limit capacity before failing (ms). */
   maxWaitMs?: number;
+  /** The same request with less context, for another try after the service could not read an answer. */
+  simpler?: () => ChatRequest;
 }
 
 export interface LlmMeta {
@@ -192,6 +194,7 @@ export class LlmService {
         },
       };
     }
+    let base = req;
     let sent = req;
     let tokens = this.estimate(sent);
     const tried = new Set<string>();
@@ -370,7 +373,7 @@ export class LlmService {
         if (e.kind === "invalid_output")
           refusal = e instanceof RefusedAnswer ? e.reason : e.message;
         if (e instanceof RefusedAnswer) {
-          const corrected = withCorrection(req, e.reason);
+          const corrected = withCorrection(base, e.reason);
           // Near the per-minute budget the plain request is still better than none.
           if (this.governor.fits(this.estimate(corrected))) {
             sent = corrected;
@@ -405,6 +408,14 @@ export class LlmService {
         // The first outage of a request gets a second try, after the pause or on another model.
         if (pausing && attempts.filter((a) => a.outcome === "unavailable").length === 1)
           tried.delete(model);
+        // Long prompts lead to unreadable answers more often. The same model gets one more try, with less.
+        if (e.kind === "unreadable" && attempts.filter((a) => a.outcome === e.kind).length === 1) {
+          tried.delete(model);
+          if (opts.simpler && !(err as { partial?: boolean }).partial) {
+            base = sent = opts.simpler();
+            tokens = this.estimate(sent);
+          }
+        }
         if (failureReason(e) === "no_model") this.governor.disable(model, "not found");
         if ((err as { partial?: boolean }).partial) throw err; // text already streamed: never switch models mid-answer
         if (attempts.length >= (opts.maxAttempts ?? Infinity) || !planNext().model) {

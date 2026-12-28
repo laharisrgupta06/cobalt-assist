@@ -25,7 +25,7 @@ import { retrieve } from "./grounding.js";
 import { LlmUnavailableError, type CallOptions } from "./llm.js";
 import { cobol } from "./language.js";
 import { system } from "./prompts/assistant.js";
-import type { ChatMessage } from "./provider.js";
+import type { ChatMessage, ChatRequest } from "./provider.js";
 import { Fault, requireValid } from "./sessions.js";
 import type { Services } from "../services.js";
 import { schema } from "./wire-schema.js";
@@ -111,43 +111,47 @@ export async function draftRule(
     inputs = inputFields(s),
     codes = literals(s.repo.analysis.files, [...outputs, ...inputs]);
   emit("retrieving_context", { action: "edit" });
-  const built = fitToBudget(
-    (budget) => {
-      const context = measure("retrieval", () => retrieve(s.repo, c, m, "assertions", budget));
-      const data = {
-        instruction: instruction.replace(/^\/edit\b\s*/i, ""),
-        filePath,
-        selection,
-        // Only what the developer asked. Earlier proposals must not decide what is expected.
-        earlierRequests: c.messages
-          .filter((t) => t.role === "user")
-          .slice(-3)
-          .map((t) => t.text.slice(0, 300)),
-        literals: codes,
-        catalogue: {
-          resultsAfterTheOperation: outputs,
-          valuesBeforeTheOperation: inputs,
-        },
-      };
-      const messages: ChatMessage[] = [
-        {
-          role: "system",
-          content: [system, cobol.prompt, rulePrompt, policyPrompt].join("\n"),
-        },
-        {
-          role: "user",
-          content:
-            JSON.stringify(data) +
-            "\nSOURCE\n" +
-            context.pack.items
-              .map((x, i) => "S" + (i + 1) + " [" + x.ref + "]\n" + x.text)
-              .join("\n"),
-        },
-      ];
-      return { ...context, messages };
-    },
-    { contextBudget: 950, tpm: s.cfg.LLM_TPM_BUDGET, maxOutput: MAX_OUTPUT },
-  );
+  const assemble = (history: boolean) =>
+    fitToBudget(
+      (budget) => {
+        const context = measure("retrieval", () => retrieve(s.repo, c, m, "assertions", budget));
+        const data = {
+          instruction: instruction.replace(/^\/edit\b\s*/i, ""),
+          filePath,
+          selection,
+          // Only what the developer asked. Earlier proposals must not decide what is expected.
+          earlierRequests: history
+            ? c.messages
+                .filter((t) => t.role === "user")
+                .slice(-3)
+                .map((t) => t.text.slice(0, 300))
+            : undefined,
+          literals: codes,
+          catalogue: {
+            resultsAfterTheOperation: outputs,
+            valuesBeforeTheOperation: inputs,
+          },
+        };
+        const messages: ChatMessage[] = [
+          {
+            role: "system",
+            content: [system, cobol.prompt, rulePrompt, policyPrompt].join("\n"),
+          },
+          {
+            role: "user",
+            content:
+              JSON.stringify(data) +
+              "\nSOURCE\n" +
+              context.pack.items
+                .map((x, i) => "S" + (i + 1) + " [" + x.ref + "]\n" + x.text)
+                .join("\n"),
+          },
+        ];
+        return { ...context, messages };
+      },
+      { contextBudget: 950, tpm: s.cfg.LLM_TPM_BUDGET, maxOutput: MAX_OUTPUT },
+    );
+  const built = assemble(true);
   emit("context_ready", built.info);
   if (!s.llm.configured)
     throw new LlmUnavailableError("Configure an AI provider or use /impact", "not_configured");
@@ -188,19 +192,20 @@ export async function draftRule(
     citations: [],
     warnings: [],
   };
+  const req: ChatRequest = {
+    messages: built.messages,
+    maxTokens: MAX_OUTPUT,
+    // The run is judged by this rule, so it is worth more thought than the code.
+    reasoningEffort: "medium",
+    signal,
+    mode: process.env.AI_JSON_MODE === "json_object" ? "json_object" : "strict",
+  };
   try {
     const { value, meta } = await s.llm.json(
-      {
-        messages: built.messages,
-        maxTokens: MAX_OUTPUT,
-        // The run is judged by this rule, so it is worth more thought than the code.
-        reasoningEffort: "medium",
-        signal,
-        mode: process.env.AI_JSON_MODE === "json_object" ? "json_object" : "strict",
-      },
+      req,
       measure("schema", () => schema("rule", form)),
       read,
-      opts,
+      { ...opts, simpler: () => ({ ...req, messages: assemble(false).messages }) },
       async (value) => {
         const unmet = value.criteria && unmetConditions(s, value.criteria);
         if (!unmet) return;
@@ -218,7 +223,9 @@ export async function draftRule(
       throw e;
     const why = e.info.refusal
       ? ` The last draft was refused: ${e.info.refusal.slice(0, 300)}.`
-      : "";
+      : e.reason === "unreadable"
+        ? " Its answer could not be read."
+        : "";
     const note = `The AI could not draft a rule that can be checked.${why} Fill it in, or choose below.`;
     return { ...turn, text: note, ruleDraft: { expects: "unclear", note, request } };
   }
