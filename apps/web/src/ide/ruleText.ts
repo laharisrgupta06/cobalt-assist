@@ -189,6 +189,14 @@ export function ruleText(r: Rule): RuleText | null {
     ? `where the original ${r.when.map((p) => `${p.dataset === r.dataset ? p.field : `${p.dataset}.${p.field}`} ${p.op} ${p.value}`).join(" and ")}`
     : "for every record";
   if (r.mode === "unchanged") return { sentence: `${r.field} must stay the same ${where}.` };
+  if (r.mode === "text") {
+    const [token = ""] = r.expression;
+    const m = REF.exec(token);
+    const what = m
+      ? words({ kind: "field", side: m[1]!, dataset: m[2]!, field: m[3]! }, r.dataset)
+      : JSON.stringify(token);
+    return { sentence: `${r.field} must be ${COMPARE[r.op] ?? `${r.op} `}${what} ${where}.` };
+  }
   const n = parse(r.expression);
   if (!n) return null;
   const off = /[1-9]/.test(r.tolerance) ? `, give or take ${r.tolerance},` : "";
