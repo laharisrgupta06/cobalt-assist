@@ -6,7 +6,7 @@ import { confine } from "./paths.js";
 import { intelligence } from "../routes/intelligence.js";
 import { checkCandidate } from "../cobc/denylist.js";
 import { Fault, requireValid } from "../ai/sessions.js";
-import { probe, inSandbox, supported, RunnerError } from "../cobc/docker.js";
+import { probe, inSandbox, supported, transient, RunnerError } from "../cobc/docker.js";
 import { checkIntent, intentZ } from "../ai/tasks/change.js";
 import { sourceFiles, validate } from "../characterize/harness.js";
 import type { LlmProvider } from "../ai/provider.js";
@@ -160,7 +160,8 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
       )
     )
       throw new Fault(400, "invalid", "Expected existing workspace sources");
-    if (image && supported(ws.manifest) && (await probe(image)).isolatedRunnerOperational) {
+    const runner = image && supported(ws.manifest) ? await probe(image) : undefined;
+    if (image && runner?.isolatedRunnerOperational) {
       store.current(revision);
       const result = await inSandbox(image, (baseline) =>
         inSandbox(image, (candidate) =>
@@ -179,12 +180,19 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
           (a) =>
             isDeepStrictEqual(a.intent, req.intent) && isDeepStrictEqual(a.changes, req.changes),
         ))
-    )
+    ) {
+      // A configured runner that is only slow or busy is not a permission problem.
+      if (runner?.reason && transient(runner.reason))
+        throw new RunnerError(
+          runner.reason,
+          "The isolated runner is not ready yet. Try again shortly",
+        );
       throw new Fault(
         403,
         "restricted",
         "Isolated runner unavailable. Only reviewed sample patches can execute",
       );
+    }
     const result = await validate(req, deps, events);
     store.current(revision);
     return result;
