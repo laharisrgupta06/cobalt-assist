@@ -82,10 +82,14 @@ export function TitleBar(p: Props) {
   const ai = p.ai;
   return (
     <header className="flex h-10 shrink-0 items-center gap-2 border-b border-rule bg-sunken px-2">
-      <span className="flex items-center gap-2 pl-1 text-sm font-semibold text-ink">
+      <a
+        href="/"
+        aria-label="CobaltAssist welcome"
+        className="flex items-center gap-2 pl-1 text-sm font-semibold text-ink hover:text-accent"
+      >
         <BrandMark />
         CobaltAssist
-      </span>
+      </a>
       <span aria-hidden className="text-sm text-ink-3">
         /
       </span>
