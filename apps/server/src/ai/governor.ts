@@ -1,5 +1,6 @@
 /**
- * Per-model rate-limit governor (sliding 60 s window). Groq admits a request against tokens-per-minute using
+ * Per-model rate-limit governor. A service that reports its limit (Groq) refills it all the time, so the wait
+ * follows its numbers. Otherwise a sliding 60 s window of our own requests decides. Groq admits a request against tokens-per-minute using
  * input tokens + max_completion_tokens, so reservations use that sum. Models that answer 429 cool down;
  * models that are unavailable are disabled for the session.
  */
@@ -10,13 +11,17 @@ const WINDOW_MS = 60_000;
 interface Reservation {
   at: number;
   tokens: number;
+  /** Tokens that a report made during this request cannot include yet: all of them, then only the answer. */
+  late: number;
+  doneAt?: number;
 }
 
 interface ModelState {
   reservations: Reservation[];
   coolUntil: number;
   disabled?: string;
-  rate?: RateInfo & { at: number };
+  /** `from`: when the request that brought this report began. */
+  rate?: RateInfo & { at: number; from: number };
 }
 
 export type Plan =
@@ -59,12 +64,30 @@ export class Governor {
     return s.reservations.reduce((a, r) => a + r.tokens, 0);
   }
 
+  /** The wait by the service's own report, or undefined without a recent one. */
+  private reported(s: ModelState, tokens: number): number | undefined {
+    const t = this.now(),
+      r = s.rate;
+    if (r?.remainingTokens === undefined || !r.limitTokens || r.limitTokens > this.tpm)
+      return undefined;
+    if (t - r.at >= WINDOW_MS || tokens > r.limitTokens) return undefined;
+    const late = s.reservations
+      .filter((x) => x.doneAt === undefined || x.doneAt >= r.from)
+      .reduce((sum, x) => sum + (x.at >= r.at ? x.tokens : x.late), 0);
+    const perMs = r.limitTokens / WINDOW_MS;
+    const free = Math.min(r.limitTokens, r.remainingTokens - late + (t - r.at) * perMs);
+    // Half a second of slack, because a refused request costs far more time than that.
+    return free >= tokens ? 0 : Math.ceil((tokens - free) / perMs) + 500;
+  }
+
   /** Milliseconds until `m` can take a request of `tokens`, or Infinity if it never can. */
   waitFor(m: string, tokens: number): number {
     const s = this.live(m);
     if (s.disabled || tokens > this.tpm) return Infinity;
     const t = this.now();
     let wait = Math.max(0, s.coolUntil - t);
+    const reported = this.reported(s, tokens);
+    if (reported !== undefined && s.reservations.length < this.rpm) return Math.max(wait, reported);
     // Provider-reported remaining tokens (fresh within the window) can be lower than our own estimate.
     if (
       s.rate?.remainingTokens !== undefined &&
@@ -117,15 +140,22 @@ export class Governor {
   }
 
   reserve(m: string, tokens: number) {
-    const ticket = { at: this.now(), tokens };
+    const ticket: Reservation = { at: this.now(), tokens, late: tokens };
     this.live(m).reservations.push(ticket);
-    return (actual: number) => {
-      if (Number.isSafeInteger(actual) && actual > 0) ticket.tokens = actual;
+    /** `actual`: what the request counted for. `answer`: the part of it that was the answer. */
+    return (actual: number, answer = actual) => {
+      if (!Number.isSafeInteger(actual) || actual <= 0) return;
+      ticket.tokens = actual;
+      ticket.late = answer;
+      ticket.doneAt = this.now();
     };
   }
 
   observe(m: string, rate: RateInfo): void {
-    if (Object.keys(rate).length > 0) this.live(m).rate = { ...rate, at: this.now() };
+    if (!Object.keys(rate).length) return;
+    const s = this.live(m),
+      at = this.now();
+    s.rate = { ...rate, at, from: s.reservations.at(-1)?.at ?? at };
   }
 
   coolDown(m: string, ms: number): void {

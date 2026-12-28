@@ -24,6 +24,32 @@ const opts = { purpose: "test", promptVersion: "t.v1" };
 const cacheDir = () => mkdtempSync(join(tmpdir(), "cobalt-cache-"));
 
 describe("Governor", () => {
+  it("waits by the limit that the service reports, which refills all the time", () => {
+    let now = 0;
+    const g = new Governor(["m"], 8000, 30, () => now);
+    // Seen live from Groq: the report leaves out the answer, and cached text does not count.
+    const settle = g.reserve("m", 4800);
+    now = 2000;
+    g.observe("m", { limitTokens: 8000, remainingTokens: 7900 });
+    // Until the answer is counted, all of the request is.
+    expect(g.waitFor("m", 5000)).toBe(14_250 + 500);
+    settle(1100, 1000);
+    expect(g.waitFor("m", 5000)).toBe(0);
+    // No report covers this one yet, so it counts in full.
+    g.reserve("m", 5000)(5000, 4000);
+    expect(g.waitFor("m", 5000)).toBe(23_250 + 500);
+    now += 23_750;
+    expect(g.waitFor("m", 5000)).toBe(0);
+  });
+  it("keeps its own window when no limit is reported, or a lower one is set", () => {
+    let now = 0;
+    const g = new Governor(["m"], 8000, 30, () => now);
+    g.reserve("m", 4800);
+    now = 2000;
+    expect(g.waitFor("m", 5000)).toBe(58_000);
+    g.observe("m", { limitTokens: 250_000, remainingTokens: 240_000 });
+    expect(g.waitFor("m", 5000)).toBe(58_000);
+  });
   it("prefers the first model and moves on when its minute budget is used", () => {
     let now = 0;
     const g = new Governor(MODELS, 1000, 30, () => now);

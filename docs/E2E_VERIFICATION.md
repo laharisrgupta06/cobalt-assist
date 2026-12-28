@@ -106,23 +106,37 @@ This says nothing about the quality of GLM-5.3, only that its free host could no
 
 The demo prompt, with the drafted rule confirmed as it came:
 
-| Round                                 | Result                                                                                                                                                                          |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| First five                            | 0 of 5. No usable rule: it mixed accepted and rejected records, or was refused for having no examples                                                                           |
-| Five after the first fix              | **3 of 5 passed**, in 64, 113 and 118 seconds. One draft was refused, and one rule left out the 1000.00 limit, so its run said "Needs review"                                   |
-| Four rule drafts after the second fix | 4 of 4 correct                                                                                                                                                                  |
-| One run with that version             | 0 of 1. The draft was refused twice for looking for the withdrawal code in the wrong field. Stopped to fix that                                                                 |
-| Five with the final version           | **1 of 5 passed**, in 64 seconds. Then Groq's daily limit ran out: one edit came from the smaller `gpt-oss-20b`, which also rejected a current account, and three got no answer |
+| Round                                                                          | Result                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First five                                                                     | 0 of 5. No usable rule: it mixed accepted and rejected records, or was refused for having no examples                                                                                       |
+| Five after the first fix                                                       | **3 of 5 passed**, in 64, 113 and 118 seconds. One draft was refused, and one rule left out the 1000.00 limit, so its run said "Needs review"                                               |
+| Four rule drafts after the second fix                                          | 4 of 4 correct                                                                                                                                                                              |
+| One run with that version                                                      | 0 of 1. The draft was refused twice for looking for the withdrawal code in the wrong field. Stopped to fix that                                                                             |
+| Five with the code of pull request 32                                          | **1 of 5 passed**, in 64 seconds. Then Groq's daily limit ran out: one edit came from the smaller `gpt-oss-20b`, which also rejected a current account, and three got no answer             |
+| Five more with the same code and a fresh daily limit                           | **3 of 5 passed**, in 63, 63 and 73 seconds. One rule tested the balance before the withdrawal, so its run said "Needs review". One edit misquoted a source line and was refused            |
+| Five that waited by the reported limit and checked the rule against the sample | **3 of 5 passed**, in 21, 50 and 80 seconds. One edit also rejected a current account, so its run said "Needs review". Once the AI asked how to fill in our form instead of drafting a rule |
+| Five that also thought longer about the code                                   | **4 of 5 passed**, in 54, 56, 59 and 99 seconds. All five rules were right. One edit had an extra `END-IF`, so it did not compile and never ran                                             |
 
-**The target of 4 in 5 is not met.** The last round says little about the final version, because the limit stopped it, so it has to be repeated on a day with a fresh limit. No wrong result was marked as passed: the wrong edit in the last round said "Needs review".
+**The target of 4 in 5 is met by the last version,** after earlier versions reached 3 in 5 at best. Five runs are a small sample, so expect the step to fail now and then. No wrong result was marked as passed in any round.
+
+Changes before the round with 21, 50 and 80 seconds:
+
+- A rule that no sample record meets is sent back to the AI with the reason. If that does not help, the card warns about it.
+- The server waits by the limit that Groq reports, which refills all the time, and no longer counts cached text. Before, it held back each request in full for a minute. That caused most of the waiting, and left no time for a second try after a misquoted line.
+
+Changes before the last round:
+
+- The AI thinks longer about code for a confirmed rule, and is told to test each of the rule's conditions.
+- A question about our own form is sent back to the AI instead of to the developer.
 
 For the demo:
 
 - Do not use the AI much on the day before or the same day. The limit covers a whole day and comes back slowly.
 - Read the card before confirming: account kind S, transaction W, balance below 1000.00.
-- If the limit is used up, use Banking's prepared sample change, and say that it was prepared.
+- If a run fails or needs review, show that the app caught it, then use **Ask AI to repair**.
+- If that fails too, or the limit is used up, use Banking's prepared sample change, and say that it was prepared.
 
-This took 80 requests for the comparison and the first rounds (52 to Groq, 28 to OpenRouter), and about 12 more to Groq for the last two rows.
+This took 80 requests for the comparison and the first rounds (52 to Groq, 28 to OpenRouter), and about 47 more to Groq for the last five rows and a check of the limit.
 
 ## Open problems
 

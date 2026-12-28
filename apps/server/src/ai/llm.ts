@@ -300,7 +300,11 @@ export class LlmService {
       try {
         const r = await attempt(model, sent);
         if (r.usage?.inputTokens && r.usage.outputTokens)
-          settle(r.usage.inputTokens + r.usage.outputTokens);
+          // Repeated prompt text that the service had cached does not count towards its limit.
+          settle(
+            r.usage.inputTokens - (r.usage.cachedTokens ?? 0) + r.usage.outputTokens,
+            r.usage.outputTokens,
+          );
         req.signal?.throwIfAborted();
         if (r.refusal) {
           lastDraft = { model, value: r.value, text: r.text };

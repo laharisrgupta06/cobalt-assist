@@ -12,13 +12,16 @@ import { testEnv } from "./helpers.js";
 const file = "src/WITHDRAW.cbl";
 const asked = "/edit Reject savings withdrawals that leave less than 1000.00";
 
-async function setup(...steps: Step[]) {
+async function setup(...given: [models: string[], ...steps: Step[]] | Step[]) {
+  const [models, steps] = Array.isArray(given[0])
+    ? [given[0], given.slice(1) as Step[]]
+    : [["a"], given as Step[]];
   const fake = new FakeProvider(steps);
   const cfg = {
     ...testEnv().cfg,
     DEMO_REPO: join(REPO_ROOT, "examples/banking-system"),
     LLM_TPM_BUDGET: 100000,
-    LLM_MODELS: ["a"],
+    LLM_MODELS: models,
   };
   const s = createServices(cfg, { workspaceId: "banking", provider: fake });
   const api = request(createApp(s));
@@ -147,6 +150,32 @@ describe("asking for the rule first", () => {
     const a = await t.send(asked, { expectation: "ask" });
     expect(a.ruleDraft).toMatchObject({ expects: "unclear", note: question });
   });
+  it("does not pass on a question about its own form (seen live)", async () => {
+    const question =
+      'How can the condition "ACCT-BAL minus TX-AMT < 1000.00" be expressed using only simple field-to-literal comparisons in the allowed schema?';
+    const asks: Step = { text: JSON.stringify({ ...nothing, clarification: question }) };
+    const t = await setup(["a", "b"], asks, { text: JSON.stringify(minimum(field)) });
+    expect((await t.send(asked, { expectation: "ask" })).ruleDraft!.expects).toBe("rule");
+    expect(t.fake.calls[1]!.req.messages.at(-1)!.content).toContain("already an F ID");
+  });
+  it("thinks longer about code for a confirmed rule than about another edit", async () => {
+    const t = await setup(
+      { text: JSON.stringify(minimum(field)) },
+      { error: new ProviderError("auth", "no") },
+      { error: new ProviderError("auth", "no") },
+    );
+    const { criteria } = (await t.send(asked, { expectation: "ask" })).ruleDraft!;
+    const saved = await t.api
+      .post(t.root + "/criteria")
+      .send({ revision: t.revision, confirmed: true, criteria });
+    await t.send(asked, { criteriaId: (saved.body as { criteriaId: string }).criteriaId }, 503);
+    await t.send(asked, {}, 503);
+    const [, ruled, plain] = t.fake.calls.map((c) => c.req);
+    expect(ruled!.reasoningEffort).toBe("medium");
+    expect(ruled!.messages[0]!.content).toContain("go through scope one by one");
+    expect(plain!.reasoningEffort).toBeUndefined();
+    expect(plain!.messages[0]!.content).not.toContain("go through scope one by one");
+  });
   it("still offers a card to fill in after an unusable draft", async () => {
     const bad: Step = { text: JSON.stringify({ ...minimum(field), checks: [] }) };
     const t = await setup(bad, bad, bad, bad);
@@ -154,6 +183,25 @@ describe("asking for the rule first", () => {
     expect(a.ruleDraft).toMatchObject({ expects: "unclear", request: { instruction: asked } });
     expect(a.ruleDraft!.note).toContain("could not draft a rule");
     expect(a.ruleDraft!.note).toContain("refused: Add at least one check.");
+  });
+  it("asks again when no sample record meets the rule, and warns if that does not help (seen live)", async () => {
+    const good = minimum(field);
+    // The opening balance, where the balance after the withdrawal was meant.
+    const conditions = good.conditions.map((c) =>
+      c.field === field("OUT-BAL") ? { ...c, field: field("ACCT-BAL") } : c,
+    );
+    const wrong: Step = { text: JSON.stringify({ ...good, conditions }) };
+    const right: Step = { text: JSON.stringify(good) };
+    const t = await setup(["a", "b"], wrong, right);
+    const a = (await t.send(asked, { expectation: "ask" })).ruleDraft!;
+    expect(a.note).toBeUndefined();
+    expect(a.criteria!.intent).toMatchObject({ scope: [{}, {}, { field: "OUT-BAL" }] });
+    expect(t.fake.calls[1]!.req.messages.at(-1)!.content).toContain(
+      "No sample record meets ACCT-BAL < 1000.00",
+    );
+    const twice = await setup(["a", "b"], wrong, wrong);
+    const b = (await twice.send(asked, { expectation: "ask" })).ruleDraft!;
+    expect(b).toMatchObject({ expects: "rule", note: expect.stringContaining("Check the") });
   });
   it("notes a code that it moved to the right field", async () => {
     const good = minimum(field);
