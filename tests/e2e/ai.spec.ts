@@ -245,3 +245,11 @@ test.describe("proposals", () => {
     await expect(app.button("Accept validated change")).toHaveCount(0);
   });
 });
+
+test("a question works while a data file is open, which the AI cannot read", async ({ app }) => {
+  await app.open("banking");
+  await app.openFile("data/ACCOUNTS.dat");
+  await app.script({ text: explained });
+  await app.ask("/explain How is a withdrawal checked?");
+  await expect(app.chat).toContainText("the balance covers it");
+});

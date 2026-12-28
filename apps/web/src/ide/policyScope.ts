@@ -8,6 +8,7 @@
  */
 import type { RepoInfo } from "../api/types";
 import type { Selection } from "../chat/reducer";
+import { isSource } from "./tree";
 
 interface Input {
   text: string;
@@ -29,7 +30,7 @@ export function policyScope(
 ): string[] {
   // The server analyses only COBOL sources and refuses a scope with any other file, such as the
   // ACCOUNTS.dat that the word "accounts" would name.
-  const known = new Set(files.filter((f) => /\.(cbl|cob|cobol|cpy|copy)$/i.test(f)));
+  const known = new Set(files.filter(isSource));
   const byName = new Map<string, string>();
   for (const f of known) byName.set(stem(f), f);
   for (const p of repo?.programs ?? []) byName.set(p.id.toUpperCase(), p.file);

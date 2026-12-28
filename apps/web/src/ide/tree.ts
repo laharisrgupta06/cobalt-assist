@@ -63,6 +63,9 @@ export function foldersOf(paths: Iterable<string>): Set<string> {
 }
 
 /** Language label for a file name, for the status bar and editor. */
+/** The files the server analyses, and so the only ones the assistant can be given. */
+export const isSource = (path: string) => /\.(cbl|cob|cobol|cpy|copy)$/i.test(path);
+
 export function languageOf(path: string): "cobol" | "json" | "markdown" | "plaintext" {
   if (/\.(cbl|cob|cpy)$/i.test(path)) return "cobol";
   if (/\.json$/i.test(path)) return "json";

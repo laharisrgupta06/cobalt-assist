@@ -157,7 +157,7 @@ export function ChatPanel({
                 </button>
               ))}
               {!currentFile ? (
-                <p className="text-xs text-ink-3">Open a file to use these.</p>
+                <p className="text-xs text-ink-3">Open a COBOL file to use these.</p>
               ) : null}
             </div>
           </div>

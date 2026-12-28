@@ -11,7 +11,7 @@ import { PolicyReviewContext, ProposalReviewContext } from "../../chat/proposalR
 import type { Selection } from "../../chat/reducer";
 import { useChat, type MessageContext } from "../../chat/useChat";
 import { trimSelection } from "../../ide/selection";
-import { languageOf } from "../../ide/tree";
+import { isSource, languageOf } from "../../ide/tree";
 import { executionOf } from "../../ide/execution";
 import { policyScope } from "../../ide/policyScope";
 import { useBuffers } from "../../ide/useBuffers";
@@ -187,6 +187,7 @@ export function IdeApp() {
     [impact, highlightOn, W.mapGraph],
   );
   const fileList = useMemo(() => files.map((f) => f.path), [files]);
+  const sources = useMemo(() => fileList.filter(isSource), [fileList]);
 
   policyFiles.current = (text, ctx) =>
     policyScope({ text, ...ctx }, W.repo, fileList, B.value, (n) => W.symbols?.declaredIn(n));
@@ -406,9 +407,9 @@ export function IdeApp() {
             assistant={
               <ChatPanel
                 chat={chat}
-                files={fileList}
+                files={sources}
                 folders={W.repo?.folders}
-                currentFile={file}
+                currentFile={file && isSource(file) ? file : null}
                 selection={range}
                 focusNonce={A.chatFocus}
                 prefill={null}
