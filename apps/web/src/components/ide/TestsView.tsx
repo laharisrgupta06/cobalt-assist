@@ -5,7 +5,7 @@
  * loaded as a change in the UI.
  */
 import { projectMode } from "../../api/client";
-import type { Execution } from "../../ide/execution";
+import { isImport, type Execution } from "../../ide/execution";
 import type { Runner } from "../../ide/useRunner";
 import type { SampleChange } from "../../ide/useSampleChange";
 import { ExecutionCard } from "./ExecutionCard";
@@ -53,6 +53,7 @@ export function TestsView(p: Props) {
         <SavedCompileView
           runner={runner}
           unsaved={unsaved.size}
+          imported={isImport(execution)}
           onOutput={(asked) => p.onResults("compiler", asked)}
         />
       ) : null}

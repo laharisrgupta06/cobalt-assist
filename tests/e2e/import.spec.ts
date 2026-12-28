@@ -43,7 +43,9 @@ const run = async (app: App, program?: string) => {
 const compile = async (app: App) => {
   const box = view(app, "Compile saved code");
   await app.button(/^Compile( again)?$/, box).click();
-  await expect(box.getByText(/^(Compiled|Compilation failed)/)).toBeVisible({ timeout: 30_000 });
+  await expect(box.getByText(/^(Compiled|Checked|Compilation failed)/)).toBeVisible({
+    timeout: 30_000,
+  });
   return box;
 };
 /** The line that the editor's cursor is on, from the status bar. */
@@ -53,7 +55,7 @@ test("a single file opens, compiles and runs", async ({ app }) => {
   await importFiles(app, { "HELLO.COB": hello });
   await expect(view(app, "Execution on this server")).toContainText("only in Docker");
   const box = await compile(app);
-  await expect(box).toContainText("Compiled 1 program");
+  await expect(box).toContainText("Compiled the 1 program");
   await expect(app.panel).toContainText("1/1 compiled");
   await run(app);
   await expect(app.panel.getByRole("tab", { name: "Execution" })).toHaveAttribute(
@@ -66,6 +68,15 @@ test("a single file opens, compiles and runs", async ({ app }) => {
   await expect(app.button("Test edits")).toHaveCount(0);
   await app.panel.getByRole("tab", { name: "Comparison" }).click();
   await expect(app.panel).toContainText("no reference results to compare with");
+});
+
+test("a program that needs a caller is checked, but cannot be run", async ({ app }) => {
+  const sub = hello.replace("PROCEDURE DIVISION", "PROCEDURE DIVISION USING A");
+  const data =
+    "       DATA DIVISION.\n       LINKAGE SECTION.\n       01 A PIC X.\n       PROCEDURE";
+  await importFiles(app, { "SUB.cbl": sub.replace("       PROCEDURE", data) });
+  await expect(await compile(app)).toContainText("Checked 1 program: no errors");
+  await expect(app.button("Run program")).toHaveCount(0);
 });
 
 test("in a narrow window the side panel makes room for the output", async ({ app }) => {
