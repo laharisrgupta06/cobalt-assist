@@ -106,6 +106,8 @@ export interface Turn {
   proposal?: import("./drafts.js").ProposalV1;
   /** What an edit should change, for the developer to confirm. No code has been written yet. */
   ruleDraft?: import("./rule-draft.js").RuleDraft;
+  /** /generate without a file name: the developer confirms or changes the suggested one. */
+  newFile?: import("./commands.js").NewFile;
   verification?: { source: "verified" | "unverified"; interpretation: boolean };
   role: "user" | "assistant";
   text: string;

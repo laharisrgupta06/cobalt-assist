@@ -1,8 +1,9 @@
-/** Typed commands: none is spent half finished. */
+/** Typed commands: /generate asks for a file name, and none is spent half finished. */
 import { join } from "node:path";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import type { Answer } from "../src/ai/assistant.js";
+import { suggestName } from "../src/ai/commands.js";
 import { REPO_ROOT } from "../src/config.js";
 import { createApp, createServices } from "../src/index.js";
 import { FakeProvider, type Step } from "./fake-provider.js";
@@ -61,5 +62,87 @@ describe("a command that says too little", () => {
     expect((await t.send("/test zebras")).text).toContain("No matching source was retrieved.");
     expect((await t.send("/impact", { filePath: F })).text).toContain("Affected programs");
     expect(t.fake.calls).toHaveLength(0);
+  });
+});
+
+describe("/generate", () => {
+  it("asks for a name before any code, and keeps the question with the conversation", async () => {
+    const t = await setup();
+    const text = "/generate A copybook with the withdrawal fees";
+    const a = await t.send(text, { filePath: F });
+    expect(a).toMatchObject({
+      action: "generate",
+      newFile: {
+        suggested: "copybooks/WITHDRAW.cpy",
+        request: { instruction: text, filePath: F },
+      },
+    });
+    expect(a.proposal).toBeUndefined();
+    expect(t.fake.calls).toHaveLength(0);
+    expect((await t.saved()).at(-1)!.newFile).toEqual(a.newFile);
+  });
+
+  it("writes the file once it has a name", async () => {
+    const file = "copybooks/FEES.cpy";
+    const t = await setup({
+      text: JSON.stringify({
+        summary: "Fees",
+        warnings: [],
+        assumptions: [],
+        edits: [
+          {
+            file,
+            startLine: 1,
+            endLine: 0,
+            originalText: "",
+            replacement: "       01  FEE-AMOUNT PIC 9(3)V99 VALUE 5.00.",
+            explanation: "Fee",
+          },
+        ],
+      }),
+    });
+    const { newFile } = await t.send("/generate A copybook with fees");
+    const { proposal } = await t.send(newFile!.request.instruction, { newFiles: [file] });
+    expect(proposal).toMatchObject({ newFiles: [file], changes: { [file]: expect.any(String) } });
+  });
+
+  it("does not ask when a message names an existing file, or has no command and a file is open", async () => {
+    const change: Step = {
+      text: JSON.stringify({
+        summary: "Note",
+        warnings: [],
+        assumptions: [],
+        edits: [
+          {
+            file: F,
+            startLine: 9,
+            endLine: 8,
+            originalText: "",
+            replacement: "      * NOTE",
+            explanation: "Note",
+          },
+        ],
+      }),
+    };
+    const t = await setup(change, change);
+    const named = await t.send("/generate a note in @" + F, { scope: [F] });
+    expect(named.proposal?.scope).toEqual([F]);
+    const open = await t.send("Write a comment above the paragraph", { filePath: F });
+    expect(open.proposal?.scope).toEqual([F]);
+    expect((await t.send("Generate a program that prints totals")).newFile).toBeDefined();
+  });
+
+  it("suggests a free name in the right folder", async () => {
+    const { s } = await setup();
+    const name = (text: string) => suggestName("/generate " + text, s);
+    expect(name("a fee constant copybook")).toBe("copybooks/FEE.cpy");
+    expect(name("a program that prints totals")).toBe("src/TOTALS.cbl");
+    expect(name("a program that uses the ACCOUNT copybook")).toBe("src/ACCOUNT.cbl");
+    expect(name("a program called month-end")).toBe("src/MONTH-END.cbl");
+    expect(name("a program named WITHDRAW")).toBe("src/WITHDRAW2.cbl");
+    expect(name("fees in @src/FEES.cpy")).toBe("copybooks/FEES.cpy");
+    expect(name("a copybook named AUX")).toBe("copybooks/AUX2.cpy");
+    expect(name("a copybook")).toBe("copybooks/NEWBOOK.cpy");
+    expect(name("новую программу")).toBe("src/NEWPROG.cbl");
   });
 });

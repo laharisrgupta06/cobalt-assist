@@ -23,7 +23,7 @@ import { digest, route, requireInput, requireValid, Fault } from "./sessions.js"
 import { retrieve, citations } from "./grounding.js";
 import { checked, criteriaZ, type Criteria } from "./criteria.js";
 import { allowed, draft, editsZ, type ProposalV1 } from "./drafts.js";
-import { missing } from "./commands.js";
+import { asksForName, missing, suggestName } from "./commands.js";
 import { problemOf, savedFault, type SavedFault } from "./fix.js";
 import { changedLines, failureEvidence } from "./repair.js";
 import { withoutMargins } from "./anchors.js";
@@ -100,6 +100,20 @@ async function generate(
     );
   const lacking = missing(m, action);
   requireInput(!lacking, lacking ?? "");
+  if (action === "generate" && !parent && asksForName(m)) {
+    const { instruction, filePath, selection } = m;
+    return {
+      role: "assistant",
+      action,
+      text: "What should the new file be called?",
+      citations: [],
+      warnings: [],
+      newFile: {
+        suggested: suggestName(instruction, s),
+        request: { instruction, filePath, selection },
+      },
+    };
+  }
   if (action === "repair") {
     const problem = problemOf(m.instruction);
     if (!parent) {
