@@ -515,8 +515,13 @@ test.describe("welcome", () => {
         for (const act of ["press", "click"] as const) {
           await page.goto("/");
           const link = page.getByRole("region", { name: region }).getByRole("link", { name });
+          // The page drops "start" from its address once it has used it, so look at what is asked for.
+          const asksFor = page.waitForRequest((r) => r.isNavigationRequest());
           await (act === "press" ? link.press("Enter") : link.click());
-          await expect(page).toHaveURL(lands);
+          const address = (await asksFor).url();
+          expect(address).toMatch(lands);
+          await expect(page.getByRole("navigation", { name: "Activity bar" })).toBeVisible();
+          expect(page.url()).toContain(/project=\w+/.exec(address)![0]);
         }
     }
   });
