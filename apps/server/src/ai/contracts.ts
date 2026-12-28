@@ -60,6 +60,8 @@ export interface AiStatus {
   language: string;
   capabilities: LanguageAdapter<RepoAnalysis>["capabilities"];
   catalogue: ReturnType<typeof outputCatalogue>;
+  /** Input files whose original values a rule may read. */
+  inputs: ReturnType<typeof outputCatalogue>;
 }
 export type ConfirmCriteria = { revision: string; confirmed: true; criteria: Criteria };
 export type CriteriaReceipt = { criteriaId: string };

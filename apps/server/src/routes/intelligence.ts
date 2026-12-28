@@ -26,9 +26,17 @@ import {
   type StreamPayloads,
   type EventName,
 } from "../ai/contracts.js";
-import { criteriaZ, checked, assess, fieldsFor, type Criteria } from "../ai/criteria.js";
+import {
+  criteriaZ,
+  checked,
+  assess,
+  fieldsFor,
+  inputFieldsFor,
+  inputsOf,
+  type Criteria,
+} from "../ai/criteria.js";
 import { draft, type ProposalV1 } from "../ai/drafts.js";
-import { outputCatalogue } from "../ai/tasks/change.js";
+import { inputCatalogue, outputCatalogue } from "../ai/tasks/change.js";
 import { LlmUnavailableError } from "../ai/llm.js";
 import { ProviderError } from "../ai/provider.js";
 import { cobol } from "../ai/language.js";
@@ -115,6 +123,7 @@ export function intelligence(
       language: cobol.id,
       capabilities: cobol.capabilities,
       catalogue: outputCatalogue(s),
+      inputs: inputCatalogue(s),
     } satisfies AiStatus),
   );
   router.use(
@@ -376,6 +385,7 @@ export function intelligence(
           source: "ai",
           label: p.id,
           intent: rebuilt.intent,
+          inputs: inputsOf(p.criteria),
           request: p.instruction,
         },
         s,
@@ -403,6 +413,7 @@ export function intelligence(
         p.criteria,
         fieldsFor(s),
         uncovered.map((f) => "Build coverage unknown for " + f),
+        inputFieldsFor(s),
       );
       for (const rule of p.criteria.rules) {
         const ds = ws.manifest.datasets[rule.dataset]!;
