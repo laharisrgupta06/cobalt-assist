@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import type { Manifest } from "@cobalt/core";
 import type { JobRun } from "../characterize/job-runner.js";
 import { parseDiagnostics } from "./diagnostics.js";
@@ -50,7 +50,7 @@ export function localDockerHost(
     return host;
   }
   if (platform === "darwin") {
-    const socket = join(home, ".docker", "run", "docker.sock");
+    const socket = posix.join(home, ".docker", "run", "docker.sock");
     if (isSocket(socket)) return "unix://" + socket;
   }
   return undefined;
