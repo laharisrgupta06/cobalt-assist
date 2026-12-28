@@ -3,6 +3,7 @@ import { expect, test } from "./app.js";
 /** The page used to write slightly older text back into the editor, which dropped letters typed meanwhile. */
 for (const rate of [1, 3, 6])
   test(`keeps every letter typed, on a computer ${rate} times slower`, async ({ app }) => {
+    test.slow(); // the page is slowed down on purpose
     await app.open("banking");
     await app.openFile("src/WITHDRAW.cbl");
     const cdp = await app.page.context().newCDPSession(app.page);
