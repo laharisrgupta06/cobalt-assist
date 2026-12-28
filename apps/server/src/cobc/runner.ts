@@ -18,6 +18,8 @@ export interface CompileResult {
   diagnostics: CobcDiagnostic[];
   durationMs: number;
   timedOut: boolean;
+  /** These files were only checked for errors, not built: no main program uses them. */
+  syntaxOnly?: string[];
 }
 
 export interface CobcOptions {
