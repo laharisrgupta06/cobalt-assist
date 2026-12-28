@@ -57,24 +57,34 @@ const samples = [
     detail: "Accounts, withdrawals and statements",
   },
 ];
+/** Each picture is taken in both themes. */
 const guides = [
   {
     title: "Trace a change",
     detail: "See which programs use TAXSLAB.cpy.",
     href: "/?project=payroll&start=impact",
-    image: new URL("../../../../../docs/images/impact-light.png", import.meta.url).href,
+    image: {
+      light: new URL("../../../../../docs/images/impact-light.png", import.meta.url).href,
+      dark: new URL("../../../../../docs/images/impact-dark.png", import.meta.url).href,
+    },
   },
   {
     title: "Ask for an edit",
     detail: "Open WITHDRAW.cbl with the AI assistant.",
     href: "/?project=banking&start=ask",
-    image: new URL("../../../../../docs/images/edit.png", import.meta.url).href,
+    image: {
+      light: new URL("../../../../../docs/images/welcome-edit-light.png", import.meta.url).href,
+      dark: new URL("../../../../../docs/images/welcome-edit-dark.png", import.meta.url).href,
+    },
   },
   {
     title: "Compare results",
     detail: "Load and validate the payroll sample to see what changed.",
     href: "/?project=payroll&start=compare",
-    image: new URL("../../../../../docs/images/missing.png", import.meta.url).href,
+    image: {
+      light: new URL("../../../../../docs/images/welcome-compare-light.png", import.meta.url).href,
+      dark: new URL("../../../../../docs/images/welcome-compare-dark.png", import.meta.url).href,
+    },
   },
 ];
 
@@ -299,12 +309,7 @@ export function Welcome() {
                       className="flex items-center gap-3 border-b border-rule py-3 hover:bg-accent-tint"
                     >
                       <img
-                        src={
-                          i === 0 && theme === "dark"
-                            ? new URL("../../../../../docs/images/impact-dark.png", import.meta.url)
-                                .href
-                            : image
-                        }
+                        src={image[theme]}
                         alt=""
                         className="aspect-video w-24 shrink-0 border border-rule object-cover sm:w-32"
                       />
