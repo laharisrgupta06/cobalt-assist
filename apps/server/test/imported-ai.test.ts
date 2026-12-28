@@ -1,6 +1,6 @@
 /**
  * AI on an imported project: it may explain and suggest, only with the user's consent, and nothing about it
- * is cached. The code is still never compiled, validated or accepted. The project imported here is a copy of
+ * is cached. Without Docker, as here, its code is never compiled or run, and it can never be accepted. The project imported here is a copy of
  * the bundled Banking sample, and the answers come from a scripted provider, never from a model.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -47,7 +47,12 @@ async function imported(steps: Step[], files: Record<string, string> = bankFiles
   const { cfg } = testEnv();
   const fake = new FakeProvider(steps);
   // Three scripted attempts should not consume a real 60-second model window.
-  const api = request(projectApp({ ...cfg, LLM_MODELS: ["fake1", "fake2", "fake3"] }, fake));
+  const api = request(
+    projectApp(
+      { ...cfg, COBALT_RUNNER_IMAGE: undefined, LLM_MODELS: ["fake1", "fake2", "fake3"] },
+      fake,
+    ),
+  );
   const { id } = (await api.post("/api/projects").send({ files }).expect(201)).body;
   const project = "/api/projects/" + id;
   const status = (await api.get(project + "/ai/v1/status").expect(200)).body;
@@ -97,7 +102,7 @@ describe("AI on an imported project", () => {
       expect(sent).not.toContain(line.trim());
   });
 
-  it("suggests a change that is never compiled, validated or accepted here", async () => {
+  it("suggests a change that is never compiled or run without Docker, and never accepted", async () => {
     const w = await imported([suggestion()]);
     const { body } = await w.send("/edit make it 2.5%", { scope: [interest] }).expect(200);
     const { id, changes } = body.proposal;
@@ -120,6 +125,10 @@ describe("AI on an imported project", () => {
     await w.api
       .post(w.project + "/execution/compile")
       .send({ revision })
+      .expect(403);
+    await w.api
+      .post(w.project + "/execution/run")
+      .send({ revision, program: "src/PROCESS.cbl", confirmed: true })
       .expect(403);
     await w.api
       .post(w.project + "/execution/validate")
