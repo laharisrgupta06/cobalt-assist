@@ -9,6 +9,7 @@ import {
   inputFields,
   literals,
   policyZ,
+  requireKnownCodes,
   type PolicyForm,
 } from "../src/ai/constrained.js";
 import { inputsOf } from "../src/ai/criteria.js";
@@ -71,6 +72,19 @@ describe("a rule with several conditions and checks", () => {
     ]);
     expect(inputsOf(c).sort()).toEqual(["ACCOUNTS", "STATEMENTS", "TRANSACTIONS"]);
   });
+  it("refuses two results for one output, as an AI draft with both cases had", () => {
+    const accepted = check({ value: "ACCEPT" });
+    expect(() =>
+      compilePolicy(s, outputs, { ...minimum, checks: [accepted, ...minimum.checks] }),
+    ).toThrow(/OUT-STATUS has two different results/);
+    // The same check twice is only a repetition.
+    const twice = { ...minimum, checks: [minimum.checks[0]!, ...minimum.checks] };
+    expect(() => compilePolicy(s, outputs, twice)).not.toThrow();
+  });
+  it("does not need examples, which only help the reader", () => {
+    const c = compilePolicy(s, outputs, { ...minimum, examples: [] });
+    expect(c.examples).toEqual([minimum.description]);
+  });
   it("means every record when it has no condition", () => {
     const c = compilePolicy(s, outputs, { ...minimum, conditions: [] });
     expect(c.intent).toMatchObject({
@@ -118,4 +132,17 @@ it("finds the codes that the source uses for a text field", () => {
   const found = literals(s.repo.analysis.files, [...outputs, ...inputs]);
   expect(found["ACCT-KIND"]).toEqual(["S", "C"]);
   expect(found["TX-KIND"]).toEqual(["W", "D", "I", "N"]);
+  // Reached through another field.
+  expect(found["OUT-KIND"]).toEqual(["S", "C"]);
+  expect(found["OUT-STATUS"]?.sort()).toEqual(["ACCEPT", "REJECT"]);
+});
+it("refuses a condition on another field's code (seen live)", () => {
+  const codes = literals(s.repo.analysis.files, [...outputs, ...inputs]);
+  const scope = (field: string, value: string) => [{ field, op: "=", value }];
+  expect(() => requireKnownCodes(scope("OUT-KIND", "W"), codes)).toThrow(
+    '"W" is a code of TX-KIND, not of OUT-KIND, which holds S, C',
+  );
+  expect(() => requireKnownCodes(scope("OUT-KIND", "S"), codes)).not.toThrow();
+  // The list comes from reading the source, so a text that is nowhere in it is left to the developer.
+  expect(() => requireKnownCodes(scope("OUT-KIND", "X"), codes)).not.toThrow();
 });

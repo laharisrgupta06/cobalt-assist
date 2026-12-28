@@ -79,12 +79,14 @@ export function fields(s: Services) {
     .map((f, i) => ({ ...f, id: "F" + (i + 1) }));
 }
 type Fields = ReturnType<typeof fields>;
-/** Texts that the source compares with, or moves to, each text field: the codes that a rule can use. */
+/** Texts that the source compares with, or moves to, each text field: the codes that a rule can use. A field
+ * that is filled from another one can hold the codes of that one too. */
 export function literals(files: Record<string, string>, fs: Fields): Record<string, string[]> {
   const known = new Set(fs.filter((f) => !isNumber(f.type)).map((f) => f.field.toUpperCase()));
   const found = new Map<string, Set<string>>();
+  const moves: [from: string, to: string][] = [];
   const add = (field: string | undefined, value: string | undefined) => {
-    if (!field || !value || !known.has(field)) return;
+    if (!field || !value) return;
     found.set(field, (found.get(field) ?? new Set()).add(value));
   };
   for (const [file, source] of Object.entries(files)) {
@@ -99,9 +101,34 @@ export function literals(files: Record<string, string>, fs: Fields): Record<stri
       for (const m of line.matchAll(/([\w-]+) *= *"([^"]+)"/g)) add(m[1]!.toUpperCase(), m[2]);
       for (const m of line.matchAll(/\bMOVE +"([^"]+)" +TO +([\w-]+)/gi))
         add(m[2]!.toUpperCase(), m[1]);
+      for (const m of line.matchAll(/\bMOVE +([A-Z][\w-]*) +TO +([\w-]+)/gi))
+        moves.push([m[1]!.toUpperCase(), m[2]!.toUpperCase()]);
     }
   }
-  return Object.fromEntries([...found].map(([k, v]) => [k, [...v].slice(0, 8)]));
+  // Codes only ever get added, so this ends, also when fields are moved in a circle.
+  for (let before = -1, now = 0; now !== before;) {
+    before = now;
+    for (const [from, to] of moves) for (const v of found.get(from) ?? []) add(to, v);
+    now = [...found.values()].reduce((n, v) => n + v.size, 0);
+  }
+  return Object.fromEntries(
+    [...found].filter(([k]) => known.has(k)).map(([k, v]) => [k, [...v].slice(0, 8)]),
+  );
+}
+/** Refuses a condition on a code that belongs to another field: no record could ever meet it. */
+export function requireKnownCodes(
+  scope: { field: string; op: string; value: string }[],
+  codes: Record<string, string[]>,
+) {
+  for (const { field, op, value } of scope) {
+    const own = codes[field.toUpperCase()];
+    if (op !== "=" || !own || own.length >= 8 || own.includes(value)) continue;
+    const owner = Object.keys(codes).find((f) => codes[f]!.includes(value));
+    requireValid(
+      !owner,
+      `"${value}" is a code of ${owner}, not of ${field}, which holds ${own.join(", ")}`,
+    );
+  }
 }
 // Evidence only. Never change an approved field list based on lexical matches.
 export function assignmentEvidence(files: Record<string, string>, fs: Fields, scope: string[]) {
@@ -213,6 +240,18 @@ export function compilePolicy(s: Services, fs: Fields, raw: unknown) {
     return { dataset, field, op: c.comparison, value };
   });
   requireValid(p.checks.length, "Add at least one check");
+  // Checks hold for every selected record, so an output with two exact results can never pass.
+  const exact = new Map<string, string>();
+  for (const { output, ...c } of p.checks) {
+    if (["greater", "less", "cross_equal"].includes(c.operation)) continue;
+    const wanted = JSON.stringify(c);
+    requireValid(
+      (exact.get(output) ?? wanted) === wanted,
+      get(output).field +
+        " has two different results. Every check applies to every record that meets the conditions, so describe only the records that must change and leave out those that stay as they are",
+    );
+    exact.set(output, wanted);
+  }
   const rules = p.checks.map((c, i) => {
     const output = get(c.output),
       op = c.operation,
@@ -289,14 +328,17 @@ export function compilePolicy(s: Services, fs: Fields, raw: unknown) {
         }
       : { kind: "preserve_behavior", description: p.description },
     rules,
-    examples: p.examples,
+    // Examples only help the reader, so a draft without them is still a rule. The card does the same.
+    examples: p.examples.length ? p.examples : [p.description],
     assumptions: ["Shared keys and two decimal places. Review the conditions and rate units."],
   });
 }
 export const policyPrompt = [
   "Return one testable business rule. Use field IDs only. If the rule is ambiguous put one specific question in clarification, otherwise an empty string.",
-  "conditions (0 to 4) select the records that must change; ALL of them must hold. They read ORIGINAL values: input fields (I IDs), and output fields (F IDs) as the current programs write them before the change. Include every restriction in the instruction, such as the kind of account or transaction and the status that the record has today. A limit on what an operation leaves behind is a condition on the original output that holds the result. Use strict < or > when the boundary value itself is allowed. Leave conditions empty only when every record must change.",
-  "checks (1 to 8) state what each changed output must become. equals: output is value, a number or an exact text. same_as: output equals the original value of measure, for example the opening balance when an operation is refused. greater, less: compared with value. conditional_delta: output changes by value, a signed fixed amount; use it for a fixed or flat addition after a threshold, never marginal. percentage: output changes by newRate times measure. marginal: only for per-unit excess rates; value is the threshold, measure the amount it applies to, oldRate the highest applicable existing source band and newRate the instructed rate, both decimal fractions. unchanged: output stays. cross_equal: output equals the new value of measure. Add a check for every changed output whose correct value follows from the instruction.",
+  "conditions (0 to 4) select the records that must change; ALL of them must hold. They read ORIGINAL values. An I ID is what was read BEFORE the operation, such as the opening balance. An F ID is the RESULT the current programs write for it, such as the balance left after the operation. Include every restriction in the instruction, such as the kind of account or transaction and the status that the record has today. A limit on what an operation leaves behind, such as a remaining balance, is a condition on the F ID that holds that result, compared with the limit itself. Never test the I ID for it. Records that are refused today keep their results, so also require the F ID status of an accepted one. A condition value is one literal, never a calculation. Use strict < or > when the boundary value itself is allowed. Leave conditions empty only when every record must change.",
+  "Every check applies to EVERY record that meets the conditions, so describe one case only: the records whose result changes. Give each output one check. Records that stay as they are, such as those the instruction still allows, need no check: the conditions leave them out. When an operation is newly refused, use the text and the balance that the program already gives a refused one, and do not ask about it.",
+  "checks (1 to 8) state what each changed output must become. value is a literal number or text, never a field ID or a formula. equals: output is value, a number or an exact text. same_as: output equals the original value of measure, for example the opening balance when an operation is refused. greater, less: compared with value. conditional_delta: output changes by value, a signed fixed amount; use it for a fixed or flat addition after a threshold, never marginal. percentage: output changes by newRate times measure. marginal: only for per-unit excess rates; value is the threshold, measure the amount it applies to, oldRate the highest applicable existing source band and newRate the instructed rate, both decimal fractions. unchanged: output stays. cross_equal: output equals the new value of measure. Add a check for every changed output whose correct value follows from the instruction.",
+  'Worked example, for a warehouse with inputs I1 STOCK-ON-HAND, I2 QTY and results F1 LINE-STATE, F2 STOCK-LEFT: "Refuse an issue that would leave fewer than 20 items" gives conditions F1 = "DONE" and F2 < 20, and checks F1 equals "HELD" and F2 same_as I1. The limit is on F2, the stock left, not on I1, the stock before.',
   "Use plain decimal strings without separators and an empty string for unused values. Do not put example totals in rate fields.",
   "affected includes ALL changed output field IDs including derived fields in other datasets and report IDs. Distinguish measures from changed amounts. Never include unchanged measures. Examine each potentialOutputs ID and its source path. Follow indirect CALL results through MOVE and COMPUTE to periodic outputs. Include changed derived fields even if not checked. Exclude unaffected conditional branches. Read assignmentEvidence. Follow every computed result through CALL output groups and MOVEs. Trace deductions to net payments and aggregates, including monthly, annual and report outputs where relevant.",
   "literals lists the texts that the source compares with or moves to a field; use them exactly. For a text field that is not listed, take its codes from SOURCE, also when they reach it through another field. Give examples of incremental change only.",

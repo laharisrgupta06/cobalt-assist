@@ -11,6 +11,7 @@ import {
   literals,
   policyPrompt,
   policyZ,
+  requireKnownCodes,
 } from "./constrained.js";
 import type { Conversation, MessageRequest, Turn } from "./contracts.js";
 import type { Criteria } from "./criteria.js";
@@ -59,7 +60,8 @@ export async function draftRule(
   const { instruction, filePath, selection, scope, newFiles, targets } = m;
   const request = { instruction, filePath, selection, scope, newFiles, targets };
   const outputs = fields(s),
-    inputs = inputFields(s);
+    inputs = inputFields(s),
+    codes = literals(s.repo.analysis.files, [...outputs, ...inputs]);
   emit("retrieving_context", { action: "edit" });
   const built = fitToBudget(
     (budget) => {
@@ -73,8 +75,11 @@ export async function draftRule(
           .filter((t) => t.role === "user")
           .slice(-3)
           .map((t) => t.text.slice(0, 300)),
-        literals: literals(s.repo.analysis.files, [...outputs, ...inputs]),
-        catalogue: { outputs, inputs },
+        literals: codes,
+        catalogue: {
+          resultsAfterTheOperation: outputs,
+          valuesBeforeTheOperation: inputs,
+        },
       };
       const messages: ChatMessage[] = [
         {
@@ -117,6 +122,7 @@ export async function draftRule(
     }
     const criteria = compilePolicy(s, outputs, rule);
     requireValid("scope" in criteria.intent, "Say what each changed output must become");
+    requireKnownCodes(criteria.intent.scope, codes);
     return { expects: "rule", criteria };
   };
   const turn = {
@@ -131,6 +137,8 @@ export async function draftRule(
       {
         messages: built.messages,
         maxTokens: MAX_OUTPUT,
+        // The run is judged by this rule, so it is worth more thought than the code.
+        reasoningEffort: "medium",
         signal,
         mode: process.env.AI_JSON_MODE === "json_object" ? "json_object" : "strict",
       },
