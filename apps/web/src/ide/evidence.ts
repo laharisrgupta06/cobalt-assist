@@ -2,7 +2,7 @@
  * Evidence export for a validation run: the server's assessment as JSON (verbatim), a Markdown report built
  * only from returned fields (absent data says "not provided"), and the proposal's unified diff as a patch.
  */
-import { RAN_IN, ranIn, resultOf, savedCodeBroken, verdictOf } from "./execution";
+import { comparedWith, RAN_IN, ranIn, resultOf, savedCodeBroken, verdictOf } from "./execution";
 import { leftOut } from "./programTest";
 import type { ValidationRun } from "./useValidation";
 
@@ -33,12 +33,14 @@ export function evidenceMarkdown(run: ValidationRun): string {
     return out.join("\n") + "\n";
   }
   const where = ranIn(r);
+  const reference = comparedWith(r);
   if (run.stored)
     out.push("- Source: evidence saved with the proposal, not a run from this session");
   out.push(
     `- Run: \`${v(r.runId)}\``,
     `- Verdict: **${v(verdictOf(run))}**`,
     ...(r.only ? [`- Partial test: ${leftOut(r.only)}`] : []),
+    ...(reference ? [`- Compared with: ${reference}`] : []),
     ...(savedCodeBroken(resultOf(run))
       ? ["- The saved code did not compile, so the change itself was not compiled or run."]
       : []),

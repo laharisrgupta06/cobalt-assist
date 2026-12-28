@@ -19,6 +19,8 @@ export function ruleChangeNote(run: ValidationRun | undefined, repairs: number):
   if (!r || !counts || r.intent.expectChange.length) return null;
   const verdict = run?.assessment?.verdict ?? r.verdict;
   if (verdict === "needs-review" && counts.unexpected > 0) return MAY_BE_INTENDED;
+  // Getting the earlier results back is what a repair of the saved code is for.
+  if (r.comparedWith && verdict === "pass") return null;
   if (verdict === "pass" && repairs > 0 && counts.total > 0 && counts.unchanged === counts.total)
     return MAY_BE_REMOVED;
   return null;

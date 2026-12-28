@@ -20,11 +20,32 @@ export interface EditCheck {
   detail?: string;
 }
 
+/** What the compiler says about the saved code. */
+export interface SavedCheck {
+  compiled: "ok" | "failed" | "unchecked";
+  /** Each error once, with its place when the compiler names one. */
+  errors: { file?: string; line?: number; message: string }[];
+  /** Why it was not compiled. */
+  detail?: string;
+}
+
+/** Saved code that compiles, from before the saved code stopped compiling. */
+export interface WorkingCode {
+  dir: string;
+  files: Record<string, string>;
+  /** It is the project as it was opened, not an earlier save. */
+  original: boolean;
+}
+
 export interface Services extends AiDeps {
   /** Commits approved texts as a new revision. `created` names the files that do not exist yet. */
   commitChanges?: (changes: Record<string, string>, created?: string[]) => string;
   /** Compiles an AI edit in the isolated runner. A compile error is recoverable, a safety refusal is not. */
   checkEdit?: (changes: Record<string, string>, signal: AbortSignal) => Promise<EditCheck>;
+  /** Compiles the saved code in the isolated runner. */
+  checkSaved?: (signal?: AbortSignal) => Promise<SavedCheck>;
+  /** The last saved code that compiles. Compiles earlier versions until it finds one. */
+  lastWorking?: (signal?: AbortSignal) => Promise<WorkingCode | undefined>;
   proposals: Map<string, Proposal>;
   /** Receives one line for each AI request that failed. */
   log?: (line: string) => void;

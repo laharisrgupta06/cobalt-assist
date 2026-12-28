@@ -284,7 +284,7 @@ describe("the service", () => {
 describe("a missing part of the request", () => {
   it.each([
     ["/edit Reject all", { filePath: undefined }, "Open a file first"],
-    ["/fix it", {}, "There is no failed AI change to repair"],
+    ["/fix", {}, "Describe what's wrong, such as /fix The total is printed twice."],
     ["/format", {}, "There is no /format command"],
   ])("%s says what to do next", async (instruction, more, next) => {
     const r = await (await setup())(instruction, more);

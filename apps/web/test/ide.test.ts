@@ -89,7 +89,7 @@ describe("chat commands", () => {
 
   it("leaves out commands that need a run when the project cannot run", () => {
     const left = commandsFor(true).filter((c) => !commandsFor(false).includes(c));
-    expect(left.map((c) => c.name)).toEqual(["/policy", "/fix"]);
+    expect(left.map((c) => c.name)).toEqual(["/policy"]);
     expect(matchCommands("/p", commandsFor(false))).toEqual([]);
     expect(matchCommands("/p").map((c) => c.name)).toEqual(["/policy"]);
   });

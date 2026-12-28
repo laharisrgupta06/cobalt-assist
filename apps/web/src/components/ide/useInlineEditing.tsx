@@ -69,7 +69,11 @@ export function useInlineEditing(d: Deps) {
 
   const lastItem = chat.items.at(-1);
   const lastAnswer = lastItem?.kind === "assistant" ? lastItem : null;
-  const running = chat.busy && P.inflight && lastAnswer ? PHASE_LABEL[lastAnswer.phase] : null;
+  const asked = chat.items.at(-2);
+  // A typed /fix works on this proposal too.
+  const about = !!P.pending && asked?.kind === "user" && asked.proposalId === P.pending.id;
+  const running =
+    chat.busy && (P.inflight || about) && lastAnswer ? PHASE_LABEL[lastAnswer.phase] : null;
   // The consent dialog lives in the assistant panel; show it when the request will need it.
   const needConsent = () => {
     if (!chat.consent) d.showAssistant();

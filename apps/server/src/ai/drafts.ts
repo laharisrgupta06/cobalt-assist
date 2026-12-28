@@ -48,6 +48,10 @@ export interface ProposalV1 extends Draft {
   validation?: Assessment;
   /** What the compiler said about this edit in the isolated runner. Absent when nothing asked it. */
   compiled?: import("../services.js").EditCheck["compiled"];
+  /** The compiler's first error in this edit, when it does not compile. */
+  compileError?: string;
+  /** It repairs saved code that does not compile, so a run compares it with the last code that did. */
+  fixesSaved?: boolean;
   /** What decides which changed results are expected. Absent when the request did not say. */
   expectation?: import("./rule-draft.js").Expectation;
   selection?: MessageRequest["selection"];

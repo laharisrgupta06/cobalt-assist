@@ -60,6 +60,8 @@ export interface ChatOptions {
   policyFiles?: (text: string, ctx: MessageContext) => string[];
   /** The file a question names without attaching it; it is then attached. */
   namedFile?: (text: string, ctx: MessageContext) => string | undefined;
+  /** The AI change under review, which a typed `/fix` is about. */
+  underReview?: () => Pick<ProposalV1, "id" | "conversationId"> | null;
 }
 
 interface Consent {
@@ -212,6 +214,10 @@ export function useChat(options: ChatOptions = {}) {
   /** `granted`: the user consented in this same event, before React re-rendered with the new state. */
   const run = async (text: string, ctx: MessageContext, bypassCache = false, granted = false) => {
     if (!status || busy) return;
+    // A fresh answer to the same request must not turn to the change that the last answer proposed.
+    const review = opts.current.underReview?.();
+    if (review && !bypassCache && !ctx.proposalId && /^\/fix(\s|$)/i.test(text))
+      ctx = { ...ctx, action: "repair", proposalId: review.id };
     const named = opts.current.namedFile?.(text, ctx);
     if (named) ctx = { ...ctx, filePath: named };
     const policy = policyCommand(text);
@@ -235,6 +241,12 @@ export function useChat(options: ChatOptions = {}) {
     abort.current = control;
     let conversationId = current;
     try {
+      // The server repairs a change only in the conversation that produced it.
+      if (review && ctx.proposalId === review.id && review.conversationId !== current) {
+        conversationId = review.conversationId;
+        await load(status, conversationId);
+        setItems((xs) => [...xs, user, pendingAssistant(nextId())]);
+      }
       if (!conversationId) {
         const c = await v1.createConversation(
           status.workspaceId,

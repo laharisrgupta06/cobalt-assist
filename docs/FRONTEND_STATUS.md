@@ -392,12 +392,26 @@ compiled, validated or accepted is unchanged, and tested.
   not cached.
 - **Every suggestion says "Not validated: imported code is never run here."** It can be revised, rejected or applied
   to your local copy. There is no Validate, repair or accept button.
-- **`/policy` and `/fix` are not offered**, because both need a run. Typing `/policy` gets a plain explanation, and
-  nothing is sent.
+- **`/policy` is not offered**, because it needs a run. Typing it gets a plain explanation, and nothing is sent. `/fix`
+  is offered since 29 December: see below.
 - **Tagged sources.** Many real COBOL files number or tag their lines in columns 1-6 and 73-80. The AI now sees only
   the code columns. A changed line loses its tags, and the suggestion says so.
 - **Limits.** Only fixed-format sources are analysed. The AI has no test results to learn from on these projects, so
   compile and test a suggestion yourself.
+
+### Typed `/fix` (29 Dec)
+
+Typing `/fix` used to fail always, because the chat never said which change to repair. Now:
+
+- **A change is under review:** `/fix` repairs it, with what you typed and the test results. If it is not validated yet,
+  the chat says so. A change from another conversation is repaired there.
+- **The saved code does not compile:** the AI gets the compiler's errors and the lines that changed since the code last
+  compiled. Its repair is compiled before you see it. **Validate** then compares it with your last saved code that did
+  compile, and says so, because broken code has no results to compare with.
+- **The code compiles:** a described problem is handled as a change, with its rule card. With nothing typed, the chat asks
+  what is wrong.
+- **Imports** can use it too. They have no test results, so the compiler's answer is all that a repair gets.
+- **Unsaved edits:** the message box still asks you to save first.
 
 ### Compile check before review (27 Dec, PR #20 by Abhiram)
 

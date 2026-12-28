@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ProposalValidation } from "../src/components/ide/ProposalValidation";
-import { executionOf } from "../src/ide/execution";
+import { comparedWith, executionOf, resultOf } from "../src/ide/execution";
 import { MAY_BE_INTENDED, MAY_BE_REMOVED, ruleChangeNote } from "../src/ide/ruleChange";
 import { CheckBadges, VerdictBadge } from "../src/components/ide/VerdictBadge";
 import { ComparisonOutput } from "../src/components/ide/RunOutputs";
@@ -48,6 +48,15 @@ describe("rule change note", () => {
     expect(ruleChangeNote(run({ verdict: "needs-review", unexpected: 2 }), 0)).toBe(
       MAY_BE_INTENDED,
     );
+  });
+  it("does not warn when a repair of the saved code brings the earlier results back", () => {
+    const fixed = run({ verdict: "pass" });
+    Object.assign(fixed.assessment!.result, { comparedWith: "earlier" });
+    expect(ruleChangeNote(fixed, 1)).toBeNull();
+    expect(comparedWith(resultOf(fixed))).toBe(
+      "The saved code does not compile, so this run compared the change with your last saved code that did compile.",
+    );
+    expect(comparedWith(resultOf(run({ verdict: "pass" })))).toBeNull();
   });
   it("warns when a repair passes because nothing changes", () => {
     expect(ruleChangeNote(run({ verdict: "pass" }), 1)).toBe(MAY_BE_REMOVED);

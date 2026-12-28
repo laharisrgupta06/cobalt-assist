@@ -5,8 +5,6 @@ import { checkProgramTest } from "./program-test.js";
 import { confine } from "./paths.js";
 import { intelligence } from "../routes/intelligence.js";
 import { checkAdded, checkCandidate } from "../cobc/denylist.js";
-import type { CobcDiagnostic } from "../cobc/diagnostics.js";
-import type { CompileResult } from "../cobc/runner.js";
 import { compileProject, planBuild, runProgram } from "../cobc/standalone.js";
 import { Fault, requireValid } from "../ai/sessions.js";
 import { probe, inSandbox, supported, transient, RunnerError } from "../cobc/docker.js";
@@ -31,6 +29,7 @@ import { reviewRoutes } from "../routes/review.js";
 import { cobcVersion } from "../cobc/runner.js";
 import { importFiles, unzip } from "./import.js";
 import { WorkspaceManager } from "./manager.js";
+import { describe, errorsIn, savedCode } from "./saved-code.js";
 import { boundaries } from "./values.js";
 
 const NO_REFERENCE = "An imported project has no reference results to compare with";
@@ -76,20 +75,6 @@ function summary(s: Services) {
     copybooks: books,
     diagnostics: a.diagnostics,
   };
-}
-
-const describe = (d: Pick<CobcDiagnostic, "file" | "line" | "message">) =>
-  [d.file, d.line, d.message].filter(Boolean).join(": ").slice(0, 180);
-
-/** Each error once: a copybook's error is reported for every program that uses it. */
-function errorsIn(results: CompileResult[]) {
-  const seen = new Map<string, Pick<CobcDiagnostic, "file" | "line" | "message">>();
-  for (const r of results.filter((x) => !x.ok)) {
-    const errors = r.diagnostics.filter((d) => d.severity === "error");
-    for (const d of errors.length ? errors : [{ file: r.executable, message: "rejected by cobc" }])
-      seen.set(describe(d), d);
-  }
-  return [...seen.values()];
 }
 
 function projectRouter(s: Services, store: Revisions, scenario?: string) {
@@ -191,9 +176,11 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
     const runner = image && supported(ws.manifest) ? await probe(image) : undefined;
     if (image && runner?.isolatedRunnerOperational) {
       store.current(revision);
+      // Results cannot be compared with saved code that does not compile, so use the last that did.
+      const reference = req.fixesSaved ? await saved.lastWorking() : undefined;
       const result = await inSandbox(image, (baseline) =>
         inSandbox(image, (candidate) =>
-          validate(req, { ...deps, boxes: { baseline, candidate } }, events),
+          validate({ ...req, reference }, { ...deps, boxes: { baseline, candidate } }, events),
         ),
       );
       store.current(revision);
@@ -225,6 +212,30 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
     store.current(revision);
     return result;
   };
+  const saved = savedCode({
+    store,
+    revision,
+    trustOriginal: !!scenario,
+    ...(image && (!scenario || supported(ws.manifest))
+      ? {
+          compile: (files, signal) =>
+            scenario
+              ? inSandbox(image, (box) =>
+                  box.build(
+                    ws.manifest,
+                    files,
+                    s.cfg.COMPILE_TIMEOUT_MS,
+                    Object.keys(files),
+                    signal,
+                    true,
+                  ),
+                )
+              : compileProject(image, files, limits, undefined, signal),
+        }
+      : {}),
+  });
+  s.checkSaved = saved.check;
+  s.lastWorking = saved.lastWorking;
   if (scenario) {
     s.checkEdit = async (changes, signal) => {
       store.current(revision);

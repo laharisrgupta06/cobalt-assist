@@ -26,8 +26,9 @@ export function proposalFiles(p: Pick<ProposalV1, "changes" | "filePath">): stri
 }
 
 /** Files the request allowed the AI to change that this proposal leaves as they are. */
-export const untouched = (p: Pick<ProposalV1, "changes" | "scope">): string[] =>
-  p.scope.filter((f) => !(f in p.changes));
+export const untouched = (p: Pick<ProposalV1, "changes" | "scope" | "fixesSaved">): string[] =>
+  // For a compile error the server chose the files, and one of them is usually enough.
+  p.fixesSaved ? [] : p.scope.filter((f) => !(f in p.changes));
 
 /** Files whose working copy no longer matches what the model was given (they changed since). */
 export function conflicts(p: Texts, read: ReadFile): string[] {

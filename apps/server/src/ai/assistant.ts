@@ -23,6 +23,7 @@ import { digest, route, requireInput, requireValid, Fault } from "./sessions.js"
 import { retrieve, citations } from "./grounding.js";
 import { checked, criteriaZ, type Criteria } from "./criteria.js";
 import { allowed, draft, editsZ, type ProposalV1 } from "./drafts.js";
+import { problemOf, savedFault, type SavedFault } from "./fix.js";
 import { changedLines, failureEvidence } from "./repair.js";
 import { withoutMargins } from "./anchors.js";
 import { hasUnknownLabel, resolveSnippets } from "./snippets.js";
@@ -34,6 +35,7 @@ import {
   rulesPrompt,
   syntaxPrompt,
   editPrompt,
+  compileFixPrompt,
   confirmedRulePrompt,
   repairPrompt,
 } from "./prompts/assistant.js";
@@ -85,25 +87,63 @@ async function generate(
     AbortSignal.timeout(Number(process.env.AI_DEADLINE_MS) || 95000),
   ]);
   const outputs = outputCatalogue(s).length > 0;
-  const action = route(m, outputs),
-    repair = action === "repair",
-    revision = m.revision;
+  const revision = m.revision;
+  let action = route(m, outputs);
+  let fault: SavedFault | undefined;
+  let note: string | undefined;
+  if (action === "repair") {
+    const problem = problemOf(m.instruction);
+    if (!parent) {
+      emit("retrieving_context", { action });
+      const found = await savedFault(s, m, signal);
+      if ("fault" in found) {
+        fault = found.fault;
+        m = {
+          ...m,
+          instruction: problem || "Make the saved code compile again.",
+          filePath: fault.files[0],
+          scope: fault.files,
+          selection: undefined,
+          targets: undefined,
+          newFiles: undefined,
+          expectation: "none",
+        };
+      } else {
+        // The rule card repeats this request, so it must not look like a repair again.
+        note = found.note;
+        action = "edit";
+        m = { ...m, action, instruction: "/edit " + problem };
+      }
+    } else if (!outputs && !parent.validation && !parent.compileError) {
+      requireInput(
+        problem,
+        "This change compiled, and this project has no results to compare it with. Describe what's wrong, such as /fix The total is printed twice.",
+      );
+      action = "revise";
+    }
+  }
+  const repair = action === "repair" && !!parent;
+  /** This change puts right saved code that does not compile. */
+  const fixesSaved = !!fault || !!parent?.fixesSaved;
   const edit = ["edit", "generate", "refactor", "revise", "repair"].includes(action);
   if (action === "revise" || repair) {
     requireInput(
       parent && parent.status === "pending",
-      repair
-        ? "There is no failed AI change to repair here. Ask for a change with /edit and validate it first."
-        : "That AI change is closed. Ask for a new one with /edit.",
+      "That AI change is closed. Ask for a new one with /edit.",
     );
     if (repair) {
+      // Nothing can run an import, so the compiler's answer is all there is.
       requireInput(
-        parent.validation,
+        parent.validation || (!outputs && parent.compileError),
         "Validate this change first. A repair needs its test results.",
       );
       requireInput(
-        parent.validation.verdict !== "pass",
-        "This change passed its checks, so there is nothing to repair.",
+        parent.validation?.verdict !== "pass",
+        "This change passed its checks, so there is nothing to repair. Accept it, or press Revise to change it.",
+      );
+      requireInput(
+        fixesSaved || !parent.validation?.result.compile.baseline.some((r) => !r.ok),
+        "The saved code does not compile, so this change could not be tested. Reject the change, then send /fix to repair the saved code.",
       );
       requireInput(
         parent.repairs < s.cfg.AI_MAX_REPAIRS,
@@ -162,8 +202,8 @@ async function generate(
   };
   const promptVersion =
     version + "." + digest([c.workspaceId, revision, s.cfg.LLM_BASE_URL, action]);
-  if (action === "edit" && asksForRule(s, m))
-    return draftRule(s, c, m, signal, emit, {
+  if (action === "edit" && asksForRule(s, m)) {
+    const card = await draftRule(s, c, m, signal, emit, {
       purpose: "assertions",
       preferred: process.env.AI_MODEL_ASSERTIONS ?? preferred,
       onEvent,
@@ -171,6 +211,8 @@ async function generate(
       bypassCache: m.bypassCache,
       promptVersion,
     });
+    return note ? { ...card, warnings: [note, ...card.warnings] } : card;
+  }
   const expectation: Expectation | undefined = parent
     ? parent.expectation
     : action === "refactor"
@@ -182,6 +224,7 @@ async function generate(
           : m.expectation;
   const propose = (body: unknown): ProposalV1 => ({
     ...draft(s, c.id, m, criteria, body, parent, repair),
+    ...(fixesSaved ? { fixesSaved } : {}),
     ...(expectation ? { expectation } : {}),
   });
   const fs = action === "assertions" ? fields(s) : [];
@@ -216,6 +259,11 @@ async function generate(
     ? assignmentEvidence(s.repo.analysis.files, fs, m.scope ?? [])
     : undefined;
   const ruled = edit && "scope" in criteria.intent;
+  const compileErrors = fault
+    ? { in: "the saved code", messages: fault.errors }
+    : repair && !parent?.validation && parent?.compileError
+      ? { in: "candidateReplacements", messages: [parent.compileError] }
+      : undefined;
   const maxTokens =
     edit || action === "assertions"
       ? Math.min(
@@ -243,7 +291,7 @@ async function generate(
     fitToBudget(
       (budget) => {
         const context = measure("retrieval", () =>
-          retrieve(s.repo, c, { ...m, ...limits }, action, budget),
+          retrieve(s.repo, c, { ...m, ...limits }, action, budget, fault?.places),
         );
         const summary = impactSummary(context.impact);
         const data = {
@@ -307,6 +355,8 @@ async function generate(
           })),
           changedLines: repair && parent ? changedLines(parent.diff) : undefined,
           failure: parent?.validation ? failureEvidence(parent.validation) : undefined,
+          compileErrors,
+          savedChanges: fault?.changes.length ? fault.changes : undefined,
           dependencies: context.paths.slice(0, action === "assertions" ? 2 : 6),
           hazards: summary.hazards.slice(0, 5),
         };
@@ -328,7 +378,8 @@ async function generate(
                       ? rulesPrompt
                       : "",
               edit && !literal ? syntaxPrompt : "",
-              repair && !literal ? repairPrompt : "",
+              repair && parent?.validation && !literal ? repairPrompt : "",
+              compileErrors ? compileFixPrompt : "",
               ruled && !literal ? confirmedRulePrompt : "",
             ].join("\n"),
           },
@@ -370,7 +421,7 @@ async function generate(
     text: "",
     context: built.info,
     citations: [],
-    warnings: [],
+    warnings: note ? [note] : [],
     impact: built.summary,
   };
   if (action === "impact")
@@ -456,10 +507,11 @@ async function generate(
       proposal.warnings.unshift(
         detail ?? "Docker compilation unverified. Validate before approval.",
       );
-    } else if (compiled === "failed-before") {
+    } else if (compiled === "failed-before" && !fixesSaved) {
       proposal.warnings.unshift("The saved code already does not compile: " + detail);
-    } else if (compiled === "failed") {
+    } else if (compiled !== "ok") {
       const reason = "Does not compile: " + detail;
+      proposal.compileError = detail;
       proposal.warnings.unshift(reason);
       return reason;
     }
@@ -557,6 +609,7 @@ async function generate(
       proposalId: value.id,
       meta,
       ...evidence,
+      warnings: [...base.warnings, ...evidence.warnings],
     };
   }
   if (!built.info.refs.length && ["lookup", "explain", "question", "debug"].includes(action))
