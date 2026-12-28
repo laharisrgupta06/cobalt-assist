@@ -74,8 +74,10 @@ function ProjectEditor() {
   // Proposals arrive on the chat stream; the handler is set once the proposal state exists below.
   const receive = useRef<(p: ProposalV1) => void>(() => undefined);
   const policyFiles = useRef<(text: string, ctx: MessageContext) => string[]>(() => []);
+  const underReview = useRef<ProposalV1 | null>(null);
   const chat = useChat({
     onProposal: (p) => receive.current(p),
+    underReview: () => underReview.current,
     policyFiles: (text, ctx) => policyFiles.current(text, ctx),
     namedFile: (text, ctx) => namedFile(text, ctx, W.repo),
   });
@@ -180,6 +182,7 @@ function ProjectEditor() {
     showReview: (p) => T.show({ kind: "review", path: p }),
     showAssistant: () => L.setAssistant(true),
   });
+  underReview.current = P.pending;
   const FO = useFileOperations({
     revision: chat.status?.revision ?? null,
     connected: WS.connected,

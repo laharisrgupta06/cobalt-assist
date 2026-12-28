@@ -54,9 +54,8 @@ export const COMMANDS: readonly Command[] = [
   {
     name: "/fix",
     label: "Fix",
-    hint: "Repair a failed proposal from its evidence",
+    hint: "Repair a compile error, a failed AI change or a problem you describe",
     usesModel: true,
-    needsRun: true,
   },
 ];
 
