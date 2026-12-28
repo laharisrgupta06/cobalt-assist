@@ -84,6 +84,48 @@ async function checkCobc(cobc: string): Promise<Check[]> {
   return checks;
 }
 
+/** Docker is optional, but without a working runner image no AI edit can be validated. */
+async function checkRunner(configured: string): Promise<Check[]> {
+  const docker = async (...args: string[]): Promise<string | null> => {
+    try {
+      return (await run("docker", args, { timeout: 15_000 })).stdout.trim();
+    } catch {
+      return null;
+    }
+  };
+  if (!(await docker("version", "--format", "{{.Server.Version}}")))
+    return [
+      {
+        name: "Docker answers",
+        status: "warn",
+        detail: "not running — start Docker Desktop; AI edits cannot be validated without it",
+      },
+    ];
+  const checks: Check[] = [{ name: "Docker answers", status: "ok", detail: "running" }];
+  const name = "Runner image matches .env";
+  const built = await docker("image", "inspect", "--format", "{{.Id}}", "cobalt-runner:local");
+  const usable =
+    /^sha256:[0-9a-f]{64}$/.test(configured) &&
+    (await docker("image", "inspect", "--format", "{{.Id}}", configured)) !== null;
+  if (usable && (!built || built === configured))
+    checks.push({ name, status: "ok", detail: "ready" });
+  else if (usable)
+    checks.push({
+      name,
+      status: "warn",
+      detail: `.env uses an older image. For the newest build set COBALT_RUNNER_IMAGE=${built}`,
+    });
+  else
+    checks.push({
+      name,
+      status: "warn",
+      detail: built
+        ? `set COBALT_RUNNER_IMAGE=${built} in .env, then restart the server`
+        : "not built — run: docker build -t cobalt-runner:local runner",
+    });
+  return checks;
+}
+
 function checkEnvFile(env: Record<string, string>): Check[] {
   const hasFile = existsSync(".env");
   const key = env.GROQ_API_KEY ?? process.env.GROQ_API_KEY ?? "";
@@ -104,7 +146,13 @@ function checkEnvFile(env: Record<string, string>): Check[] {
 async function main(): Promise<void> {
   const env = readDotEnv(".env");
   const cobc = env.COBC_PATH || process.env.COBC_PATH || "cobc";
-  const checks: Check[] = [await checkNode(), ...(await checkCobc(cobc)), ...checkEnvFile(env)];
+  const image = process.env.COBALT_RUNNER_IMAGE || env.COBALT_RUNNER_IMAGE || "";
+  const checks: Check[] = [
+    await checkNode(),
+    ...(await checkCobc(cobc)),
+    ...checkEnvFile(env),
+    ...(await checkRunner(image)),
+  ];
   const icon: Record<Status, string> = { ok: "✔", warn: "!", fail: "✘" };
   for (const c of checks) console.log(`${icon[c.status]} ${c.name.padEnd(36)} ${c.detail}`);
   const failed = checks.filter((c) => c.status === "fail").length;
