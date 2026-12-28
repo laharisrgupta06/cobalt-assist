@@ -78,22 +78,42 @@ function toUsage(
   };
 }
 
+/** How long to wait: Retry-After, or OpenRouter's reset time in milliseconds since 1970. */
+function retryAfter(h: { get?: (k: string) => string | null } | undefined): number | undefined {
+  const wait = parseDuration(h?.get?.("retry-after") ?? null);
+  if (wait !== undefined) return wait;
+  const reset = Number(h?.get?.("x-ratelimit-reset") || NaN);
+  return reset > 1e12 ? Math.max(1000, reset - Date.now()) : undefined;
+}
+
+/** What the service said about itself, such as which spending limit was reached. */
+function metadata(err: APIError): Record<string, unknown> {
+  const m = (err.error as { metadata?: unknown } | undefined)?.metadata;
+  return m && typeof m === "object" ? (m as Record<string, unknown>) : {};
+}
+
 export function toProviderError(err: unknown): ProviderError {
   if (err instanceof ProviderError) return err;
   if (err instanceof APIError) {
-    const status = err.status;
-    const retry = parseDuration(err.headers?.get?.("retry-after") ?? null);
-    const d = sanitized(err);
+    // A failure after the answer has begun arrives with HTTP 200, and its status in the body.
+    const code: unknown = err.code;
+    const status = err.status ?? (typeof code === "number" ? code : undefined);
+    const retry = retryAfter(err.headers);
+    const d = sanitized({ ...err, message: err.message, status });
+    const about = metadata(err);
+    const declined = /^(content_policy_violation|refusal)$/.test(String(about.error_type));
     const kind =
       status === 429
         ? "rate_limit"
-        : status === 401 || status === 403
-          ? "auth"
-          : status === 404 || (status && status >= 500)
-            ? "unavailable"
-            : status
-              ? "bad_request"
-              : "network";
+        : status === 402 || (status === 403 && about.limit_source)
+          ? "no_credit"
+          : status === 401 || (status === 403 && !declined)
+            ? "auth"
+            : status === 404 || (status && status >= 500)
+              ? "unavailable"
+              : status
+                ? "bad_request"
+                : "network";
     return new ProviderError(kind, d.message, status, retry, d);
   }
   const d = sanitized({ message: err instanceof Error ? err.message : "" });
@@ -180,12 +200,19 @@ export class OpenAICompatibleProvider implements LlmProvider {
         .create(body as never, { signal: req.signal })
         .withResponse();
       const completion = data as unknown as {
-        choices: { message: { content: string | null }; finish_reason?: string }[];
+        choices?: {
+          message: { content: string | null };
+          finish_reason?: string;
+          error?: object;
+        }[];
         usage?: never;
+        error?: object;
       };
-      const choice = completion.choices[0];
+      const choice = completion.choices?.[0];
+      const failed = completion.error ?? choice?.error;
+      if (failed) throw new APIError(undefined, failed, undefined, response.headers);
       if (choice?.finish_reason === "length")
-        throw new ProviderError("invalid_output", "response truncated at the token limit");
+        throw new ProviderError("invalid_output", "The answer was cut off before it was complete");
       const usage = toUsage(completion.usage);
       return {
         text: choice?.message.content ?? "",

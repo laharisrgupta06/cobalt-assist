@@ -157,7 +157,7 @@ describe("asking for the rule first", () => {
   it("reports a provider failure as a failure, not as a card", async () => {
     const t = await setup({ error: new ProviderError("auth", "no") });
     const a = await t.send(asked, { expectation: "ask" }, 503);
-    expect(a.code).toBe("unavailable");
+    expect(a.code).toBe("bad_key");
   });
   it("checks the request before it spends a call", async () => {
     const t = await setup();

@@ -56,7 +56,13 @@ export interface LlmProvider {
 }
 
 export type ProviderErrorKind =
-  "rate_limit" | "unavailable" | "bad_request" | "auth" | "network" | "invalid_output";
+  | "rate_limit"
+  | "unavailable"
+  | "bad_request"
+  | "auth"
+  | "no_credit"
+  | "network"
+  | "invalid_output";
 
 export class ProviderError extends Error {
   constructor(

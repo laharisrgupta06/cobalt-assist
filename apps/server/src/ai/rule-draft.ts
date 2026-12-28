@@ -96,13 +96,12 @@ export async function draftRule(
     { contextBudget: 950, tpm: s.cfg.LLM_TPM_BUDGET, maxOutput: MAX_OUTPUT },
   );
   emit("context_ready", built.info);
-  if (!s.llm.configured) throw new LlmUnavailableError("Configure an AI provider or use /impact");
+  if (!s.llm.configured)
+    throw new LlmUnavailableError("Configure an AI provider or use /impact", "not_configured");
   if (m.provider !== s.llm.providerId)
     throw new Fault(403, "consent", "Confirm the configured provider before sharing context");
-  requireValid(
-    promptTokens(built.messages) + MAX_OUTPUT <= s.cfg.LLM_TPM_BUDGET,
-    "Reduce scope or history to fit the model budget",
-  );
+  if (promptTokens(built.messages) + MAX_OUTPUT > s.cfg.LLM_TPM_BUDGET)
+    throw new LlmUnavailableError("The prompt exceeds the per-minute budget", "too_large");
   emit("generating", { action: "edit" });
   const form = policyZ(outputs, inputs).extend({ expects: z.enum(["change", "nothing"]) });
   const read = (raw: unknown): Pick<RuleDraft, "expects" | "criteria" | "note"> => {
@@ -144,8 +143,7 @@ export async function draftRule(
     return { ...turn, meta, text, ruleDraft: { ...value, request } };
   } catch (e) {
     // An unusable draft still leaves a card to fill in. Limits and connection errors are reported as such.
-    if (!(e instanceof LlmUnavailableError) || !e.message.startsWith("Invalid model response:"))
-      throw e;
+    if (!(e instanceof LlmUnavailableError) || e.reason !== "refused") throw e;
     const note = "The AI could not draft a rule that can be checked. Fill it in, or choose below.";
     return { ...turn, text: note, ruleDraft: { expects: "unclear", note, request } };
   }

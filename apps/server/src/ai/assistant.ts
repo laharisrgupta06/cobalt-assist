@@ -19,7 +19,7 @@ import { z } from "zod";
 import { splitLines } from "@cobalt/core";
 import type { Services } from "../services.js";
 import type { Conversation, Turn, MessageRequest, EventName, StreamPayloads } from "./contracts.js";
-import { digest, route, requireValid, Fault } from "./sessions.js";
+import { digest, route, requireInput, requireValid, Fault } from "./sessions.js";
 import { retrieve, citations } from "./grounding.js";
 import { checked, criteriaZ, type Criteria } from "./criteria.js";
 import { allowed, draft, editsZ, type ProposalV1 } from "./drafts.js";
@@ -89,13 +89,27 @@ async function generate(
     revision = m.revision;
   const edit = ["edit", "generate", "refactor", "revise", "repair"].includes(action);
   if (action === "revise" || repair) {
-    requireValid(parent && parent.status === "pending", "Choose an active proposal");
+    requireInput(
+      parent && parent.status === "pending",
+      repair
+        ? "There is no failed AI change to repair here. Ask for a change with /edit and validate it first."
+        : "That AI change is closed. Ask for a new one with /edit.",
+    );
     if (repair) {
-      requireValid(
-        parent.validation && parent.validation.verdict !== "pass",
-        "Validate first and select a failed proposal",
+      requireInput(
+        parent.validation,
+        "Validate this change first. A repair needs its test results.",
       );
-      requireValid(parent.repairs < s.cfg.AI_MAX_REPAIRS, "Repair limit reached");
+      requireInput(
+        parent.validation.verdict !== "pass",
+        "This change passed its checks, so there is nothing to repair.",
+      );
+      requireInput(
+        parent.repairs < s.cfg.AI_MAX_REPAIRS,
+        "This change was already repaired " +
+          s.cfg.AI_MAX_REPAIRS +
+          " times. Ask for it again with /edit, in other words or for fewer lines.",
+      );
     }
   } else requireValid(!parent, "Use revise or repair for existing proposals");
   if (action === "assertions" && !outputs)
@@ -364,13 +378,12 @@ async function generate(
         ? "Affected programs: " + built.summary.programs.join(", ")
         : "No affected programs resolved.",
     };
-  if (!s.llm.configured) throw new LlmUnavailableError("Configure an AI provider or use /impact");
+  if (!s.llm.configured)
+    throw new LlmUnavailableError("Configure an AI provider or use /impact", "not_configured");
   if (m.provider !== s.llm.providerId)
     throw new Fault(403, "consent", "Confirm the configured provider before sharing context");
-  requireValid(
-    promptTokens(built.messages) + maxTokens <= s.cfg.LLM_TPM_BUDGET,
-    "Reduce scope or history to fit the model budget",
-  );
+  if (promptTokens(built.messages) + maxTokens > s.cfg.LLM_TPM_BUDGET)
+    throw new LlmUnavailableError("The prompt exceeds the per-minute budget", "too_large");
   emit("generating", { action });
   const mode =
     process.env.AI_JSON_MODE === "json_object" ? ("json_object" as const) : ("strict" as const);

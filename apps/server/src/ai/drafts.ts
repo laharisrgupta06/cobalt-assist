@@ -2,7 +2,7 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { checkColumns, splitLines, unifiedDiff, analyzeImpact, seedsForLines } from "@cobalt/core";
 import { cobol, semanticChanges } from "./language.js";
-import { digest, requireValid } from "./sessions.js";
+import { digest, requireInput, requireValid } from "./sessions.js";
 import { selection } from "./grounding.js";
 import type { Draft, MessageRequest } from "./contracts.js";
 import { impactSummary } from "./tasks/change.js";
@@ -56,7 +56,10 @@ export function allowed(s: Services, m: MessageRequest, parent?: ProposalV1) {
   const fresh = parent?.newFiles ?? m.newFiles ?? [];
   const ws = s.repo.workspace;
   const files = s.repo.analysis.files;
-  requireValid(existing.length + fresh.length, "Confirm scope or newFiles before editing");
+  requireInput(
+    existing.length + fresh.length,
+    "Open a file first, or name one in your message, such as @src/NAME.cbl.",
+  );
   requireValid(
     new Set(fresh.map((f) => f.toLowerCase())).size === fresh.length,
     "Duplicate new paths",

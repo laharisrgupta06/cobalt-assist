@@ -82,6 +82,8 @@ export function auditSchema(root: Record<string, unknown>) {
 export function classifyError(message: string, status?: number) {
   if (status === 429) return "rate_limit";
   if (/timeout|timed out/i.test(message)) return "timeout";
+  // OpenRouter: the model exists, but the account's or the request's privacy rules exclude its hosts.
+  if (/data policy|privacy settings|guardrail/i.test(message)) return "no_host";
   if (
     /context.length|too many tokens|token limit|tokens.*exceed|request too large/i.test(message) ||
     status === 413

@@ -18,6 +18,10 @@ export class Fault extends Error {
 export function requireValid(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Fault(400, "invalid", message);
 }
+/** For a request that is fine but not complete. `next` tells the developer what to do. */
+export function requireInput(condition: unknown, next: string): asserts condition {
+  if (!condition) throw new Fault(400, "needs_input", next);
+}
 export function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
@@ -51,7 +55,7 @@ export function route(m: MessageRequest, policies = true): Action {
   ]);
   if (command?.startsWith("/")) {
     const a = commands.get(command);
-    requireValid(a, "Unknown command");
+    requireInput(a, "There is no " + command + " command. Type / to see all of them.");
     return a;
   }
   if (m.action) return m.action;
