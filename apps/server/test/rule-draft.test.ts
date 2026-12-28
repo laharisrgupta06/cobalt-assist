@@ -155,6 +155,18 @@ describe("asking for the rule first", () => {
     expect(a.ruleDraft!.note).toContain("could not draft a rule");
     expect(a.ruleDraft!.note).toContain("refused: Add at least one check.");
   });
+  it("notes a code that it moved to the right field", async () => {
+    const good = minimum(field);
+    const conditions = good.conditions.map((c) =>
+      c.value === "W" ? { ...c, field: field("OUT-KIND") } : c,
+    );
+    const t = await setup({ text: JSON.stringify({ ...good, conditions }) });
+    const { criteria } = (await t.send(asked, { expectation: "ask" })).ruleDraft!;
+    expect(criteria!.intent).toMatchObject({
+      scope: [{ field: "OUT-KIND" }, { field: "TX-KIND", value: "W" }, { field: "OUT-BAL" }],
+    });
+    expect(criteria!.assumptions.join()).toContain('looked for "W" in OUT-KIND');
+  });
   it("refuses a rule that ignores the amount in the request (seen live)", async () => {
     const good = minimum(field);
     const all = { ...good, conditions: good.conditions.slice(0, 1) };

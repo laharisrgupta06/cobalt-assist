@@ -10,8 +10,8 @@ import {
   inputFields,
   literals,
   policyPrompt,
+  placeCodes,
   policyZ,
-  requireKnownCodes,
 } from "./constrained.js";
 import type { Conversation, MessageRequest, Turn } from "./contracts.js";
 import type { Criteria } from "./criteria.js";
@@ -133,9 +133,10 @@ export async function draftRule(
       );
       return { expects };
     }
-    const criteria = compilePolicy(s, outputs, rule);
+    const { conditions, notes } = placeCodes(rule.conditions, [...outputs, ...inputs], codes);
+    const criteria = compilePolicy(s, outputs, { ...rule, conditions });
+    criteria.assumptions.push(...notes);
     requireValid("scope" in criteria.intent, "Say what each changed output must become");
-    requireKnownCodes(criteria.intent.scope, codes);
     requireAmount(instruction, criteria);
     return { expects: "rule", criteria };
   };

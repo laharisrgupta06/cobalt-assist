@@ -8,8 +8,8 @@ import {
   fields,
   inputFields,
   literals,
+  placeCodes,
   policyZ,
-  requireKnownCodes,
   type PolicyForm,
 } from "../src/ai/constrained.js";
 import { inputsOf } from "../src/ai/criteria.js";
@@ -136,13 +136,19 @@ it("finds the codes that the source uses for a text field", () => {
   expect(found["OUT-KIND"]).toEqual(["S", "C"]);
   expect(found["OUT-STATUS"]?.sort()).toEqual(["ACCEPT", "REJECT"]);
 });
-it("refuses a condition on another field's code (seen live)", () => {
-  const codes = literals(s.repo.analysis.files, [...outputs, ...inputs]);
-  const scope = (field: string, value: string) => [{ field, op: "=", value }];
-  expect(() => requireKnownCodes(scope("OUT-KIND", "W"), codes)).toThrow(
-    '"W" is a code of TX-KIND, not of OUT-KIND, which holds S, C',
-  );
-  expect(() => requireKnownCodes(scope("OUT-KIND", "S"), codes)).not.toThrow();
+it("moves a code to the only field that holds it (seen live)", () => {
+  const all = [...outputs, ...inputs];
+  const codes = literals(s.repo.analysis.files, all);
+  const place = (field: string, value: string, known = codes) =>
+    placeCodes([{ field: id(field), comparison: "=", value }], all, known);
+  expect(place("OUT-KIND", "W").conditions[0]!.field).toBe(id("TX-KIND"));
+  expect(place("OUT-KIND", '"W"').notes[0]).toContain("Only TX-KIND holds it");
+  expect(place("OUT-KIND", "S")).toMatchObject({
+    conditions: [{ field: id("OUT-KIND") }],
+    notes: [],
+  });
   // The list comes from reading the source, so a text that is nowhere in it is left to the developer.
-  expect(() => requireKnownCodes(scope("OUT-KIND", "X"), codes)).not.toThrow();
+  expect(place("OUT-KIND", "X").conditions[0]!.field).toBe(id("OUT-KIND"));
+  // With two possible fields the server does not guess.
+  expect(() => place("OUT-KIND", "W", { ...codes, "TX-ID": ["W"] })).toThrow(/not of OUT-KIND/);
 });

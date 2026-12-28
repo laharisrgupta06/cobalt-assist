@@ -115,20 +115,34 @@ export function literals(files: Record<string, string>, fs: Fields): Record<stri
     [...found].filter(([k]) => known.has(k)).map(([k, v]) => [k, [...v].slice(0, 8)]),
   );
 }
-/** Refuses a condition on a code that belongs to another field: no record could ever meet it. */
-export function requireKnownCodes(
-  scope: { field: string; op: string; value: string }[],
+/**
+ * A condition on a code that its field never holds selects no record. When the source uses that code for exactly
+ * one other field, that field was meant, and `notes` says so for the review. Otherwise the draft is refused.
+ */
+export function placeCodes(
+  conditions: PolicyForm["conditions"],
+  fs: Fields,
   codes: Record<string, string[]>,
 ) {
-  for (const { field, op, value } of scope) {
+  const notes: string[] = [];
+  const placed = conditions.map((c) => {
+    const field = fs.find((f) => f.id === c.field)?.field ?? "";
     const own = codes[field.toUpperCase()];
-    if (op !== "=" || !own || own.length >= 8 || own.includes(value)) continue;
-    const owner = Object.keys(codes).find((f) => codes[f]!.includes(value));
+    const value = unquoted(c.value);
+    if (c.comparison !== "=" || !own || own.length >= 8 || own.includes(value)) return c;
+    const owners = fs.filter((f) => codes[f.field.toUpperCase()]?.includes(value));
+    if (!owners.length) return c;
+    const names = owners.map((f) => f.field).join(" and ");
     requireValid(
-      !owner,
-      `"${value}" is a code of ${owner}, not of ${field}, which holds ${own.join(", ")}`,
+      owners.length === 1,
+      `"${value}" is a code of ${names}, not of ${field}, which holds ${own.join(", ")}`,
     );
-  }
+    notes.push(
+      `The AI looked for "${value}" in ${field}. Only ${names} holds it, so the rule uses that.`,
+    );
+    return { ...c, field: owners[0]!.id };
+  });
+  return { conditions: placed, notes };
 }
 // Evidence only. Never change an approved field list based on lexical matches.
 export function assignmentEvidence(files: Record<string, string>, fs: Fields, scope: string[]) {
@@ -205,6 +219,7 @@ export function policyZ(fs: Fields, inputs: Fields = []) {
   });
 }
 export type PolicyForm = z.infer<ReturnType<typeof policyZ>>;
+const unquoted = (v: string) => v.trim().replace(/^(["'])(.*)\1$/, "$2");
 /** Display formats such as Z,ZZ9.99 hold text, not a number that can be calculated with. */
 const isNumber = (type: string) => /\bnumeric\b(?!-)/.test(type);
 /** A condition that every record meets, for a rule without conditions. */
@@ -230,7 +245,7 @@ export function compilePolicy(s: Services, fs: Fields, raw: unknown) {
     return v.trim();
   };
   const text = (v: string) => {
-    const plain = v.trim().replace(/^(["'])(.*)\1$/, "$2");
+    const plain = unquoted(v);
     requireValid(plain, "Expected a text value");
     return plain;
   };
