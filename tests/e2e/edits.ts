@@ -446,6 +446,87 @@ export const WRONG: Edit[] = [
   },
 ];
 
+/** The AI's reply when it is asked for the rule of an edit, and expects no result to change. */
+export const CHANGES_NOTHING = JSON.stringify({
+  expects: "nothing",
+  clarification: "",
+  description: "No result changes",
+  conditions: [],
+  affected: [],
+  checks: [],
+  examples: [],
+});
+/**
+ * The AI's reply for the savings minimum balance. Fields are the IDs that the server gives the model:
+ * F for STATEMENTS (id, kind, status, balance), I for ACCOUNTS (id, kind, balance), then TRANSACTIONS.
+ */
+export const savingsRule = (limit = "1000.00") => {
+  const check = { value: "", measure: "", oldRate: "", newRate: "" };
+  return JSON.stringify({
+    expects: "change",
+    clarification: "",
+    description: `Reject savings withdrawals that leave less than ${limit}`,
+    conditions: [
+      { field: "F2", comparison: "=", value: "S" },
+      { field: "I5", comparison: "=", value: "W" },
+      { field: "F3", comparison: "=", value: "ACCEPT" },
+      { field: "F4", comparison: "<", value: limit },
+    ],
+    affected: ["F3", "F4"],
+    checks: [
+      { ...check, output: "F3", operation: "equals", value: "REJECT" },
+      { ...check, output: "F4", operation: "same_as", measure: "I3" },
+    ],
+    examples: ["A savings withdrawal that leaves 999.00 is rejected"],
+  });
+};
+
+/** Code that breaks the savings rule in ways that only a confirmed rule can catch. */
+export const BREAKS_SAVINGS_RULE: Edit[] = [
+  {
+    ...EDITS.find((e) => e.id === "M1")!,
+    id: "R1",
+    level: "wrong",
+    title: "a minimum of 1,500.00 instead of 1,000.00",
+    hunks: [reject('ACCT-KIND = "S" AND ACCT-BAL - TX-AMT < 1500.00')],
+  },
+  { ...WRONG.find((e) => e.id === "W2")!, id: "R2" },
+  {
+    ...EDITS.find((e) => e.id === "M1")!,
+    id: "R3",
+    level: "wrong",
+    title: "a rejection that still takes the money",
+    hunks: [
+      {
+        file: W,
+        start: 13,
+        end: 13,
+        lines: [
+          '               MOVE "ACCEPT" TO LS-STATUS',
+          '               IF ACCT-KIND = "S" AND ACCT-BAL < 1000.00',
+          '                   MOVE "REJECT" TO LS-STATUS',
+          "               END-IF",
+        ],
+      },
+    ],
+  },
+];
+
+/** Asked for as a rename, but the code also changes who may withdraw. */
+export const BAD_RENAME: Edit = {
+  id: "R4",
+  level: "wrong",
+  project: "banking",
+  title: "a rename that also lowers the limit",
+  prompt: "Rename the paragraph 100-WITHDRAW to 100-TAKE-MONEY. Change nothing else.",
+  file: W,
+  hunks: [
+    { file: W, start: 9, end: 9, lines: ["       100-TAKE-MONEY."] },
+    { file: W, start: 11, end: 11, lines: ["           IF TX-AMT > ZERO AND TX-AMT < 1000.00"] },
+  ],
+  check: statements({}),
+};
+
 export const edit = (id: string): Edit => {
   const e = [...EDITS, ...WRONG].find((x) => x.id === id);
   if (!e) throw new Error("No edit " + id);
