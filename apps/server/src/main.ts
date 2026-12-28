@@ -2,7 +2,7 @@ import { loadConfig } from "./config.js";
 import { probe } from "./cobc/docker.js";
 import { projectApp } from "./workspace/projects.js";
 const cfg = loadConfig();
-projectApp(cfg).listen(cfg.PORT, "127.0.0.1", () =>
+projectApp(cfg, undefined, console.warn).listen(cfg.PORT, "127.0.0.1", () =>
   console.log("CobaltAssist on http://127.0.0.1:" + cfg.PORT + "/projects"),
 );
 // Docker can be slow after an idle period. Wake it before the first person needs it.

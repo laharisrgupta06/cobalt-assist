@@ -239,129 +239,128 @@ async function generate(
   };
   const plain = (file: string, text: string) =>
     withoutMargins(splitLines(s.repo.analysis.files[file] ?? ""), text);
-  const built = fitToBudget(
-    (budget) => {
-      const context = measure("retrieval", () =>
-        retrieve(s.repo, c, { ...m, ...limits }, action, budget),
-      );
-      const summary = impactSummary(context.impact);
-      const data = {
-        action,
-        instruction: m.instruction,
-        filePath: limits?.filePath ?? m.filePath,
-        selection: limits?.selection ?? m.selection,
-        memory,
-        numericLiterals: literal?.catalogue,
-        targets:
-          constrained && !literal
-            ? ts.map((t) => ({ ...t, originalText: plain(t.file, t.originalText) }))
-            : undefined,
-        primaryEvidence:
-          !edit && m.filePath
-            ? context.pack.items.flatMap((item, i) =>
-                item.ref.startsWith(m.filePath + ":") ? ["S" + (i + 1)] : [],
-              )
-            : undefined,
-        originalRequirement: parent?.criteria.intent.description,
-        limits: pinned ? undefined : limits,
-        criteria: edit ? criteria : undefined,
-        tables:
-          action === "assertions"
-            ? s.repo.analysis.copybooks
-                .filter((cb) => context.info.refs.some((r) => r.startsWith(cb.file + ":")))
-                .flatMap((cb) =>
-                  cb.constantTables.map((t) => ({ name: t.name, rows: t.rows.slice(0, 16) })),
+  const assemble = (contextBudget: number, history: typeof memory | undefined) =>
+    fitToBudget(
+      (budget) => {
+        const context = measure("retrieval", () =>
+          retrieve(s.repo, c, { ...m, ...limits }, action, budget),
+        );
+        const summary = impactSummary(context.impact);
+        const data = {
+          action,
+          instruction: m.instruction,
+          filePath: limits?.filePath ?? m.filePath,
+          selection: limits?.selection ?? m.selection,
+          memory: history,
+          numericLiterals: literal?.catalogue,
+          targets:
+            constrained && !literal
+              ? ts.map((t) => ({ ...t, originalText: plain(t.file, t.originalText) }))
+              : undefined,
+          primaryEvidence:
+            !edit && m.filePath
+              ? context.pack.items.flatMap((item, i) =>
+                  item.ref.startsWith(m.filePath + ":") ? ["S" + (i + 1)] : [],
                 )
-                .slice(0, 3)
-            : undefined,
-        assignmentEvidence: assignments,
-        potentialOutputs: impact ? hints(impact, fs) : undefined,
-        reverseLineage: repair && parent && idx ? repairHints(idx, parent) : undefined,
-        literals: policy ? literals(s.repo.analysis.files, [...fs, ...originals]) : undefined,
-        catalogue: policy
-          ? { outputs: fs, inputs: originals }
-          : action === "assertions"
-            ? outputCatalogue(s).map((d) => ({
-                dataset: d.name,
-                report: d.report,
-                fields: d.fields.map((f) => f.name),
+              : undefined,
+          originalRequirement: parent?.criteria.intent.description,
+          limits: pinned ? undefined : limits,
+          criteria: edit ? criteria : undefined,
+          tables:
+            action === "assertions"
+              ? s.repo.analysis.copybooks
+                  .filter((cb) => context.info.refs.some((r) => r.startsWith(cb.file + ":")))
+                  .flatMap((cb) =>
+                    cb.constantTables.map((t) => ({ name: t.name, rows: t.rows.slice(0, 16) })),
+                  )
+                  .slice(0, 3)
+              : undefined,
+          assignmentEvidence: assignments,
+          potentialOutputs: impact ? hints(impact, fs) : undefined,
+          reverseLineage: repair && parent && idx ? repairHints(idx, parent) : undefined,
+          literals: policy ? literals(s.repo.analysis.files, [...fs, ...originals]) : undefined,
+          catalogue: policy
+            ? { outputs: fs, inputs: originals }
+            : action === "assertions"
+              ? outputCatalogue(s).map((d) => ({
+                  dataset: d.name,
+                  report: d.report,
+                  fields: d.fields.map((f) => f.name),
+                }))
+              : undefined,
+          baselineAnchors: !pinned
+            ? parent?.edits.map(({ file, startLine, endLine, originalText }) => ({
+                file,
+                startLine,
+                endLine,
+                originalText: plain(file, originalText),
               }))
             : undefined,
-        baselineAnchors: !pinned
-          ? parent?.edits.map(({ file, startLine, endLine, originalText }) => ({
-              file,
-              startLine,
-              endLine,
-              originalText: plain(file, originalText),
-            }))
-          : undefined,
-        candidateReplacements: parent?.edits.map((e) => ({
-          file: e.file,
-          startLine: e.startLine,
-          endLine: e.endLine,
-          replacement: e.replacement,
-          targetId: ts.find(
-            (t) => t.file === e.file && t.startLine === e.startLine && t.endLine === e.endLine,
-          )?.targetId,
-        })),
-        changedLines: repair && parent ? changedLines(parent.diff) : undefined,
-        failure: parent?.validation ? failureEvidence(parent.validation) : undefined,
-        dependencies: context.paths.slice(0, action === "assertions" ? 2 : 6),
-        hazards: summary.hazards.slice(0, 5),
-      };
-      const messages: ChatMessage[] = [
-        {
-          role: "system",
-          content: [
-            system,
-            cobol.prompt,
-            pinned
-              ? literal
-                ? "Choose a single numericLiterals ID responsible for the failing business check. Return its corrected plain unsigned decimal value only in value, without a terminating period. Preserve all other candidate values."
-                : targetPrompt
-              : policy
-                ? policyPrompt
-                : edit
-                  ? editPrompt
-                  : action === "assertions"
-                    ? rulesPrompt
-                    : "",
-            edit && !literal ? syntaxPrompt : "",
-            repair && !literal ? repairPrompt : "",
-            ruled && !literal ? confirmedRulePrompt : "",
-          ].join("\n"),
-        },
-        {
-          role: "user",
-          content:
-            JSON.stringify(data) +
-            "\nSOURCE\n" +
-            context.pack.items
-              .map((x, i) => "S" + (i + 1) + " [" + x.ref + "]\n" + x.text)
-              .join("\n"),
-        },
-      ];
-      return { ...context, summary, messages };
-    },
-    {
-      contextBudget: Math.min(
-        s.cfg.LLM_CONTEXT_TOKENS,
-        policy
-          ? 950
-          : pinned
-            ? 800
-            : edit
-              ? 2200
-              : m.selection
-                ? 1500
-                : action === "question"
-                  ? 1550
-                  : 3000,
-      ),
-      tpm: s.cfg.LLM_TPM_BUDGET,
-      maxOutput: maxTokens,
-    },
+          candidateReplacements: parent?.edits.map((e) => ({
+            file: e.file,
+            startLine: e.startLine,
+            endLine: e.endLine,
+            replacement: e.replacement,
+            targetId: ts.find(
+              (t) => t.file === e.file && t.startLine === e.startLine && t.endLine === e.endLine,
+            )?.targetId,
+          })),
+          changedLines: repair && parent ? changedLines(parent.diff) : undefined,
+          failure: parent?.validation ? failureEvidence(parent.validation) : undefined,
+          dependencies: context.paths.slice(0, action === "assertions" ? 2 : 6),
+          hazards: summary.hazards.slice(0, 5),
+        };
+        const messages: ChatMessage[] = [
+          {
+            role: "system",
+            content: [
+              system,
+              cobol.prompt,
+              pinned
+                ? literal
+                  ? "Choose a single numericLiterals ID responsible for the failing business check. Return its corrected plain unsigned decimal value only in value, without a terminating period. Preserve all other candidate values."
+                  : targetPrompt
+                : policy
+                  ? policyPrompt
+                  : edit
+                    ? editPrompt
+                    : action === "assertions"
+                      ? rulesPrompt
+                      : "",
+              edit && !literal ? syntaxPrompt : "",
+              repair && !literal ? repairPrompt : "",
+              ruled && !literal ? confirmedRulePrompt : "",
+            ].join("\n"),
+          },
+          {
+            role: "user",
+            content:
+              JSON.stringify(data) +
+              "\nSOURCE\n" +
+              context.pack.items
+                .map((x, i) => "S" + (i + 1) + " [" + x.ref + "]\n" + x.text)
+                .join("\n"),
+          },
+        ];
+        return { ...context, summary, messages };
+      },
+      { contextBudget, tpm: s.cfg.LLM_TPM_BUDGET, maxOutput: maxTokens },
+    );
+  const contextBudget = Math.min(
+    s.cfg.LLM_CONTEXT_TOKENS,
+    policy
+      ? 950
+      : pinned
+        ? 800
+        : edit
+          ? 2200
+          : m.selection
+            ? 1500
+            : action === "question"
+              ? 1550
+              : 3000,
   );
+  let built = assemble(contextBudget, memory);
   timing.prompt = performance.now() - promptStart - timing.retrieval;
   emit("context_ready", built.info);
   const base: Answer = {
@@ -408,6 +407,13 @@ async function generate(
     maxAttempts,
     bypassCache: m.bypassCache,
     promptVersion,
+    // Without the chat so far. An edit must quote its source exactly and a rule needs its fields, so
+    // only a question can do with less source.
+    simpler: () => {
+      const less = edit || action === "assertions" ? contextBudget : Math.ceil(contextBudget / 2);
+      built = assemble(less, undefined);
+      return { ...req, messages: built.messages };
+    },
   };
   if (policy) {
     const zod = policyZ(fs, originals);
@@ -554,6 +560,7 @@ async function generate(
       warnings: ["Insufficient context"],
     };
   const { text: raw, meta } = await s.llm.stream(req, opts, (text) => emit("token", { text }));
+  base.context = built.info;
   const known = s.repo.knownNames();
   const text = resolveSnippets(raw, built.info.refs, known);
   const refs = citations(s.repo, built.pack, text, revision);

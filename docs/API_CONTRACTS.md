@@ -198,6 +198,7 @@ These codes replace `unavailable`. They come as an error response, or as the `er
 | `host_busy` | 503 | The model's host has no room for free requests right now. The account's own limit is not used up |
 | `too_large` | 413 | The request does not fit, however long you wait |
 | `invalid_output` | 422 | The server's checks refused the answer. `error` starts with the exact reason, also when a limit stopped the second try |
+| `unreadable` | 502 | The model answered, but the service could not read its answer and sent none (Groq: `output_parse_failed`, `json_validate_failed`) |
 | `unreachable`, `service_down` | 503 | No connection, or the service failed. The model rests briefly and is not switched off |
 | `timeout` | 504 | No answer in time |
 | `no_model`, `no_host`, `not_accepted` | 503 | The account cannot use the model, no host fits its privacy settings, or the service refused the request |

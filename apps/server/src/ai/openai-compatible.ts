@@ -105,18 +105,22 @@ export function toProviderError(err: unknown): ProviderError {
     if (status === 429 && String(about.limit_source).startsWith("upstream_provider"))
       d.category = "host_busy";
     const declined = /^(content_policy_violation|refusal)$/.test(String(about.error_type));
+    // An error in the middle of a stream has a code but no status. The service was reached all the same.
+    const midStream = !status && !!err.error;
     const kind =
-      status === 429
-        ? "rate_limit"
-        : status === 402 || (status === 403 && about.limit_source)
-          ? "no_credit"
-          : status === 401 || (status === 403 && !declined)
-            ? "auth"
-            : status === 404 || (status && status >= 500)
-              ? "unavailable"
-              : status
-                ? "bad_request"
-                : "network";
+      d.category === "generation_failed"
+        ? "unreadable"
+        : status === 429 || code === "rate_limit_exceeded"
+          ? "rate_limit"
+          : status === 402 || (status === 403 && about.limit_source)
+            ? "no_credit"
+            : status === 401 || (status === 403 && !declined)
+              ? "auth"
+              : status === 404 || (status && status >= 500) || midStream
+                ? "unavailable"
+                : status
+                  ? "bad_request"
+                  : "network";
     return new ProviderError(kind, d.message, status, retry, d);
   }
   const d = sanitized({ message: err instanceof Error ? err.message : "" });

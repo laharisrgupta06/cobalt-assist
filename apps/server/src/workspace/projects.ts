@@ -319,7 +319,7 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
   return r;
 }
 
-export function projectApp(cfg: Config, scripted?: LlmProvider) {
+export function projectApp(cfg: Config, scripted?: LlmProvider, log?: (line: string) => void) {
   const app = express();
   const home = join(cfg.COBALT_HOME, "projects");
   const manager = new WorkspaceManager(home);
@@ -363,6 +363,7 @@ export function projectApp(cfg: Config, scripted?: LlmProvider) {
       manager,
       repo: new RepoService(ws),
       proposals: new Map(),
+      log,
     };
     const router = projectRouter(
       service,

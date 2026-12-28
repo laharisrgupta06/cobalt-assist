@@ -31,6 +31,8 @@ export interface CallOptions {
   onEvent?: (e: LlmEvent) => void;
   /** Longest acceptable wait for rate-limit capacity before failing (ms). */
   maxWaitMs?: number;
+  /** The same request with less context, for another try after the service could not read an answer. */
+  simpler?: () => ChatRequest;
 }
 
 export interface LlmMeta {
@@ -52,6 +54,7 @@ export type FailureReason =
   | "host_busy"
   | "too_large"
   | "refused"
+  | "unreadable"
   | "unreachable"
   | "service_down"
   | "timeout"
@@ -82,6 +85,8 @@ export function failureReason(e: ProviderError): FailureReason {
       return category === "host_busy" ? "host_busy" : "rate_limit";
     case "invalid_output":
       return "refused";
+    case "unreadable":
+      return "unreadable";
     case "network":
       return category === "timeout" ? "timeout" : "unreachable";
     case "unavailable":
@@ -90,7 +95,7 @@ export function failureReason(e: ProviderError): FailureReason {
     case "bad_request":
       if (category === "provider_tokens") return "too_large";
       if (category === "no_host") return "no_host";
-      return category === "generation_failed" ? "refused" : "not_accepted";
+      return "not_accepted";
   }
 }
 
@@ -189,6 +194,7 @@ export class LlmService {
         },
       };
     }
+    let base = req;
     let sent = req;
     let tokens = this.estimate(sent);
     const tried = new Set<string>();
@@ -211,16 +217,21 @@ export class LlmService {
     // Only a server-checked draft with a compiler diagnostic may be shown on exhaustion.
     let lastDraft: { value: T; text: string; model: string } | undefined;
     let refusal: string | undefined;
+    let unreadable = false;
     let last: ProviderError | undefined;
-    // A refused answer says more than the limit or the outage that stopped the next try.
+    // A bad answer says more than the limit or the outage that stopped the next try.
     const failed = (message: string, reason: FailureReason, retryAfterMs?: number) =>
-      refusal
-        ? new LlmUnavailableError("Invalid model response: " + refusal, "refused", {
-            refusal,
-            ...((reason === "rate_limit" || reason === "host_busy") && retryAfterMs
-              ? { retryAfterMs }
-              : {}),
-          })
+      refusal || unreadable
+        ? new LlmUnavailableError(
+            refusal ? "Invalid model response: " + refusal : "Unreadable model response",
+            refusal ? "refused" : "unreadable",
+            {
+              ...(refusal ? { refusal } : {}),
+              ...((reason === "rate_limit" || reason === "host_busy") && retryAfterMs
+                ? { retryAfterMs }
+                : {}),
+            },
+          )
         : new LlmUnavailableError(message, reason, {
             ...(retryAfterMs ? { retryAfterMs } : {}),
             ...(last?.status ? { status: last.status } : {}),
@@ -358,10 +369,11 @@ export class LlmService {
         });
         attempts.push({ model, outcome: e.kind });
         last = e;
+        if (e.kind === "unreadable") unreadable = true;
         if (e.kind === "invalid_output")
           refusal = e instanceof RefusedAnswer ? e.reason : e.message;
         if (e instanceof RefusedAnswer) {
-          const corrected = withCorrection(req, e.reason);
+          const corrected = withCorrection(base, e.reason);
           // Near the per-minute budget the plain request is still better than none.
           if (this.governor.fits(this.estimate(corrected))) {
             sent = corrected;
@@ -396,6 +408,14 @@ export class LlmService {
         // The first outage of a request gets a second try, after the pause or on another model.
         if (pausing && attempts.filter((a) => a.outcome === "unavailable").length === 1)
           tried.delete(model);
+        // Long prompts lead to unreadable answers more often. The same model gets one more try, with less.
+        if (e.kind === "unreadable" && attempts.filter((a) => a.outcome === e.kind).length === 1) {
+          tried.delete(model);
+          if (opts.simpler && !(err as { partial?: boolean }).partial) {
+            base = sent = opts.simpler();
+            tokens = this.estimate(sent);
+          }
+        }
         if (failureReason(e) === "no_model") this.governor.disable(model, "not found");
         if ((err as { partial?: boolean }).partial) throw err; // text already streamed: never switch models mid-answer
         if (attempts.length >= (opts.maxAttempts ?? Infinity) || !planNext().model) {

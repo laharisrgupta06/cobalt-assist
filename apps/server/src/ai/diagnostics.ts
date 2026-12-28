@@ -97,6 +97,8 @@ export function classifyError(message: string, status?: number) {
   if (/unsupported|parameter|not supported/i.test(message)) return "unsupported_parameter";
   return status ? "http_" + status : "network";
 }
+/** The model wrote something that the service itself could not read. Groq words these errors in several ways. */
+const UNREADABLE = /^(output_parse_failed|json_validate_failed|tool_use_failed)$/;
 export function sanitized(err: {
   message: string;
   status?: number;
@@ -108,7 +110,9 @@ export function sanitized(err: {
   const tag = (x: unknown) =>
     typeof x === "string" && /^[a-z_][a-z0-9_.]{0,60}$/.test(x) ? x : undefined;
   const id = err.headers?.get?.("x-request-id");
-  const category = classifyError(err.message, err.status);
+  const category = UNREADABLE.test(String(err.code))
+    ? "generation_failed"
+    : classifyError(err.message, err.status);
   return {
     category,
     status: err.status,
