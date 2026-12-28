@@ -393,17 +393,17 @@ flowchart LR
         AI["AI layer<br/>limits, cache, answer checks"]
         RUN["runner<br/>GnuCOBOL in Docker, no network"]
     end
-    GROQ["Groq API"]
+    LLM["Groq or OpenRouter"]
     WEB <--> API
     API --> CORE
     API --> AI
     API --> RUN
-    AI -->|only after you allow it| GROQ
+    AI -->|only after you allow it| LLM
 
     classDef box fill:#dfe9ff,stroke:#2858ce,color:#14223b
     classDef out fill:#f7ecd4,stroke:#7a5000,color:#14223b
     class WEB,API,CORE,AI,RUN box
-    class GROQ out
+    class LLM out
     style browser fill:none,stroke:#78869d
     style local fill:none,stroke:#78869d
 ```
@@ -414,7 +414,7 @@ flowchart LR
 | Server | Node 22, Express 5, server-sent events, zod |
 | Analysis | Strict TypeScript without network or file access, MiniSearch |
 | Compiler | GnuCOBOL 3.2 |
-| Models | `openai/gpt-oss-120b` on Groq, with `qwen/qwen3.8-27b` and `openai/gpt-oss-20b` as backups |
+| Models | `openai/gpt-oss-120b` on Groq, with `qwen/qwen3.8-27b` and `openai/gpt-oss-20b` as backups, or `z-ai/glm-5.3:free` on OpenRouter |
 | Tests | Vitest |
 
 There is no vector database. Related code comes from the dependency graph and a word search, because COBOL names such as
@@ -431,12 +431,12 @@ There is no vector database. Related code comes from the dependency graph and a 
 sequenceDiagram
     actor You
     participant App as Server
-    participant AI as Groq
+    participant AI as AI service
     participant Run as Docker
 
     You->>App: Change the rebate test
     App->>App: Pick the related code
-    App-->>You: May I send it to Groq? (once per project)
+    App-->>You: May I send it to the AI service? (once per project)
     You->>App: Allow
     App->>AI: Request and selected source lines
     AI-->>App: Edits that quote the original lines
@@ -469,7 +469,8 @@ Docker shares the host's kernel, so this limits damage but does not make hostile
 ## Run it
 
 You need [Node 22](https://nodejs.org) or later, pnpm 11 and GnuCOBOL 3.2 (`brew install gnucobol` on a Mac). A free
-[Groq key](https://console.groq.com) adds the AI features, and Docker adds validation of AI edits.
+[Groq key](https://console.groq.com/keys) or [OpenRouter key](https://openrouter.ai/keys) adds the AI features, and Docker
+adds validation of AI edits.
 
 **1. Install**
 
@@ -481,8 +482,9 @@ cp .env.example .env
 pnpm check:env
 ```
 
-**2. Add the AI key (optional).** Put it in `.env` as `GROQ_API_KEY`. That file is ignored by Git, and the browser never
-receives the key.
+**2. Add the AI key (optional).** Put it in `.env` as `GROQ_API_KEY` or `OPENROUTER_API_KEY`, and name the service in
+`LLM_PROVIDER` (`groq` or `openrouter`). To switch later, change that one line and restart the server. The file is ignored
+by Git, and the browser never receives a key.
 
 **3. Start it**
 
@@ -523,7 +525,7 @@ execution". Without it, only the bundled sample changes can run, and AI edits ca
 
 | Missing | Still works | Stops working |
 | --- | --- | --- |
-| Groq key | Map, impact, lineage, data dictionary, search, editing | Explanations and AI edits |
+| AI key | Map, impact, lineage, data dictionary, search, editing | Explanations and AI edits |
 | GnuCOBOL | Everything that only reads code | The bundled sample change and `demo:verify` |
 | Docker | Everything above and the bundled sample change | Validating and accepting AI edits |
 
@@ -541,13 +543,14 @@ execution". Without it, only the bundled sample changes can run, and AI edits ca
 | `pnpm build:web` | Builds the interface, which the server then also serves on port 8787 |
 | `pnpm demo:verify` | Compiles and runs the tax change from [Find the bug](#find-the-bug) |
 | `pnpm ai:check` | Checks the key, models and limits with small requests |
-| `pnpm ai:live` | Runs one full AI change and uses your Groq allowance |
+| `pnpm ai:live` | Runs one full AI change and uses your AI allowance |
 
 </details>
 
 > [!TIP]
 > Groq's free plan allows 8,000 tokens a minute, and one AI edit uses most of that. If you ask for another edit straight
-> away, the app waits up to a minute for the main model and shows a countdown.
+> away, the app waits up to a minute for the main model and shows a countdown. OpenRouter's free models have no such token
+> limit, but allow only 50 requests a day, or 1,000 once you have bought 10 credits.
 
 ## AI accuracy
 
@@ -575,8 +578,9 @@ time. [Frontend status](docs/FRONTEND_STATUS.md) records the live checks, includ
 - **Users:** one trusted person on one computer. The server only listens on `127.0.0.1`, so do not put it online.
 
 > [!IMPORTANT]
-> The AI features send parts of your source code to Groq. The app asks once per project before the first request. `/impact`,
-> the map and the data dictionary stay on your computer.
+> The AI features send parts of your source code to the service in `LLM_PROVIDER`. The app asks once per project before the
+> first request. On OpenRouter it uses only hosts that do not store or train on what they receive. `/impact`, the map and
+> the data dictionary stay on your computer.
 
 ## Repository layout
 

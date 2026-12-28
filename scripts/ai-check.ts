@@ -4,12 +4,17 @@
  * Usage: pnpm ai:check
  */
 import { apiKey, loadConfig, OpenAICompatibleProvider } from "@cobalt/server";
+import { PROVIDERS } from "../apps/server/src/ai/providers.js";
 
 async function main(): Promise<void> {
   const cfg = loadConfig();
   const key = apiKey(cfg);
   if (!key) {
-    console.log("✘ no API key configured (set GROQ_API_KEY in .env)");
+    console.log(
+      "✘ no API key configured (set " +
+        (PROVIDERS[cfg.LLM_PROVIDER]?.key ?? "LLM_API_KEY") +
+        " in .env)",
+    );
     process.exitCode = 1;
     return;
   }
