@@ -68,6 +68,10 @@ export interface ValidationRequest {
   program?: string;
   /** Input datasets whose records the caller's rules read. Those that `intent.scope` names are added. */
   inputs?: string[];
+  /** The saved code does not compile, and this change is meant to put that right. */
+  fixesSaved?: boolean;
+  /** Compare with this code instead of the saved code. Only the server sets it. */
+  reference?: { dir: string; original: boolean };
 }
 
 /** What a run left out, when it tested one program instead of the whole project. */
@@ -87,6 +91,8 @@ export interface ValidationResult {
   runId: string;
   /** Present only when part of the job was left out; absent means the whole project was tested. */
   only?: PartialRun;
+  /** What the change was compared with, when the saved code itself does not compile. */
+  comparedWith?: "earlier" | "original";
   impact?: Proposal["impact"];
   model?: Proposal["meta"];
   approval?: { at: string; acknowledged: boolean };
@@ -227,6 +233,9 @@ async function validateRun(
     label: req.label,
     source: req.source,
     ...(req.request ? { request: req.request } : {}),
+    ...(req.reference
+      ? { comparedWith: req.reference.original ? ("original" as const) : ("earlier" as const) }
+      : {}),
     startedAt,
     finishedAt: startedAt,
     cobcVersion: version,
@@ -251,11 +260,11 @@ async function validateRun(
   const baseDir = join(run.dir, "baseline");
   const candDir = join(run.dir, "candidate");
   await timed("apply", () => {
-    cpSync(ws.baseline, baseDir, { recursive: true });
+    cpSync(req.reference?.dir ?? ws.baseline, baseDir, { recursive: true });
     cpSync(ws.baseline, candDir, { recursive: true });
     for (const [rel, content] of Object.entries(req.changes)) {
-      const before = existsSync(join(baseDir, rel))
-        ? readFileSync(confine(baseDir, rel), "utf8")
+      const before = existsSync(join(candDir, rel))
+        ? readFileSync(confine(candDir, rel), "utf8")
         : "";
       if (before === content) continue;
       writeFileSync(confine(candDir, rel), content);

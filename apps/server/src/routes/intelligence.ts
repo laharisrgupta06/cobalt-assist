@@ -385,6 +385,7 @@ export function intelligence(
           label: p.id,
           intent: rebuilt.intent,
           inputs: inputsOf(p.criteria),
+          fixesSaved: p.fixesSaved,
           request: p.instruction,
         },
         s,

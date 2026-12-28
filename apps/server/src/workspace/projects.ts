@@ -176,9 +176,11 @@ function projectRouter(s: Services, store: Revisions, scenario?: string) {
     const runner = image && supported(ws.manifest) ? await probe(image) : undefined;
     if (image && runner?.isolatedRunnerOperational) {
       store.current(revision);
+      // Results cannot be compared with saved code that does not compile, so use the last that did.
+      const reference = req.fixesSaved ? await saved.lastWorking() : undefined;
       const result = await inSandbox(image, (baseline) =>
         inSandbox(image, (candidate) =>
-          validate(req, { ...deps, boxes: { baseline, candidate } }, events),
+          validate({ ...req, reference }, { ...deps, boxes: { baseline, candidate } }, events),
         ),
       );
       store.current(revision);
