@@ -4,9 +4,9 @@
  * passing-run rule for server accept.
  */
 import { describe, expect, it } from "vitest";
-import type { AiEvent, Criteria, PolicyReview } from "../src/api/v1";
+import type { AiEvent, Conversation, Criteria, PolicyReview } from "../src/api/v1";
 import { parseRef } from "../src/components/chat/AnswerExtras";
-import { applyEvent, isBusy, pendingAssistant } from "../src/chat/reducer";
+import { applyEvent, isBusy, itemsFrom, pendingAssistant } from "../src/chat/reducer";
 import { policyCommand } from "../src/chat/useChat";
 import { decisionsToSend, policyDiff } from "../src/ide/usePolicyReview";
 import { parseTabId, tabId, tabTitle } from "../src/ide/tabs";
@@ -138,4 +138,24 @@ describe("policy tab", () => {
     expect(parseTabId("policy")).toEqual({ kind: "policy" });
     expect(tabTitle({ kind: "policy" })).toBe("Business impact review");
   });
+});
+
+it("asks again about the same change after a reload, and not about an older one", () => {
+  const turn = (role: "user" | "assistant", action: string, proposalId?: string) => ({
+    role,
+    action,
+    text: "",
+    citations: [],
+    warnings: [],
+    ...(proposalId ? { proposalId } : {}),
+  });
+  const parents = (...messages: object[]) =>
+    itemsFrom({ id: "C", messages } as unknown as Conversation).flatMap((i) =>
+      i.kind === "user" ? [i.proposalId] : [],
+    );
+  const first = [turn("user", "edit"), turn("assistant", "edit", "P1")];
+  expect(parents(...first, turn("user", "repair", "P1"))).toEqual([undefined, "P1"]);
+  // This /fix was about the saved code.
+  expect(parents(...first, turn("user", "repair"))).toEqual([undefined, undefined]);
+  expect(parents(...first, turn("user", "revise"))).toEqual([undefined, "P1"]);
 });

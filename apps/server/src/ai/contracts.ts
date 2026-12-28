@@ -113,6 +113,7 @@ export interface Turn {
   citations: Citation[];
   context?: ContextInfo;
   meta?: LlmMeta;
+  /** On an answer, the change that it holds. On a revision or repair, the change that it was about. */
   proposalId?: string;
   warnings: string[];
 }
