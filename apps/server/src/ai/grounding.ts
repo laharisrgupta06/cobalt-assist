@@ -37,6 +37,7 @@ export function retrieve(
   m: MessageRequest,
   task: Action,
   budget: number,
+  places: { file: string; line: number }[] = [],
 ) {
   const a = repo.analysis,
     g = a.graph,
@@ -108,6 +109,25 @@ export function retrieve(
       );
     if (p) add(range.file, p.origin.line, p.endLine, p.name + " (contains selection)");
     if (!items.length) add(range.file, range.start, range.end, "selected lines", true);
+  }
+  // An error can be reported some lines after its cause, so most of the room goes before it.
+  for (const f of new Set(places.map((p) => p.file))) {
+    const last = splitLines(a.files[f] ?? "").length;
+    if (last <= 40) continue; // shown whole below
+    let open: { start: number; end: number } | undefined;
+    const show = () => open && add(f, open.start, open.end, "around an error or a saved change");
+    for (const line of places
+      .flatMap((p) => (p.file === f ? [p.line] : []))
+      .sort((x, y) => x - y)) {
+      const start = Math.max(1, line - 14),
+        end = Math.min(last, line + 8);
+      if (open && start <= open.end + 1) open.end = Math.max(open.end, end);
+      else {
+        show();
+        open = { start, end };
+      }
+    }
+    show();
   }
   for (const f of focus) {
     const lines = splitLines(a.files[f] ?? "");
