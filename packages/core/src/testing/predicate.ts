@@ -1,7 +1,8 @@
 /**
- * Scope predicates over baseline output fields, evaluated with exact decimal comparison.
+ * Scope predicates over original values (output fields as the baseline writes them, and input fields),
+ * evaluated with exact decimal comparison.
  */
-import type { RecordComparison } from "./compare.js";
+import type { InputRecords, RecordComparison } from "./compare.js";
 
 export type PredicateOp = ">" | ">=" | "<" | "<=" | "=" | "!=";
 
@@ -56,19 +57,21 @@ export function evaluatePredicate(p: Predicate, value: string | null | undefined
 }
 
 /**
- * Keys (shared entity keys such as an employee id) whose baseline records satisfy every predicate.
- * Records are joined across datasets by key value.
+ * Keys (shared entity keys such as an employee id) whose original records satisfy every predicate.
+ * Records are joined across datasets, input files included, by key value.
  */
 export function scopeKeys(
   preds: Predicate[],
   byDataset: Record<string, RecordComparison[]>,
+  inputs: InputRecords = {},
 ): Set<string> {
   const keys = new Set<string>();
   const allKeys = new Set(Object.values(byDataset).flatMap((rs) => rs.map((r) => r.key)));
   for (const key of allKeys) {
     const ok = preds.every((p) => {
-      const rec = byDataset[p.dataset]?.find((r) => r.key === key);
-      return evaluatePredicate(p, rec?.before?.[p.field]);
+      const rows = byDataset[p.dataset];
+      const rec = rows ? rows.find((r) => r.key === key)?.before : inputs[p.dataset]?.[key];
+      return evaluatePredicate(p, rec?.[p.field]);
     });
     if (ok && preds.length > 0) keys.add(key);
   }

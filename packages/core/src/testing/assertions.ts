@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { DatasetResult } from "./classify.js";
+import type { InputRecords } from "./compare.js";
 import { evaluatePredicate } from "./predicate.js";
 const name = z.string().min(1).max(120);
 const op = z.enum(["=", "!=", ">", ">=", "<", "<="]);
@@ -9,7 +10,8 @@ export const ruleZ = z.strictObject({
   description: z.string().min(1).max(500),
   dataset: name,
   field: name,
-  mode: z.enum(["value", "difference", "relationship", "unchanged"]),
+  /** "text" compares one text, or one original field, exactly. The other modes compare numbers. */
+  mode: z.enum(["value", "text", "difference", "relationship", "unchanged"]),
   op,
   expression: z.array(name).max(64),
   when: z.array(predicateZ).max(8),
@@ -18,6 +20,11 @@ export const ruleZ = z.strictObject({
 });
 export type Rule = z.infer<typeof ruleZ>;
 export type Fields = Map<string, Set<string>>;
+/** Input files that a rule may read. They hold original values, so only `before:` can refer to them. */
+export interface RuleInputs {
+  fields: Fields;
+  records: InputRecords;
+}
 type Status =
   | "passed"
   | "failed"
@@ -83,14 +90,14 @@ function decimal([n, d]: Ratio, scale: number) {
 }
 const ref = /^(before|after):([^:]+):([^:]+)$/;
 const ops = ["+", "-", "*", "/", "min", "max"];
-export function checkRule(rule: Rule, fields: Fields) {
+export function checkRule(rule: Rule, fields: Fields, inputs: Fields = new Map()) {
   ruleZ.parse(rule);
-  function field(ds: string, f: string) {
-    if (!fields.get(ds)?.has(f))
+  function field(ds: string, f: string, original = false) {
+    if (!fields.get(ds)?.has(f) && !(original && inputs.get(ds)?.has(f)))
       throw new Problem("invalid_assertion", "Unknown field " + ds + "." + f);
   }
   field(rule.dataset, rule.field);
-  for (const p of rule.when) field(p.dataset, p.field);
+  for (const p of rule.when) field(p.dataset, p.field, true);
   if (rule.mode === "unchanged") {
     if (rule.expression.length || rule.op !== "=" || numberOf(rule.tolerance)[0] !== 0n)
       throw new Problem(
@@ -99,11 +106,26 @@ export function checkRule(rule: Rule, fields: Fields) {
       );
     return;
   }
+  if (rule.mode === "text") {
+    const m = ref.exec(rule.expression[0] ?? "");
+    if (
+      rule.expression.length !== 1 ||
+      !["=", "!="].includes(rule.op) ||
+      numberOf(rule.tolerance)[0] !== 0n ||
+      m?.[1] === "after"
+    )
+      throw new Problem(
+        "invalid_assertion",
+        "A text check compares with one text or one original field, using = or !=",
+      );
+    if (m) field(m[2]!, m[3]!, true);
+    return;
+  }
   let depth = 0;
   for (const t of rule.expression) {
     const m = ref.exec(t);
     if (m) {
-      field(m[2]!, m[3]!);
+      field(m[2]!, m[3]!, m[1] === "before");
       if (
         m[1] === "after" &&
         (rule.mode !== "relationship" || (m[2] === rule.dataset && m[3] === rule.field))
@@ -124,6 +146,7 @@ export function evaluateRules(
   rules: Rule[],
   datasets: DatasetResult[],
   fields: Fields,
+  inputs: RuleInputs = { fields: new Map(), records: {} },
 ): AssertionResult[] {
   const index = new Map(
     datasets.map((ds) => [ds.dataset, new Map(ds.records.map((r) => [r.key, r]))]),
@@ -152,7 +175,7 @@ export function evaluateRules(
         explanation: e instanceof Problem ? e.message : "Invalid rule",
       });
     try {
-      checkRule(rule, fields);
+      checkRule(rule, fields, inputs.fields);
     } catch (e) {
       recordError(empty, e);
       continue;
@@ -164,7 +187,9 @@ export function evaluateRules(
       const base = { ...empty, key, baseline, actual, input: { ...row.before } };
       function get(side: string, ds: string, f: string) {
         const r = index.get(ds)?.get(key);
-        const v = (side === "before" ? r?.before : r?.after)?.[f];
+        const v = index.has(ds)
+          ? (side === "before" ? r?.before : r?.after)?.[f]
+          : inputs.records[ds]?.[key]?.[f];
         if (v == null)
           throw new Problem(
             side === "before" ? "missing_input" : "missing_output",
@@ -181,6 +206,11 @@ export function evaluateRules(
         if (rule.mode === "unchanged") {
           base.expected = get("before", rule.dataset, rule.field);
           pass = base.expected === actual;
+        } else if (rule.mode === "text") {
+          const m = ref.exec(rule.expression[0]!);
+          base.expected = m ? get("before", m[2]!, m[3]!) : rule.expression[0]!;
+          // COBOL pads text with spaces, so spaces at the end mean nothing.
+          pass = (base.expected.trimEnd() === actual.trimEnd()) === (rule.op === "=");
         } else {
           const stack: Ratio[] = [];
           for (const token of rule.expression) {
@@ -209,7 +239,12 @@ export function evaluateRules(
           ...base,
           status: pass ? "passed" : "failed",
           explanation:
-            actual + " " + rule.op + " " + base.expected + " (tolerance " + rule.tolerance + ")",
+            actual +
+            " " +
+            rule.op +
+            " " +
+            base.expected +
+            (rule.mode === "text" ? "" : " (tolerance " + rule.tolerance + ")"),
         });
       } catch (e) {
         recordError(base, e);
