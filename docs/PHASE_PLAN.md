@@ -153,7 +153,7 @@ What counts as expected must come from the confirmed rule, never from what the A
   | Something is missing from the request      | What to do next, such as "Open a file first"                        |
 
 - [x] Tests must blank `OPENROUTER_API_KEY` too, so they never send real requests (`tests/e2e/server.ts`). Update `check-env.ts`, `ai-check.ts`, `.env.example` and the README.
-- [ ] **Choose the AI.** Run `scripts/live-edits.ts` on both models below. Keep the one with more correct edits; speed decides a tie. Record the results in `docs/`.
+- [x] **Choose the AI.** Run `scripts/live-edits.ts` on both models below. Keep the one with more correct edits; speed decides a tie. Record the results in `docs/`.
 
   | Model                             | For                                  | Against                                                                                                                    |
   | --------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
@@ -179,7 +179,7 @@ What counts as expected must come from the confirmed rule, never from what the A
 
 - [ ] Step 4 passes at least four times out of five with the live AI, and the time it takes is written down.
 - [x] Every row of the message table has a test with a prepared failure.
-- [ ] The AI choice is recorded, with correct edits, wrong edits and seconds per answer.
+- [x] The AI choice is recorded, with correct edits, wrong edits and seconds per answer.
 - [ ] Every welcome page button works with mouse and keyboard, in light and dark, at phone and laptop widths.
 - [ ] Both people have gone through steps 1 to 5 once, from fresh data.
 

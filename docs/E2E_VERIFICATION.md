@@ -88,6 +88,34 @@ The reported prompt was also run in the real app at `localhost:5173`. It ran in 
 
 The live run used 13 requests. An earlier attempt, stopped because the script misread the replies, used up to 5 more, and the check in the app at least 1.
 
+## Choosing the AI (Phase 2, 28 December)
+
+**Groq's `openai/gpt-oss-120b` stays the AI for the demo.** The same 11 edits (E1 to H3, M1 three times) went to both services without a rule card.
+
+|                          | `gpt-oss-120b` on Groq                 | `z-ai/glm-5.3:free` on OpenRouter                                    |
+| ------------------------ | -------------------------------------- | -------------------------------------------------------------------- |
+| Correct                  | 8 of 11                                | 0 of 11, and 0 of 2 when tried again later                           |
+| Refused by our checks    | 2 (H2, one M1: misquoted source lines) | 0                                                                    |
+| Did not compile          | 1 (H3)                                 | 0                                                                    |
+| No answer                | 0                                      | All: its only host was full, although our own daily limit was unused |
+| Seconds per correct edit | 3 to 59, usually about 50              | None                                                                 |
+
+This says nothing about the quality of GLM-5.3, only that its free host could not be relied on. Groq answers in 2 to 4 seconds. The rest is waiting for its limit of 8,000 tokens a minute.
+
+### Demo step 4, live
+
+The demo prompt, with the drafted rule confirmed as it came:
+
+| Round                                 | Result                                                                                                                                        |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| First five                            | 0 of 5. No usable rule: it mixed accepted and rejected records, or was refused for having no examples                                         |
+| Five after the first fix              | **3 of 5 passed**, in 64, 113 and 118 seconds. One draft was refused, and one rule left out the 1000.00 limit, so its run said "Needs review" |
+| Four rule drafts after the second fix | 4 of 4 correct. The full step was not repeated with this version                                                                              |
+
+The target of 4 in 5 is therefore **not shown yet** for the final version. No wrong result was marked as passed. In the demo, read the card before confirming: account kind S, transaction W, balance below 1000.00.
+
+This took 80 requests: 52 to Groq and 28 to OpenRouter.
+
 ## Open problems
 
 - The live AI got all three hard edits wrong. Demonstrate easy and medium edits, and check the records.
