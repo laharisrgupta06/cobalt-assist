@@ -153,6 +153,19 @@ describe("asking for the rule first", () => {
     const a = await t.send(asked, { expectation: "ask" });
     expect(a.ruleDraft).toMatchObject({ expects: "unclear", request: { instruction: asked } });
     expect(a.ruleDraft!.note).toContain("could not draft a rule");
+    expect(a.ruleDraft!.note).toContain("refused: Add at least one check.");
+  });
+  it("refuses a rule that ignores the amount in the request (seen live)", async () => {
+    const good = minimum(field);
+    const all = { ...good, conditions: good.conditions.slice(0, 1) };
+    const step: Step = { text: JSON.stringify(all) };
+    const t = await setup(step, step);
+    const a = await t.send(asked, { expectation: "ask" });
+    expect(a.ruleDraft!.note).toContain("The instruction names 1000.00");
+    // Without an amount in the request there is nothing to miss.
+    const plain = await setup(step);
+    const b = await plain.send("/edit Reject all savings transactions", { expectation: "ask" });
+    expect(b.ruleDraft!.expects).toBe("rule");
   });
   it("reports a provider failure as a failure, not as a card", async () => {
     const t = await setup({ error: new ProviderError("auth", "no") });

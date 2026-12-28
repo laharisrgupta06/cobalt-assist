@@ -45,6 +45,19 @@ const MAX_OUTPUT = 1900;
 const rulePrompt =
   'First decide what the instruction does to the results. expects is "nothing" when every output must stay exactly as it is, for example a rename, a comment, or the same logic written another way: then leave conditions, affected, checks and examples empty and describe the edit in description. Otherwise expects is "change". The rule states what the INSTRUCTION asks for. Do not write or propose code.';
 
+/** An amount in the request that the rule ignores means the rule covers too much. */
+function requireAmount(instruction: string, criteria: Criteria) {
+  const amount = /(?<![\d.,])\d[\d,]*\.\d{2}(?![\d.]*\d)/.exec(instruction)?.[0];
+  const values = [
+    ...("scope" in criteria.intent ? criteria.intent.scope.map((p) => p.value) : []),
+    ...criteria.rules.flatMap((r) => r.expression),
+  ];
+  requireValid(
+    !amount || values.some((v) => /^-?\d+(\.\d+)?$/.test(v)),
+    `The instruction names ${amount}, but no condition or check uses an amount`,
+  );
+}
+
 /** Rules are checked against decoded output fields, so a project without any keeps the plain edit. */
 export const asksForRule = (s: Services, m: MessageRequest) =>
   m.expectation === "ask" && !m.criteriaId && fields(s).some((f) => f.type !== "report");
@@ -123,6 +136,7 @@ export async function draftRule(
     const criteria = compilePolicy(s, outputs, rule);
     requireValid("scope" in criteria.intent, "Say what each changed output must become");
     requireKnownCodes(criteria.intent.scope, codes);
+    requireAmount(instruction, criteria);
     return { expects: "rule", criteria };
   };
   const turn = {
@@ -152,7 +166,10 @@ export async function draftRule(
   } catch (e) {
     // An unusable draft still leaves a card to fill in. Limits and connection errors are reported as such.
     if (!(e instanceof LlmUnavailableError) || e.reason !== "refused") throw e;
-    const note = "The AI could not draft a rule that can be checked. Fill it in, or choose below.";
+    const why = e.info.refusal
+      ? ` The last draft was refused: ${e.info.refusal.slice(0, 300)}.`
+      : "";
+    const note = `The AI could not draft a rule that can be checked.${why} Fill it in, or choose below.`;
     return { ...turn, text: note, ruleDraft: { expects: "unclear", note, request } };
   }
 }
