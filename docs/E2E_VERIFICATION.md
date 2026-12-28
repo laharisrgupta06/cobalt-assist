@@ -17,9 +17,9 @@ The screenshot from the other laptop does not say which cause it was. There, the
 
 ## A correct rule change says "Needs review"
 
-A plain `/edit` run expects that no result changes. For a new rule, the changes in the Comparison tab may be exactly what you asked for. Check each one, then use Apply locally and Save all.
+An `/edit` that you sent with **Skip** has no rule, so its run expects that no result changes. The changes in the Comparison tab may be exactly what you asked for. Check each one, then use Apply locally and Save all.
 
-To get a pass, agree the rule first: `/policy` naming the COBOL field (for example `ACCT-BAL`), then Review business impact, Build reviewed policy, Confirm this policy, Ask AI for the change.
+To get a pass, confirm the rule on the card that `/edit` shows before any code is written. The run is then checked against it. `/policy` shows the same card but writes no code: press **Confirm this rule**, then **Write the change with AI** if you want the change. A COBOL field name is no longer needed. If you name one (for example `ACCT-BAL`), the card also offers **Review business impact**.
 
 ## Bugs found and fixed
 
