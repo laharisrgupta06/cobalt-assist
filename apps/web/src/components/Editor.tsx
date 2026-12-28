@@ -238,6 +238,36 @@ export function Editor(props: Props) {
     return () => clearTimeout(t);
   }, [props.reveal, props.path, ready]);
 
+  // Text comes back through `content` a moment after it was typed, when more may have been typed already.
+  // Writing that older text into the editor would drop the newer letters, so only text that did not come
+  // from this editor (a discarded edit, an applied proposal, a reload) is written.
+  const typed = useRef<string[]>([]);
+  const writing = useRef(false);
+  useEffect(() => {
+    typed.current = [];
+  }, [props.path]);
+  useEffect(() => {
+    const e = ed.current;
+    const model = e?.getModel();
+    if (!e || !model) return;
+    const own = typed.current.lastIndexOf(props.content);
+    if (own >= 0) {
+      typed.current.splice(0, own + 1);
+      return;
+    }
+    if (props.content === model.getValue()) return;
+    typed.current = [];
+    writing.current = true;
+    if (e.getOption(monaco.editor.EditorOption.readOnly)) model.setValue(props.content);
+    else {
+      e.executeEdits("", [
+        { range: model.getFullModelRange(), text: props.content, forceMoveMarkers: true },
+      ]);
+      e.pushUndoStop();
+    }
+    writing.current = false;
+  }, [props.content, props.path, ready]);
+
   return (
     <div className="flex h-full flex-col">
       {isCobol ? (
@@ -252,12 +282,14 @@ export function Editor(props: Props) {
           // Monaco mounts its context menu beside .monaco-editor; this class gives it the theme colours.
           className="monaco-component"
           path={props.path}
-          value={props.content}
+          defaultValue={props.content}
           language={isCobol ? COBOL_ID : props.path.endsWith(".json") ? "json" : "plaintext"}
           theme={editorThemeId(props.theme)}
           onMount={onMount}
           onChange={(v) => {
-            if (props.onChange && v !== undefined) props.onChange(v);
+            if (!props.onChange || v === undefined || writing.current) return;
+            typed.current.push(v);
+            props.onChange(v);
           }}
           options={{
             readOnly: !props.onChange,

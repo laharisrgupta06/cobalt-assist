@@ -15,6 +15,7 @@
     "eval:report":"tsx evaluations/report.ts",
     "demo:ai":"tsx evaluations/run.ts demo",
     "test": "vitest run",
+    "test:e2e": "pnpm build:web && playwright test",
     "typecheck": "tsc -p tsconfig.json --noEmit && pnpm --filter @cobalt/web typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -28,6 +29,7 @@
     "build:web": "pnpm --filter @cobalt/web build"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",
     "prettier": "^3.10.2",
     "tsx": "^4.23.15",

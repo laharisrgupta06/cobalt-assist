@@ -12,6 +12,7 @@ export type ExecutionKind =
   | "analysis-only"
   | "compiler-unavailable"
   | "docker-unavailable"
+  | "runner-waiting"
   | "unknown";
 
 export interface Execution {
@@ -71,6 +72,15 @@ const reasonText = (reason: string, dockerAvailable?: boolean) =>
   dockerAvailable === false && (reason === "runner_error" || reason === "runner_timeout")
     ? "Docker is installed but not answering. Start Docker, then check again."
     : REASON[reason];
+
+/** Docker is still waking up, or other runs hold the runner. Asking again usually succeeds. */
+export const isTransient = (r: Readiness | null) =>
+  !!r && !r.aiGeneratedExecution && (r.reason === "busy" || r.reason === "runner_timeout");
+
+const RETRY_MS = [2000, 4000, 8000, 15000, 30000];
+/** When to ask the server again by itself after `attempt` earlier retries; null means stop asking. */
+export const recheckDelay = (r: Readiness | null, attempt: number): number | null =>
+  isTransient(r) ? (RETRY_MS[attempt] ?? null) : null;
 
 const BROWSE = "Browsing, search, dependency graph, impact and the data dictionary";
 const AI = "AI explanations, change proposals and policy reviews (with your consent)";
@@ -149,6 +159,23 @@ export function executionOf({ project, readiness, error, projectServer }: Input)
       ...detail,
       block: "Docker is unavailable, so AI proposals cannot be compiled or run.",
       hint: null,
+      sample,
+    };
+  }
+  if (isTransient(x)) {
+    const busy = x.reason === "busy";
+    const sample = offered && cobc;
+    return {
+      kind: "runner-waiting",
+      label: busy ? "Runner busy" : "Runner starting",
+      tone: "warn",
+      why: busy
+        ? "The isolated runner is set up, but other runs are using it. This page checks again by itself."
+        : "The isolated runner is set up, but Docker is still starting. This page checks again by itself.",
+      available: [BROWSE, EDIT, ...ai, ...(sample ? [SAMPLE] : [])],
+      ...detail,
+      block: null,
+      hint: "The isolated runner is not ready yet. Validation may ask you to try again in a moment.",
       sample,
     };
   }

@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import type { Manifest } from "@cobalt/core";
 import type { JobRun } from "../characterize/job-runner.js";
 import { parseDiagnostics } from "./diagnostics.js";
@@ -50,7 +50,7 @@ export function localDockerHost(
     return host;
   }
   if (platform === "darwin") {
-    const socket = join(home, ".docker", "run", "docker.sock");
+    const socket = posix.join(home, ".docker", "run", "docker.sock");
     if (isSocket(socket)) return "unix://" + socket;
   }
   return undefined;
@@ -111,6 +111,9 @@ async function required(args: string[], timeout = 10000, input?: string, limit?:
   return r.stdout.trim();
 }
 
+// Docker Desktop can need about 10 s for its first container after an idle period.
+const START_TIMEOUT_MS = 30000;
+
 const imageId = /^sha256:[0-9a-f]{64}$/;
 export function supported(m: Manifest) {
   const names = m.executables.map((e) => e.name);
@@ -159,7 +162,10 @@ export class Sandbox {
   async open() {
     if (!imageId.test(this.image))
       throw new RunnerError("disabled", "A reviewed image ID is required");
-    await required(["run", "-d", "--rm", "--name", this.name, ...isolation, this.image]);
+    await required(
+      ["run", "-d", "--rm", "--name", this.name, ...isolation, this.image],
+      START_TIMEOUT_MS,
+    );
     this.version = await this.bridge("probe");
     if (!this.version.includes("GnuCOBOL"))
       throw new RunnerError("probe_failed", "Compiler probe failed");
@@ -299,10 +305,38 @@ export async function inSandbox<T>(image: string, work: (box: Sandbox) => Promis
   }
 }
 
-export async function probe(image?: string) {
+/** Failures that pass by themselves: Docker is still waking up, or other runs hold the runner. */
+export const transient = (reason: string | null) =>
+  reason === "busy" || reason === "runner_timeout";
+
+export interface RunnerStatus {
+  dockerAvailable: boolean;
+  isolatedRunnerOperational: boolean;
+  version: string | null;
+  reason: string | null;
+}
+
+const checking = new Map<string, Promise<RunnerStatus>>();
+/**
+ * Is the runner usable now? Callers that ask at the same time share one check, so that open tabs do not
+ * use up the runner. This only reports: every sandbox still runs the full isolation probe when it opens.
+ */
+export function probe(image?: string): Promise<RunnerStatus> {
+  const key = image ?? "";
+  const running = checking.get(key);
+  if (running) return running;
+  const check = (async () => {
+    const first = await probeOnce(image);
+    return first.reason === "runner_timeout" ? probeOnce(image) : first;
+  })().finally(() => checking.delete(key));
+  checking.set(key, check);
+  return check;
+}
+
+async function probeOnce(image?: string): Promise<RunnerStatus> {
   let dockerAvailable = false;
   try {
-    await required(["version", "--format", "{{.Server.Version}}"], 3500);
+    await required(["version", "--format", "{{.Server.Version}}"], 5000);
     dockerAvailable = true;
     const version = await inSandbox(image ?? "", async (box) => box.version);
     return { dockerAvailable, isolatedRunnerOperational: true, version, reason: null };

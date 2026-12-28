@@ -43,7 +43,11 @@ export interface TaxResult {
   tdsMon: bigint;
 }
 
-export function computeTax(grossMon: bigint, slabs: Slab[] = BASELINE_SLABS): TaxResult {
+export function computeTax(
+  grossMon: bigint,
+  slabs: Slab[] = BASELINE_SLABS,
+  rebateLimit: bigint = REBATE_LIMIT,
+): TaxResult {
   const grossAnn = grossMon * 12n;
   const taxable = grossAnn > STD_DEDUCTION ? grossAnn - STD_DEDUCTION : 0n;
   let taxOnIncome = 0n;
@@ -53,7 +57,7 @@ export function computeTax(grossMon: bigint, slabs: Slab[] = BASELINE_SLABS): Ta
     const upper = next && taxable > next.lower ? next.lower : taxable;
     taxOnIncome += divHalfUp((upper - slab.lower) * slab.rateBp, 10_000n);
   });
-  const rebate = taxable <= REBATE_LIMIT ? taxOnIncome : 0n;
+  const rebate = taxable <= rebateLimit ? taxOnIncome : 0n;
   const tax = taxOnIncome - rebate;
   const cess = divHalfUp(tax * 4n, 100n);
   const tdsMon = divHalfUp(tax + cess, 12n);
