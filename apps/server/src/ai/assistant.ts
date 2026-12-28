@@ -39,6 +39,7 @@ import {
 import { cobol } from "./language.js";
 import type { ChatMessage } from "./provider.js";
 import { LlmUnavailableError } from "./llm.js";
+import { preferredModel, PROVIDERS } from "./providers.js";
 import { asksForRule, draftRule, type Expectation } from "./rule-draft.js";
 import { schema } from "./wire-schema.js";
 
@@ -136,7 +137,11 @@ async function generate(
   const ts = targets(s.repo.analysis.files, ranges, revision);
   const preferred =
     process.env["AI_MODEL_" + action.toUpperCase()] ??
-    (edit || action === "assertions" ? "openai/gpt-oss-120b" : "openai/gpt-oss-20b");
+    preferredModel(
+      s.llm.providerId,
+      s.llm.governor.models,
+      edit || action === "assertions" ? "code" : "quick",
+    );
   const onEvent = (e: import("./llm.js").LlmEvent) => {
     if (e.type === "waiting") emit("waiting_for_rate_limit", { model: e.model, waitMs: e.waitMs });
   };
@@ -166,7 +171,7 @@ async function generate(
   });
   const fs = action === "assertions" ? fields(s) : [];
   const originals = action === "assertions" ? inputFields(s) : [];
-  const compact = s.llm.providerId === "groq" || process.env.COBALT_COMPACT === "1";
+  const compact = PROVIDERS[s.llm.providerId]?.compact || process.env.COBALT_COMPACT === "1";
   const constrained = (compact || !!parent?.targets || !!m.targets) && ts.length > 0;
   const literal =
     m.repairMode && repair && parent?.validation?.business === "failed"

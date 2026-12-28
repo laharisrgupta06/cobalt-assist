@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { PROVIDERS, providerAt } from "./ai/providers.js";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -19,11 +20,12 @@ const schema = z.object({
   DEMO_REPO: z.string().default(join(REPO_ROOT, "demo-repo")),
   RUN_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
   COMPILE_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
-  // AI provider (OpenAI-compatible). The key is never logged or sent to the browser.
+  // AI provider (OpenAI-compatible). The keys are never logged or sent to the browser.
   AI_MAX_REPAIRS: z.coerce.number().int().min(0).max(5).default(2),
   LLM_PROVIDER: z.string().default("groq"),
   LLM_BASE_URL: z.string().url().default("https://api.groq.com/openai/v1"),
   GROQ_API_KEY: z.string().optional(),
+  OPENROUTER_API_KEY: z.string().optional(),
   LLM_API_KEY: z.string().optional(),
   LLM_MODELS: z
     .string()
@@ -56,9 +58,36 @@ export function readDotEnv(path: string): Record<string, string> {
   return out;
 }
 
-/** The provider API key, if configured (LLM_API_KEY takes precedence over GROQ_API_KEY). */
+/**
+ * The API key of the configured provider (LLM_API_KEY takes precedence). One service's key is never
+ * sent to another.
+ */
 export function apiKey(cfg: Config): string | undefined {
-  return cfg.LLM_API_KEY || cfg.GROQ_API_KEY || undefined;
+  const provider = PROVIDERS[cfg.LLM_PROVIDER] ?? PROVIDERS[providerAt(cfg.LLM_BASE_URL) ?? ""];
+  return cfg.LLM_API_KEY || (provider && cfg[provider.key]) || undefined;
+}
+
+/** These settings describe one provider, so they are dropped when LLM_PROVIDER names another. */
+const PER_PROVIDER = ["LLM_BASE_URL", "LLM_MODELS", "LLM_TPM_BUDGET", "LLM_RPM_BUDGET"];
+
+/** Fills in what is known about LLM_PROVIDER, so that switching needs only that line. */
+function withProvider(env: Record<string, string | undefined>): Record<string, unknown> {
+  const id = env.LLM_PROVIDER ?? "groq";
+  const known = PROVIDERS[id];
+  if (!known) return env;
+  const owner = providerAt(env.LLM_BASE_URL);
+  const own =
+    owner && owner !== id
+      ? Object.fromEntries(Object.entries(env).filter(([k]) => !PER_PROVIDER.includes(k)))
+      : env;
+  return {
+    LLM_BASE_URL: known.baseURL,
+    LLM_MODELS: known.models.join(","),
+    LLM_TPM_BUDGET: known.tokensPerMinute,
+    LLM_RPM_BUDGET: known.requestsPerMinute,
+    LLM_TIMEOUT_MS: known.timeoutMs,
+    ...own,
+  };
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
@@ -66,5 +95,5 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const cleaned = Object.fromEntries(
     Object.entries(merged).filter(([, v]) => v !== undefined && v !== ""),
   );
-  return schema.parse(cleaned);
+  return schema.parse(withProvider(cleaned));
 }

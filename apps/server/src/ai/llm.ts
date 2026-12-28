@@ -14,6 +14,7 @@ import {
   type LlmProvider,
   type Usage,
 } from "./provider.js";
+import { modelSettings, PROVIDERS } from "./providers.js";
 
 export type LlmEvent =
   | { type: "model"; model: string }
@@ -95,7 +96,7 @@ export class LlmService {
     schemaName?: string,
   ): Promise<{ value: T; text: string; meta: LlmMeta; fromCache?: string }> {
     if (!this.provider)
-      throw new LlmUnavailableError("no AI provider configured (set GROQ_API_KEY in .env)");
+      throw new LlmUnavailableError("no AI provider configured (add its key to .env)");
     const started = performance.now();
     const timing = traces.getStore();
     req.signal?.throwIfAborted();
@@ -136,8 +137,7 @@ export class LlmService {
     let sent = req;
     let tokens = this.estimate(sent);
     const tried = new Set<string>();
-    // Qwen repeatedly returned HTTP 400 json_validate_failed in strict mode.
-    // Leave it available for streams, explicit selection and JSON object mode.
+    // A model that breaks strict JSON stays available for streams, explicit selection and JSON object mode.
     const excluded = strictExclusions(
       this.provider.id,
       this.governor.models,
@@ -146,7 +146,8 @@ export class LlmService {
       opts.preferred,
     );
     const primary =
-      opts.preferred === "openai/gpt-oss-120b" &&
+      !!opts.preferred &&
+      !!modelSettings(this.provider.id, opts.preferred).code &&
       ["edit", "refactor", "generate", "revise", "repair", "assertions", "policy"].includes(
         opts.purpose,
       );
@@ -380,7 +381,7 @@ export class LlmService {
     check?: (value: T) => Promise<string | undefined>,
   ): Promise<{ value: T; meta: LlmMeta }> {
     const provider = this.provider;
-    if (provider?.id === "groq" && req.mode !== "json_object")
+    if (provider && PROVIDERS[provider.id] && req.mode !== "json_object")
       measure("schema", () => auditSchema(schema.schema));
     const r = await this.run<T>(
       req,
@@ -434,10 +435,8 @@ export function strictExclusions(
   mode: ChatRequest["mode"],
   preferred?: string,
 ) {
-  return provider === "groq" &&
-    schema &&
-    mode !== "json_object" &&
-    models.some((m) => m.startsWith("openai/gpt-oss"))
-    ? models.filter((m) => m === "qwen/qwen3.8-27b" && m !== preferred)
+  const loose = models.filter((m) => modelSettings(provider, m).looseJson);
+  return schema && mode !== "json_object" && loose.length < models.length
+    ? loose.filter((m) => m !== preferred)
     : [];
 }

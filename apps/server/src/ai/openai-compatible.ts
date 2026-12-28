@@ -1,7 +1,7 @@
 import { sanitized, auditSchema } from "./diagnostics.js";
 /**
  * OpenAI-compatible chat provider (Groq, OpenRouter, Ollama, …) via the `openai` SDK with a configurable base URL.
- * Only parameters Groq documents are sent; never logprobs, n>1 or messages[].name.
+ * What each service and model accepts is in providers.ts; never logprobs, n>1 or messages[].name.
  */
 import OpenAI, { APIError } from "openai";
 import {
@@ -13,6 +13,7 @@ import {
   type StreamChunk,
   type Usage,
 } from "./provider.js";
+import { modelSettings, PROVIDERS } from "./providers.js";
 
 function parseDuration(v: string | null): number | undefined {
   if (!v) return undefined;
@@ -41,12 +42,20 @@ export function rateFromHeaders(h: Headers): RateInfo {
   return out;
 }
 
-/** Model-family parameters (reasoning control). */
-export function modelParams(model: string, req: ChatRequest): Record<string, unknown> {
-  if (model.startsWith("openai/gpt-oss"))
-    return { include_reasoning: false, reasoning_effort: req.reasoningEffort ?? "low" };
-  if (model.startsWith("qwen/")) return { reasoning_format: "hidden" };
-  return {};
+/** The output limit and the extra parameters that this service and model need. */
+export function modelParams(
+  provider: string,
+  model: string,
+  req: ChatRequest,
+): Record<string, unknown> {
+  const service = PROVIDERS[provider];
+  const settings = modelSettings(provider, model);
+  return {
+    [service?.outputLimit ?? "max_completion_tokens"]:
+      req.maxTokens + (settings.reasoningRoom ?? 0),
+    ...service?.body,
+    ...settings.params?.(req),
+  };
 }
 
 function toUsage(
@@ -111,10 +120,9 @@ export class OpenAICompatibleProvider implements LlmProvider {
       const body = {
         model,
         messages: req.messages,
-        max_completion_tokens: req.maxTokens,
         temperature: req.temperature ?? 0.2,
         stream: true as const,
-        ...modelParams(model, req),
+        ...modelParams(this.id, model, req),
       };
       const { data, response } = await this.client.chat.completions
         .create(body as never, { signal: req.signal })
@@ -158,7 +166,6 @@ export class OpenAICompatibleProvider implements LlmProvider {
                 { role: "user", content: "Return JSON matching " + JSON.stringify(schema.schema) },
               ]
             : req.messages,
-        max_completion_tokens: req.maxTokens,
         temperature: 0,
         response_format:
           req.mode === "json_object"
@@ -167,7 +174,7 @@ export class OpenAICompatibleProvider implements LlmProvider {
                 type: "json_schema",
                 json_schema: { name: schema.name, schema: schema.schema, strict: true },
               },
-        ...modelParams(model, req),
+        ...modelParams(this.id, model, req),
       };
       const { data, response } = await this.client.chat.completions
         .create(body as never, { signal: req.signal })
