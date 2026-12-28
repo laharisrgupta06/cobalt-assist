@@ -10,6 +10,7 @@ import {
   inputFields,
   literals,
   policyPrompt,
+  placeCodes,
   policyZ,
 } from "./constrained.js";
 import type { Conversation, MessageRequest, Turn } from "./contracts.js";
@@ -44,6 +45,19 @@ const MAX_OUTPUT = 1900;
 const rulePrompt =
   'First decide what the instruction does to the results. expects is "nothing" when every output must stay exactly as it is, for example a rename, a comment, or the same logic written another way: then leave conditions, affected, checks and examples empty and describe the edit in description. Otherwise expects is "change". The rule states what the INSTRUCTION asks for. Do not write or propose code.';
 
+/** An amount in the request that the rule ignores means the rule covers too much. */
+function requireAmount(instruction: string, criteria: Criteria) {
+  const amount = /(?<![\d.,])\d[\d,]*\.\d{2}(?![\d.]*\d)/.exec(instruction)?.[0];
+  const values = [
+    ...("scope" in criteria.intent ? criteria.intent.scope.map((p) => p.value) : []),
+    ...criteria.rules.flatMap((r) => r.expression),
+  ];
+  requireValid(
+    !amount || values.some((v) => /^-?\d+(\.\d+)?$/.test(v)),
+    `The instruction names ${amount}, but no condition or check uses an amount`,
+  );
+}
+
 /** Rules are checked against decoded output fields, so a project without any keeps the plain edit. */
 export const asksForRule = (s: Services, m: MessageRequest) =>
   m.expectation === "ask" && !m.criteriaId && fields(s).some((f) => f.type !== "report");
@@ -59,7 +73,8 @@ export async function draftRule(
   const { instruction, filePath, selection, scope, newFiles, targets } = m;
   const request = { instruction, filePath, selection, scope, newFiles, targets };
   const outputs = fields(s),
-    inputs = inputFields(s);
+    inputs = inputFields(s),
+    codes = literals(s.repo.analysis.files, [...outputs, ...inputs]);
   emit("retrieving_context", { action: "edit" });
   const built = fitToBudget(
     (budget) => {
@@ -73,8 +88,11 @@ export async function draftRule(
           .filter((t) => t.role === "user")
           .slice(-3)
           .map((t) => t.text.slice(0, 300)),
-        literals: literals(s.repo.analysis.files, [...outputs, ...inputs]),
-        catalogue: { outputs, inputs },
+        literals: codes,
+        catalogue: {
+          resultsAfterTheOperation: outputs,
+          valuesBeforeTheOperation: inputs,
+        },
       };
       const messages: ChatMessage[] = [
         {
@@ -96,13 +114,12 @@ export async function draftRule(
     { contextBudget: 950, tpm: s.cfg.LLM_TPM_BUDGET, maxOutput: MAX_OUTPUT },
   );
   emit("context_ready", built.info);
-  if (!s.llm.configured) throw new LlmUnavailableError("Configure an AI provider or use /impact");
+  if (!s.llm.configured)
+    throw new LlmUnavailableError("Configure an AI provider or use /impact", "not_configured");
   if (m.provider !== s.llm.providerId)
     throw new Fault(403, "consent", "Confirm the configured provider before sharing context");
-  requireValid(
-    promptTokens(built.messages) + MAX_OUTPUT <= s.cfg.LLM_TPM_BUDGET,
-    "Reduce scope or history to fit the model budget",
-  );
+  if (promptTokens(built.messages) + MAX_OUTPUT > s.cfg.LLM_TPM_BUDGET)
+    throw new LlmUnavailableError("The prompt exceeds the per-minute budget", "too_large");
   emit("generating", { action: "edit" });
   const form = policyZ(outputs, inputs).extend({ expects: z.enum(["change", "nothing"]) });
   const read = (raw: unknown): Pick<RuleDraft, "expects" | "criteria" | "note"> => {
@@ -116,8 +133,11 @@ export async function draftRule(
       );
       return { expects };
     }
-    const criteria = compilePolicy(s, outputs, rule);
+    const { conditions, notes } = placeCodes(rule.conditions, [...outputs, ...inputs], codes);
+    const criteria = compilePolicy(s, outputs, { ...rule, conditions });
+    criteria.assumptions.push(...notes);
     requireValid("scope" in criteria.intent, "Say what each changed output must become");
+    requireAmount(instruction, criteria);
     return { expects: "rule", criteria };
   };
   const turn = {
@@ -132,6 +152,8 @@ export async function draftRule(
       {
         messages: built.messages,
         maxTokens: MAX_OUTPUT,
+        // The run is judged by this rule, so it is worth more thought than the code.
+        reasoningEffort: "medium",
         signal,
         mode: process.env.AI_JSON_MODE === "json_object" ? "json_object" : "strict",
       },
@@ -144,9 +166,11 @@ export async function draftRule(
     return { ...turn, meta, text, ruleDraft: { ...value, request } };
   } catch (e) {
     // An unusable draft still leaves a card to fill in. Limits and connection errors are reported as such.
-    if (!(e instanceof LlmUnavailableError) || !e.message.startsWith("Invalid model response:"))
-      throw e;
-    const note = "The AI could not draft a rule that can be checked. Fill it in, or choose below.";
+    if (!(e instanceof LlmUnavailableError) || e.reason !== "refused") throw e;
+    const why = e.info.refusal
+      ? ` The last draft was refused: ${e.info.refusal.slice(0, 300)}.`
+      : "";
+    const note = `The AI could not draft a rule that can be checked.${why} Fill it in, or choose below.`;
     return { ...turn, text: note, ruleDraft: { expects: "unclear", note, request } };
   }
 }

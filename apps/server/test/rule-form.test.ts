@@ -8,6 +8,7 @@ import {
   fields,
   inputFields,
   literals,
+  placeCodes,
   policyZ,
   type PolicyForm,
 } from "../src/ai/constrained.js";
@@ -71,6 +72,19 @@ describe("a rule with several conditions and checks", () => {
     ]);
     expect(inputsOf(c).sort()).toEqual(["ACCOUNTS", "STATEMENTS", "TRANSACTIONS"]);
   });
+  it("refuses two results for one output, as an AI draft with both cases had", () => {
+    const accepted = check({ value: "ACCEPT" });
+    expect(() =>
+      compilePolicy(s, outputs, { ...minimum, checks: [accepted, ...minimum.checks] }),
+    ).toThrow(/OUT-STATUS has two different results/);
+    // The same check twice is only a repetition.
+    const twice = { ...minimum, checks: [minimum.checks[0]!, ...minimum.checks] };
+    expect(() => compilePolicy(s, outputs, twice)).not.toThrow();
+  });
+  it("does not need examples, which only help the reader", () => {
+    const c = compilePolicy(s, outputs, { ...minimum, examples: [] });
+    expect(c.examples).toEqual([minimum.description]);
+  });
   it("means every record when it has no condition", () => {
     const c = compilePolicy(s, outputs, { ...minimum, conditions: [] });
     expect(c.intent).toMatchObject({
@@ -118,4 +132,23 @@ it("finds the codes that the source uses for a text field", () => {
   const found = literals(s.repo.analysis.files, [...outputs, ...inputs]);
   expect(found["ACCT-KIND"]).toEqual(["S", "C"]);
   expect(found["TX-KIND"]).toEqual(["W", "D", "I", "N"]);
+  // Reached through another field.
+  expect(found["OUT-KIND"]).toEqual(["S", "C"]);
+  expect(found["OUT-STATUS"]?.sort()).toEqual(["ACCEPT", "REJECT"]);
+});
+it("moves a code to the only field that holds it (seen live)", () => {
+  const all = [...outputs, ...inputs];
+  const codes = literals(s.repo.analysis.files, all);
+  const place = (field: string, value: string, known = codes) =>
+    placeCodes([{ field: id(field), comparison: "=", value }], all, known);
+  expect(place("OUT-KIND", "W").conditions[0]!.field).toBe(id("TX-KIND"));
+  expect(place("OUT-KIND", '"W"').notes[0]).toContain("Only TX-KIND holds it");
+  expect(place("OUT-KIND", "S")).toMatchObject({
+    conditions: [{ field: id("OUT-KIND") }],
+    notes: [],
+  });
+  // The list comes from reading the source, so a text that is nowhere in it is left to the developer.
+  expect(place("OUT-KIND", "X").conditions[0]!.field).toBe(id("OUT-KIND"));
+  // With two possible fields the server does not guess.
+  expect(() => place("OUT-KIND", "W", { ...codes, "TX-ID": ["W"] })).toThrow(/not of OUT-KIND/);
 });

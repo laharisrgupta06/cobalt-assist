@@ -137,11 +137,11 @@ What counts as expected must come from the confirmed rule, never from what the A
 
 ### Sushant: branch `phase2/demo-ai`
 
-- [ ] **OpenRouter.** `LLM_PROVIDER=openrouter` or `groq` picks the address, key and models (`config.ts`). Switching is one line and a restart.
-- [ ] **Request settings** (`ai/openai-compatible.ts`). For OpenRouter send `max_tokens`, `reasoning`, and `provider: { require_parameters: true, data_collection: "deny" }`. No gpt-oss-120b host there lists today's `max_completion_tokens`.
-- [ ] **No rules tied to names.** Some behaviour switches on only for "groq" and "openai/gpt-oss-120b" (`ai/assistant.ts`, `ai/llm.ts`). Make these settings of each model.
-- [ ] **Temporary errors.** A single 5xx error switches a model off until the server restarts (`ai/governor.ts`). Pause it briefly instead. Only a model that doesn't exist stays off.
-- [ ] **Clear messages.** "The AI model is unavailable" covers at least five different failures, and the reason is lost when a refused answer is followed by a limit error. Give each its own message and fix:
+- [x] **OpenRouter.** `LLM_PROVIDER=openrouter` or `groq` picks the address, key and models (`config.ts`). Switching is one line and a restart.
+- [x] **Request settings** (`ai/openai-compatible.ts`). For OpenRouter send `max_tokens`, `reasoning`, and `provider: { require_parameters: true, data_collection: "deny" }`. No gpt-oss-120b host there lists today's `max_completion_tokens`.
+- [x] **No rules tied to names.** Some behaviour switches on only for "groq" and "openai/gpt-oss-120b" (`ai/assistant.ts`, `ai/llm.ts`). Make these settings of each model.
+- [x] **Temporary errors.** A single 5xx error switches a model off until the server restarts (`ai/governor.ts`). Pause it briefly instead. Only a model that doesn't exist stays off.
+- [x] **Clear messages.** "The AI model is unavailable" covers at least five different failures, and the reason is lost when a refused answer is followed by a limit error. Give each its own message and fix:
 
   | What happened                              | Message                                                             |
   | ------------------------------------------ | ------------------------------------------------------------------- |
@@ -152,8 +152,8 @@ What counts as expected must come from the confirmed rule, never from what the A
   | Our checks refused the answer              | "The AI answered, but the change was refused:" and the exact reason |
   | Something is missing from the request      | What to do next, such as "Open a file first"                        |
 
-- [ ] Tests must blank `OPENROUTER_API_KEY` too, so they never send real requests (`tests/e2e/server.ts`). Update `check-env.ts`, `ai-check.ts`, `.env.example` and the README.
-- [ ] **Choose the AI.** Run `scripts/live-edits.ts` on both models below. Keep the one with more correct edits; speed decides a tie. Record the results in `docs/`.
+- [x] Tests must blank `OPENROUTER_API_KEY` too, so they never send real requests (`tests/e2e/server.ts`). Update `check-env.ts`, `ai-check.ts`, `.env.example` and the README.
+- [x] **Choose the AI.** Run `scripts/live-edits.ts` on both models below. Keep the one with more correct edits; speed decides a tie. Record the results in `docs/`.
 
   | Model                             | For                                  | Against                                                                                                                    |
   | --------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
@@ -178,8 +178,8 @@ What counts as expected must come from the confirmed rule, never from what the A
 ### Done when
 
 - [ ] Step 4 passes at least four times out of five with the live AI, and the time it takes is written down.
-- [ ] Every row of the message table has a test with a prepared failure.
-- [ ] The AI choice is recorded, with correct edits, wrong edits and seconds per answer.
+- [x] Every row of the message table has a test with a prepared failure.
+- [x] The AI choice is recorded, with correct edits, wrong edits and seconds per answer.
 - [ ] Every welcome page button works with mouse and keyboard, in light and dark, at phone and laptop widths.
 - [ ] Both people have gone through steps 1 to 5 once, from fresh data.
 

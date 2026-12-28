@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { PROVIDERS } from "../apps/server/src/ai/providers.js";
 
 const run = promisify(execFile);
 
@@ -128,17 +129,23 @@ async function checkRunner(configured: string): Promise<Check[]> {
 
 function checkEnvFile(env: Record<string, string>): Check[] {
   const hasFile = existsSync(".env");
-  const key = env.GROQ_API_KEY ?? process.env.GROQ_API_KEY ?? "";
+  const get = (name: string) => process.env[name] || env[name] || "";
+  const provider = get("LLM_PROVIDER") || "groq";
+  const name = get("LLM_API_KEY") ? "LLM_API_KEY" : (PROVIDERS[provider]?.key ?? "LLM_API_KEY");
+  const key = get(name);
   return [
     {
       name: ".env file present",
       status: hasFile ? "ok" : "warn",
-      detail: hasFile ? "found" : "missing — copy .env.example to .env (needed from Gate 5)",
+      detail: hasFile ? "found" : "missing — copy .env.example to .env",
     },
     {
-      name: "GROQ_API_KEY set",
+      name: name + " set",
       status: key.length > 0 ? "ok" : "warn",
-      detail: key.length > 0 ? "set (value hidden)" : "not set — required from Gate 5 (AI layer)",
+      detail:
+        key.length > 0
+          ? `set (value hidden), for LLM_PROVIDER=${provider}`
+          : `not set — LLM_PROVIDER=${provider} needs it for the AI features`,
     },
   ];
 }

@@ -365,13 +365,13 @@ export async function offline(s: Services, home: string) {
       "ambiguous",
       "Change it",
       () => draft(s, c.id, { revision, instruction: "Change it" }, preserve, {}),
-      /Confirm scope/,
+      /Open a file first/,
     ],
     [
       "unsupported",
       "/delete all",
       () => route({ revision, instruction: "/delete all" }),
-      /Unknown command/,
+      /There is no/,
     ],
     ["invalid", "Invalid JSON", () => parseStructured('{"a":}'), /JSON|Unexpected/],
   ];

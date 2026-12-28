@@ -1,7 +1,7 @@
 # AI v1 integration
 Base URL `/api/ai/v1`. JSON over local HTTP. See IMPLEMENTATION_STATUS for rollout. Old /api/explain, /api/change and /api/ai/status remain separate. Import types only from @cobalt/server. Never put API keys in the browser.
 
-GET /status returns provider configuration, models, workspaceId, revision, capabilities and output catalogue. Substitute its current revision for R throughout. All remaining routes start with /workspaces/:workspaceId. Unknown workspace or resource gives 404, stale revision or busy conversation gives 409, unconfirmed provider gives 403, invalid input gives 400, unavailable model gives 503. Example error
+GET /status returns provider configuration, models, workspaceId, revision, capabilities and output catalogue. Substitute its current revision for R throughout. All remaining routes start with /workspaces/:workspaceId. Unknown workspace or resource gives 404, stale revision or busy conversation gives 409, unconfirmed provider gives 403, invalid input gives 400. For AI failures see "When the AI gives no answer". Example error
 ```json
 {"error":"Refresh workspace","code":"stale"}
 ```
@@ -186,6 +186,22 @@ Then send `request` as a new message with one of these:
 `/refactor` always gives `nothing`. A revision or repair keeps its parent's value. When the field is missing, the request did not say, so show the proposal as before.
 
 **Rules in criteria.** `scope` and `when` may name fields of keyed input files, listed in `inputs` of GET /status, and read their original values from the record with the same key. An expression may read them as `before:DATASET:FIELD`. A key that occurs twice in an input file names no record, so a check that needs it cannot pass. Mode `text` compares exactly with one text or one original field, using `=` or `!=`. `expectChange` and the checked field are still outputs only.
+
+## When the AI gives no answer (28 Dec)
+
+These codes replace `unavailable`. They come as an error response, or as the `error` event of a stream. `error` says what to do next, in words to show as they are. Give each code its own title. No message contains keys, prompts or the service's raw error.
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `not_configured`, `bad_key`, `no_credit` | 503 | The key is missing or rejected, or its spending limit is reached |
+| `rate_limit` | 503 | The limit is used up for longer than the server waits. `error` says when it ends |
+| `host_busy` | 503 | The model's host has no room for free requests right now. The account's own limit is not used up |
+| `too_large` | 413 | The request does not fit, however long you wait |
+| `invalid_output` | 422 | The server's checks refused the answer. `error` starts with the exact reason, also when a limit stopped the second try |
+| `unreachable`, `service_down` | 503 | No connection, or the service failed. The model rests briefly and is not switched off |
+| `timeout` | 504 | No answer in time |
+| `no_model`, `no_host`, `not_accepted` | 503 | The account cannot use the model, no host fits its privacy settings, or the service refused the request |
+| `needs_input` | 400 | The request is fine but something is missing, such as an open file |
 
 ## File operations (26 Dec)
 

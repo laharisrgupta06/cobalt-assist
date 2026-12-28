@@ -1,7 +1,7 @@
 import { sanitized, auditSchema } from "./diagnostics.js";
 /**
  * OpenAI-compatible chat provider (Groq, OpenRouter, Ollama, …) via the `openai` SDK with a configurable base URL.
- * Only parameters Groq documents are sent; never logprobs, n>1 or messages[].name.
+ * What each service and model accepts is in providers.ts; never logprobs, n>1 or messages[].name.
  */
 import OpenAI, { APIError } from "openai";
 import {
@@ -13,6 +13,7 @@ import {
   type StreamChunk,
   type Usage,
 } from "./provider.js";
+import { modelSettings, PROVIDERS } from "./providers.js";
 
 function parseDuration(v: string | null): number | undefined {
   if (!v) return undefined;
@@ -41,12 +42,20 @@ export function rateFromHeaders(h: Headers): RateInfo {
   return out;
 }
 
-/** Model-family parameters (reasoning control). */
-export function modelParams(model: string, req: ChatRequest): Record<string, unknown> {
-  if (model.startsWith("openai/gpt-oss"))
-    return { include_reasoning: false, reasoning_effort: req.reasoningEffort ?? "low" };
-  if (model.startsWith("qwen/")) return { reasoning_format: "hidden" };
-  return {};
+/** The output limit and the extra parameters that this service and model need. */
+export function modelParams(
+  provider: string,
+  model: string,
+  req: ChatRequest,
+): Record<string, unknown> {
+  const service = PROVIDERS[provider];
+  const settings = modelSettings(provider, model);
+  return {
+    [service?.outputLimit ?? "max_completion_tokens"]:
+      req.maxTokens + (settings.reasoningRoom ?? 0),
+    ...service?.body,
+    ...settings.params?.(req),
+  };
 }
 
 function toUsage(
@@ -69,22 +78,45 @@ function toUsage(
   };
 }
 
+/** How long to wait: Retry-After, or OpenRouter's reset time in milliseconds since 1970. */
+function retryAfter(h: { get?: (k: string) => string | null } | undefined): number | undefined {
+  const wait = parseDuration(h?.get?.("retry-after") ?? null);
+  if (wait !== undefined) return wait;
+  const reset = Number(h?.get?.("x-ratelimit-reset") || NaN);
+  return reset > 1e12 ? Math.max(1000, reset - Date.now()) : undefined;
+}
+
+/** What the service said about itself, such as which spending limit was reached. */
+function metadata(err: APIError): Record<string, unknown> {
+  const m = (err.error as { metadata?: unknown } | undefined)?.metadata;
+  return m && typeof m === "object" ? (m as Record<string, unknown>) : {};
+}
+
 export function toProviderError(err: unknown): ProviderError {
   if (err instanceof ProviderError) return err;
   if (err instanceof APIError) {
-    const status = err.status;
-    const retry = parseDuration(err.headers?.get?.("retry-after") ?? null);
-    const d = sanitized(err);
+    // A failure after the answer has begun arrives with HTTP 200, and its status in the body.
+    const code: unknown = err.code;
+    const status = err.status ?? (typeof code === "number" ? code : undefined);
+    const retry = retryAfter(err.headers);
+    const d = sanitized({ ...err, message: err.message, status });
+    const about = metadata(err);
+    // The host's capacity for everyone's free requests is full. The account's own limit is not reached.
+    if (status === 429 && String(about.limit_source).startsWith("upstream_provider"))
+      d.category = "host_busy";
+    const declined = /^(content_policy_violation|refusal)$/.test(String(about.error_type));
     const kind =
       status === 429
         ? "rate_limit"
-        : status === 401 || status === 403
-          ? "auth"
-          : status === 404 || (status && status >= 500)
-            ? "unavailable"
-            : status
-              ? "bad_request"
-              : "network";
+        : status === 402 || (status === 403 && about.limit_source)
+          ? "no_credit"
+          : status === 401 || (status === 403 && !declined)
+            ? "auth"
+            : status === 404 || (status && status >= 500)
+              ? "unavailable"
+              : status
+                ? "bad_request"
+                : "network";
     return new ProviderError(kind, d.message, status, retry, d);
   }
   const d = sanitized({ message: err instanceof Error ? err.message : "" });
@@ -111,10 +143,9 @@ export class OpenAICompatibleProvider implements LlmProvider {
       const body = {
         model,
         messages: req.messages,
-        max_completion_tokens: req.maxTokens,
         temperature: req.temperature ?? 0.2,
         stream: true as const,
-        ...modelParams(model, req),
+        ...modelParams(this.id, model, req),
       };
       const { data, response } = await this.client.chat.completions
         .create(body as never, { signal: req.signal })
@@ -158,7 +189,6 @@ export class OpenAICompatibleProvider implements LlmProvider {
                 { role: "user", content: "Return JSON matching " + JSON.stringify(schema.schema) },
               ]
             : req.messages,
-        max_completion_tokens: req.maxTokens,
         temperature: 0,
         response_format:
           req.mode === "json_object"
@@ -167,18 +197,25 @@ export class OpenAICompatibleProvider implements LlmProvider {
                 type: "json_schema",
                 json_schema: { name: schema.name, schema: schema.schema, strict: true },
               },
-        ...modelParams(model, req),
+        ...modelParams(this.id, model, req),
       };
       const { data, response } = await this.client.chat.completions
         .create(body as never, { signal: req.signal })
         .withResponse();
       const completion = data as unknown as {
-        choices: { message: { content: string | null }; finish_reason?: string }[];
+        choices?: {
+          message: { content: string | null };
+          finish_reason?: string;
+          error?: object;
+        }[];
         usage?: never;
+        error?: object;
       };
-      const choice = completion.choices[0];
+      const choice = completion.choices?.[0];
+      const failed = completion.error ?? choice?.error;
+      if (failed) throw new APIError(undefined, failed, undefined, response.headers);
       if (choice?.finish_reason === "length")
-        throw new ProviderError("invalid_output", "response truncated at the token limit");
+        throw new ProviderError("invalid_output", "The answer was cut off before it was complete");
       const usage = toUsage(completion.usage);
       return {
         text: choice?.message.content ?? "",

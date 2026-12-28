@@ -14,6 +14,7 @@ import {
   type LlmProvider,
   type Usage,
 } from "./provider.js";
+import { modelSettings, PROVIDERS } from "./providers.js";
 
 export type LlmEvent =
   | { type: "model"; model: string }
@@ -42,7 +43,59 @@ export interface LlmMeta {
   attempts: { model: string; outcome: string; detail?: string }[];
 }
 
-export class LlmUnavailableError extends Error {}
+/** Why no answer came back. Each has its own message in failures.ts. */
+export type FailureReason =
+  | "not_configured"
+  | "bad_key"
+  | "no_credit"
+  | "rate_limit"
+  | "host_busy"
+  | "too_large"
+  | "refused"
+  | "unreachable"
+  | "service_down"
+  | "timeout"
+  | "no_model"
+  | "no_host"
+  | "not_accepted";
+
+export class LlmUnavailableError extends Error {
+  constructor(
+    message: string,
+    readonly reason: FailureReason = "service_down",
+    /** `refusal`: what the server's checks said. `retryAfterMs`: when the limit allows another request. */
+    readonly info: { refusal?: string; retryAfterMs?: number; status?: number } = {},
+  ) {
+    super(message);
+  }
+}
+
+/** What a failed attempt means for the person who asked. */
+export function failureReason(e: ProviderError): FailureReason {
+  const category = e.diagnostic?.category;
+  switch (e.kind) {
+    case "auth":
+      return "bad_key";
+    case "no_credit":
+      return "no_credit";
+    case "rate_limit":
+      return category === "host_busy" ? "host_busy" : "rate_limit";
+    case "invalid_output":
+      return "refused";
+    case "network":
+      return category === "timeout" ? "timeout" : "unreachable";
+    case "unavailable":
+      if (category === "no_host") return "no_host";
+      return e.status === 404 ? "no_model" : "service_down";
+    case "bad_request":
+      if (category === "provider_tokens") return "too_large";
+      if (category === "no_host") return "no_host";
+      return category === "generation_failed" ? "refused" : "not_accepted";
+  }
+}
+
+/** A model that had a temporary problem rests this long. Other questions wait, or use another model. */
+const PAUSE_MS = 10_000;
 
 /** A well-formed answer that the server's own checks refused. */
 class RefusedAnswer extends ProviderError {
@@ -95,7 +148,10 @@ export class LlmService {
     schemaName?: string,
   ): Promise<{ value: T; text: string; meta: LlmMeta; fromCache?: string }> {
     if (!this.provider)
-      throw new LlmUnavailableError("no AI provider configured (set GROQ_API_KEY in .env)");
+      throw new LlmUnavailableError(
+        "no AI provider configured (add its key to .env)",
+        "not_configured",
+      );
     const started = performance.now();
     const timing = traces.getStore();
     req.signal?.throwIfAborted();
@@ -136,8 +192,7 @@ export class LlmService {
     let sent = req;
     let tokens = this.estimate(sent);
     const tried = new Set<string>();
-    // Qwen repeatedly returned HTTP 400 json_validate_failed in strict mode.
-    // Leave it available for streams, explicit selection and JSON object mode.
+    // A model that breaks strict JSON stays available for streams, explicit selection and JSON object mode.
     const excluded = strictExclusions(
       this.provider.id,
       this.governor.models,
@@ -146,7 +201,8 @@ export class LlmService {
       opts.preferred,
     );
     const primary =
-      opts.preferred === "openai/gpt-oss-120b" &&
+      !!opts.preferred &&
+      !!modelSettings(this.provider.id, opts.preferred).code &&
       ["edit", "refactor", "generate", "revise", "repair", "assertions", "policy"].includes(
         opts.purpose,
       );
@@ -154,6 +210,21 @@ export class LlmService {
     let waited = 0;
     // Only a server-checked draft with a compiler diagnostic may be shown on exhaustion.
     let lastDraft: { value: T; text: string; model: string } | undefined;
+    let refusal: string | undefined;
+    let last: ProviderError | undefined;
+    // A refused answer says more than the limit or the outage that stopped the next try.
+    const failed = (message: string, reason: FailureReason, retryAfterMs?: number) =>
+      refusal
+        ? new LlmUnavailableError("Invalid model response: " + refusal, "refused", {
+            refusal,
+            ...((reason === "rate_limit" || reason === "host_busy") && retryAfterMs
+              ? { retryAfterMs }
+              : {}),
+          })
+        : new LlmUnavailableError(message, reason, {
+            ...(retryAfterMs ? { retryAfterMs } : {}),
+            ...(last?.status ? { status: last.status } : {}),
+          });
     const planNext = () =>
       this.governor.plan(
         tokens,
@@ -177,13 +248,17 @@ export class LlmService {
       const plan = planNext();
       if (lastDraft && (!plan.model || waited + plan.waitMs > maxWait)) return recover(lastDraft);
       if (!plan.model)
-        throw new LlmUnavailableError(
+        throw failed(
           `AI unavailable: ${"reason" in plan ? plan.reason : "no capacity"}; ${attempts.map((a) => `${a.model}: ${a.outcome}`).join(", ") || "no attempts"}`,
+          last ? failureReason(last) : this.governor.fits(tokens) ? "no_model" : "too_large",
+          last?.retryAfterMs,
         );
       if (plan.waitMs > 0) {
         if (waited + plan.waitMs > maxWait)
-          throw new LlmUnavailableError(
+          throw failed(
             `rate limit: next capacity in ${Math.ceil(plan.waitMs / 1000)} s`,
+            "rate_limit",
+            plan.waitMs,
           );
         opts.onEvent?.({ type: "waiting", model: plan.model, waitMs: plan.waitMs });
         this.activity = {
@@ -278,6 +353,9 @@ export class LlmService {
           ].includes(String(category)),
         });
         attempts.push({ model, outcome: e.kind });
+        last = e;
+        if (e.kind === "invalid_output")
+          refusal = e instanceof RefusedAnswer ? e.reason : e.message;
         if (e instanceof RefusedAnswer) {
           const corrected = withCorrection(req, e.reason);
           // Near the per-minute budget the plain request is still better than none.
@@ -291,10 +369,18 @@ export class LlmService {
           category === "provider_tokens" ||
           category === "unsupported_parameter"
         )
-          throw new LlmUnavailableError("Provider failure: " + category);
-        if (e.kind === "auth")
-          throw new LlmUnavailableError("the AI provider rejected the API key");
+          throw failed("Provider failure: " + category, failureReason(e));
+        if (e.kind === "auth" || e.kind === "no_credit")
+          throw new LlmUnavailableError(
+            e.kind === "auth"
+              ? "the AI provider rejected the API key"
+              : "the AI provider reports no credit left",
+            failureReason(e),
+          );
         if (e.kind === "rate_limit") this.governor.coolDown(model, e.retryAfterMs ?? 10_000);
+        // Only a model that does not exist stays off. An outage passes.
+        const pausing = e.kind === "unavailable" && e.status !== 404;
+        if (pausing) this.governor.coolDown(model, e.retryAfterMs ?? PAUSE_MS);
         // Permit one more primary request, still bounded by maxAttempts and the original signal.
         if (
           primary &&
@@ -303,13 +389,15 @@ export class LlmService {
           attempts.filter((a) => a.model === model).length === 1
         )
           tried.delete(model);
-        if (e.kind === "unavailable") this.governor.disable(model, e.kind);
+        // The first outage of a request gets a second try, after the pause or on another model.
+        if (pausing && attempts.filter((a) => a.outcome === "unavailable").length === 1)
+          tried.delete(model);
+        if (failureReason(e) === "no_model") this.governor.disable(model, "not found");
         if ((err as { partial?: boolean }).partial) throw err; // text already streamed: never switch models mid-answer
         if (attempts.length >= (opts.maxAttempts ?? Infinity) || !planNext().model) {
           if (lastDraft) return recover(lastDraft);
-          if (e.kind === "invalid_output")
-            throw new LlmUnavailableError("Invalid model response: " + e.message);
-          if (opts.maxAttempts) throw new LlmUnavailableError("Provider failure: " + e.kind);
+          if (e.kind === "invalid_output" || opts.maxAttempts)
+            throw failed("Provider failure: " + e.kind, failureReason(e), e.retryAfterMs);
         }
         const next = planNext().model;
         opts.onEvent?.({
@@ -380,7 +468,7 @@ export class LlmService {
     check?: (value: T) => Promise<string | undefined>,
   ): Promise<{ value: T; meta: LlmMeta }> {
     const provider = this.provider;
-    if (provider?.id === "groq" && req.mode !== "json_object")
+    if (provider && PROVIDERS[provider.id] && req.mode !== "json_object")
       measure("schema", () => auditSchema(schema.schema));
     const r = await this.run<T>(
       req,
@@ -393,7 +481,7 @@ export class LlmService {
         try {
           parsed = measure("parse", () => parseStructured(out.text));
         } catch {
-          throw new ProviderError("invalid_output", "model returned invalid JSON");
+          throw new ProviderError("invalid_output", "The answer was not valid JSON");
         }
         const start = performance.now();
         try {
@@ -434,10 +522,8 @@ export function strictExclusions(
   mode: ChatRequest["mode"],
   preferred?: string,
 ) {
-  return provider === "groq" &&
-    schema &&
-    mode !== "json_object" &&
-    models.some((m) => m.startsWith("openai/gpt-oss"))
-    ? models.filter((m) => m === "qwen/qwen3.8-27b" && m !== preferred)
+  const loose = models.filter((m) => modelSettings(provider, m).looseJson);
+  return schema && mode !== "json_object" && loose.length < models.length
+    ? loose.filter((m) => m !== preferred)
     : [];
 }

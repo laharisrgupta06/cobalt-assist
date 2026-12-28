@@ -152,7 +152,7 @@ export function ExplainPanel(p: Props) {
       <div className="space-y-3 border-b border-rule p-4">
         {p.aiConfigured === false ? (
           <p className="border border-warn bg-warn-tint p-3 text-sm text-ink">
-            AI is not configured on the server, so questions cannot be answered. Add a Groq key to{" "}
+            AI is not configured on the server, so questions cannot be answered. Add an AI key to{" "}
             <code className="font-mono">.env</code> and restart the server. Impact, map and
             dictionary work without it.
           </p>

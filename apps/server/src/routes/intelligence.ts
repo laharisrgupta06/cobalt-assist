@@ -38,6 +38,7 @@ import {
 import { draft, type ProposalV1 } from "../ai/drafts.js";
 import { inputCatalogue, outputCatalogue } from "../ai/tasks/change.js";
 import { LlmUnavailableError } from "../ai/llm.js";
+import { aiFailure } from "../ai/failures.js";
 import { ProviderError } from "../ai/provider.js";
 import { cobol } from "../ai/language.js";
 import type { Services } from "../services.js";
@@ -45,7 +46,7 @@ import { datasetLayout } from "../characterize/repo-models.js";
 import { validate } from "../characterize/harness.js";
 import { openSse } from "../sse.js";
 
-function failure(e: unknown) {
+function failure(e: unknown, s: Services) {
   if (e instanceof RunnerError) return new Fault(503, e.code, e.message);
   if (e instanceof Fault) return e;
   if (e instanceof z.ZodError)
@@ -54,14 +55,10 @@ function failure(e: unknown) {
       "invalid",
       e.issues.map((i) => i.path.join(".") + " " + i.message).join(", "),
     );
-  if (e instanceof LlmUnavailableError && e.message.startsWith("Invalid model response:"))
-    return new Fault(422, "invalid_output", e.message);
-  if (e instanceof LlmUnavailableError || e instanceof ProviderError)
-    return new Fault(
-      503,
-      "unavailable",
-      e instanceof LlmUnavailableError ? e.message : "Provider unavailable. Retry or use /impact.",
-    );
+  if (e instanceof LlmUnavailableError || e instanceof ProviderError) return aiFailure(e, s.cfg);
+  // The deadline for a whole answer, over all tries.
+  if (e instanceof Error && e.name === "TimeoutError")
+    return aiFailure(new LlmUnavailableError("deadline", "timeout"), s.cfg);
   return new Fault(500, "internal", "Could not complete request");
 }
 export function intelligence(
@@ -215,7 +212,7 @@ export function intelligence(
       if (stream) emit("completed", answer);
       else res.json(answer);
     } catch (e) {
-      const err = control.signal.aborted ? new Fault(409, "cancelled", "Cancelled") : failure(e);
+      const err = control.signal.aborted ? new Fault(409, "cancelled", "Cancelled") : failure(e, s);
       if (!stream) throw err;
       emit(err.code === "cancelled" ? "cancelled" : "error", {
         code: err.code,
@@ -439,7 +436,7 @@ export function intelligence(
     }
   });
   const errors: ErrorRequestHandler = (e, _req, res, _next) => {
-    const err = failure(e);
+    const err = failure(e, s);
     res.status(err.status).json({ code: err.code, error: err.message });
   };
   router.use(errors);
