@@ -25,10 +25,19 @@ export function proposalFiles(p: Pick<ProposalV1, "changes" | "filePath">): stri
   return [...focus, ...files.filter((f) => f !== p.filePath)];
 }
 
+type Asked = Pick<ProposalV1, "changes" | "scope" | "fixesSaved"> &
+  Partial<Pick<ProposalV1, "criteria" | "filePath" | "newFiles">>;
+/** /generate wrote a new file, and the open one was only background: the message does not name it. */
+const onlyOpen = ({ criteria, filePath, newFiles }: Asked, file: string): boolean =>
+  file === filePath &&
+  !!newFiles?.length &&
+  criteria?.intent.kind === "code_generation" &&
+  !criteria.intent.description.includes("@" + file);
+
 /** Files the request allowed the AI to change that this proposal leaves as they are. */
-export const untouched = (p: Pick<ProposalV1, "changes" | "scope" | "fixesSaved">): string[] =>
+export const untouched = (p: Asked): string[] =>
   // For a compile error the server chose the files, and one of them is usually enough.
-  p.fixesSaved ? [] : p.scope.filter((f) => !(f in p.changes));
+  p.fixesSaved ? [] : p.scope.filter((f) => !(f in p.changes) && !onlyOpen(p, f));
 
 /** Files whose working copy no longer matches what the model was given (they changed since). */
 export function conflicts(p: Texts, read: ReadFile): string[] {
