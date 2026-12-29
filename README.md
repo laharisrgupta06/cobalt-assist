@@ -211,6 +211,21 @@ The tax rules are simplified, the budget is hypothetical and the employees are f
 
 The same screens one at a time, with notes on how each one works. Open the ones you want.
 
+<details>
+<summary><b>Welcome page:</b> where do I start?</summary>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/welcome-page-dark.png">
+  <img src="docs/images/welcome-page-light.png" alt="The welcome page: two samples, three import buttons, recent projects, a guide in three steps, and the state of the AI, Docker and GnuCOBOL">
+</picture>
+
+Open the payroll or banking sample, import your own COBOL, or follow the three steps under **Get started**. **Setup** shows
+whether the AI key, the Docker runner and GnuCOBOL are ready.
+
+</details>
+
 <details open>
 <summary><b>Impact:</b> what does this copybook reach?</summary>
 
@@ -264,6 +279,24 @@ replaces, and the app keeps COBOL's fixed columns intact. Your files stay as the
 </details>
 
 <details>
+<summary><b>Rule card:</b> say what should change before any code is written</summary>
+
+<br>
+
+![The rule card for a savings limit: account kind S, transaction W and a balance below 1000.00 must become REJECT with the original balance](docs/images/rule-card.png)
+
+This is the banking sample, asked to reject savings withdrawals that would leave less than 1000.00. The AI first turns the
+request into a rule: which records it covers, what each field must become, and which fields may change. Correct it if
+needed, then choose **Confirm and write the change**. For a rename or a similar edit, choose **Nothing should change**.
+
+![The AI edit for the confirmed rule, shown as a diff in WITHDRAW.cbl](docs/images/rule-edit.png)
+
+The rule and the edit are real answers from `openai/gpt-oss-120b`. They were saved earlier that day and replayed for these
+pictures, which is why the footer says "cached".
+
+</details>
+
+<details>
 <summary><b>Validate:</b> run the old and the new programs side by side</summary>
 
 <br>
@@ -273,6 +306,12 @@ replaces, and the app keeps COBOL's fixed columns intact. Your files stay as the
 Both versions run in separate Docker containers on the same inputs, including generated values around the limits in the
 code. This edit only rewrote a condition, so all 83 outputs had to stay the same, and they did. "Accept validated change"
 appears after a passing run. If a run fails, the AI can try a repair, at most twice.
+
+![The savings rule passes: 10 outputs compared, 8 unchanged, 2 expected and none unexpected](docs/images/rule-validate.png)
+
+When a result is meant to change, the run is checked against the rule you confirmed. Here accounts 0003 and 0009 had to
+become `REJECT` and keep their 2,000.00, and the other eight had to stay the same. Any other change, or an agreed change
+that is missing, fails the run.
 
 </details>
 
@@ -323,7 +362,7 @@ Search finds paragraphs, fields and plain text. <kbd>Ctrl</kbd>+<kbd>P</kbd> ope
 
 ![Dependency map of the banking sample with four programs, three copybooks and three datasets](docs/images/banking.png)
 
-![The project window with both samples, Import ZIP and Import folder](docs/images/projects.png)
+![The project window with both samples, Import file, Import ZIP and Import folder](docs/images/projects.png)
 
 Import a ZIP or a folder to get the map, impact, data dictionary and editor on your own fixed-format COBOL. The AI can
 explain it and suggest edits after you allow it for that project.
@@ -332,7 +371,29 @@ explain it and suggest edits after you allow it for that project.
 **Compile** checks the saved code and **Run program** runs one of its programs, both in the **Execution and tests** view.
 Imported code is compiled and run only in Docker, without network access. It gets no data files and no typed input, and
 its results are not compared. Without Docker you can still explore and edit it. To try it, import
-`examples/tiny/HELLO.COB`.
+`examples/tiny/HELLO.COB`:
+
+![HELLO.COB after an import: compiled, run in Docker, and its output "Hello from a new project"](docs/images/import-run.png)
+
+A program stops after 10 seconds. One that makes system calls, or picks a program or file name while it runs, is refused
+with the line that does it.
+
+</details>
+
+<details>
+<summary><b>Fix:</b> repair code that does not compile</summary>
+
+<br>
+
+Type `/fix` in the chat. What it does depends on what is open:
+
+| Situation | What `/fix` does |
+| --- | --- |
+| The saved code does not compile | Sends the compiler's errors and the lines that changed, and compiles the repair before you see it |
+| A change is under review | Repairs that change, using the test results |
+| The code compiles | Treats the problem you describe as an edit, with its rule card. Asks what is wrong if you typed nothing |
+
+**Validate** compares a repair of broken code with your last saved version that did compile.
 
 </details>
 
@@ -349,10 +410,11 @@ its results are not compared. Without Docker you can still explore and edit it. 
 | `/generate` | Writes a new file such as `@copybooks/NAME.cpy`. Asks for a name if you give none | yes |
 | `/impact` | Lists what a change would affect | no |
 | `/test` | Suggests tests in words. **Test your edits** is what runs | yes |
-| `/policy` | Turns a business rule into checks that you approve, without writing code | yes |
+| `/policy` | Turns a business rule into a rule card that you approve. Writes code only when you ask | yes |
 | `/fix` | Repairs saved code that does not compile, a failed proposal, or a problem you describe | yes |
 
-Type `@` to attach a file. A message without a command works too.
+Type `@` to attach a file. A message without a command works too. If a command needs a file or a description, the chat says
+what is missing and sends nothing to the AI.
 
 </details>
 
