@@ -291,8 +291,8 @@ needed, then choose **Confirm and write the change**. For a rename or a similar 
 
 ![The AI edit for the confirmed rule, shown as a diff in WITHDRAW.cbl](docs/images/rule-edit.png)
 
-The rule and the edit are real answers from `openai/gpt-oss-120b`. They were saved earlier that day and replayed for these
-pictures, which is why the footer says "cached".
+The rule and the edit are real answers from `openai/gpt-oss-120b`. They were saved on 29 December and
+replayed for these pictures, which is why the footer says "cached".
 
 </details>
 
