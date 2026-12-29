@@ -31,9 +31,29 @@ new version, runs both on the same data and compares every output field. A perso
 
 ## Screenshots
 
-Real screens from 26 December 2026. Click one to see it full size.
+Real screens from 26 and 29 December 2026. Click one to see it full size.
 
 <table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/welcome-page-dark.png"><img src="docs/images/welcome-page-dark.png" alt="The welcome page with the two samples, the import buttons, a short guide and the state of the setup"></a><br>
+      <b>Welcome page:</b> open a sample, or import your own code
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/rule-card.png"><img src="docs/images/rule-card.png" alt="A card next to WITHDRAW.cbl that asks which records an edit should change and what they must become"></a><br>
+      <b>Rule card:</b> agree on the result before any code is written
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/rule-validate.png"><img src="docs/images/rule-validate.png" alt="A passed validation of the savings rule: 10 outputs compared, 8 unchanged and 2 expected"></a><br>
+      <b>Checked against the rule:</b> only the two agreed records changed
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/import-run.png"><img src="docs/images/import-run.png" alt="An imported program that was compiled and run in Docker, with its output"></a><br>
+      <b>Import and run:</b> your own program, compiled and run in Docker
+    </td>
+  </tr>
   <tr>
     <td width="50%" valign="top">
       <a href="docs/images/impact-dark.png"><img src="docs/images/impact-dark.png" alt="Impact of the TAXSLAB copybook shown on the dependency map, with two high hazards in FORM16"></a><br>
