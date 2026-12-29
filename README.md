@@ -686,6 +686,7 @@ These are small samples, so read the diff and the comparison every time. [Fronte
 - **Jobs:** the order of the programs comes from `cobalt.json`. JCL is not read.
 - **Languages:** COBOL only. FORTRAN is an idea for later.
 - **Evidence:** a pass covers the inputs that were run and nothing else.
+- **Imported projects:** a program gets no data files and no typed input, and its results are not compared.
 - **Users:** one trusted person on one computer. The server only listens on `127.0.0.1`, so do not put it online.
 
 > [!IMPORTANT]
