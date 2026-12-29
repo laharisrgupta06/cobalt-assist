@@ -31,9 +31,29 @@ new version, runs both on the same data and compares every output field. A perso
 
 ## Screenshots
 
-Real screens from 26 December 2026. Click one to see it full size.
+Real screens from 26 and 29 December 2026. Click one to see it full size.
 
 <table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/welcome-page-dark.png"><img src="docs/images/welcome-page-dark.png" alt="The welcome page with the two samples, the import buttons, a short guide and the state of the setup"></a><br>
+      <b>Welcome page:</b> open a sample, or import your own code
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/rule-card.png"><img src="docs/images/rule-card.png" alt="A card next to WITHDRAW.cbl that asks which records an edit should change and what they must become"></a><br>
+      <b>Rule card:</b> agree on the result before any code is written
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/rule-validate.png"><img src="docs/images/rule-validate.png" alt="A passed validation of the savings rule: 10 outputs compared, 8 unchanged and 2 expected"></a><br>
+      <b>Checked against the rule:</b> only the two agreed records changed
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/import-run.png"><img src="docs/images/import-run.png" alt="An imported program that was compiled and run in Docker, with its output"></a><br>
+      <b>Import and run:</b> your own program, compiled and run in Docker
+    </td>
+  </tr>
   <tr>
     <td width="50%" valign="top">
       <a href="docs/images/impact-dark.png"><img src="docs/images/impact-dark.png" alt="Impact of the TAXSLAB copybook shown on the dependency map, with two high hazards in FORM16"></a><br>
@@ -191,6 +211,21 @@ The tax rules are simplified, the budget is hypothetical and the employees are f
 
 The same screens one at a time, with notes on how each one works. Open the ones you want.
 
+<details>
+<summary><b>Welcome page:</b> where do I start?</summary>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/welcome-page-dark.png">
+  <img src="docs/images/welcome-page-light.png" alt="The welcome page: two samples, three import buttons, recent projects, a guide in three steps, and the state of the AI, Docker and GnuCOBOL">
+</picture>
+
+Open the payroll or banking sample, import your own COBOL, or follow the three steps under **Get started**. **Setup** shows
+whether the AI key, the Docker runner and GnuCOBOL are ready.
+
+</details>
+
 <details open>
 <summary><b>Impact:</b> what does this copybook reach?</summary>
 
@@ -244,6 +279,24 @@ replaces, and the app keeps COBOL's fixed columns intact. Your files stay as the
 </details>
 
 <details>
+<summary><b>Rule card:</b> say what should change before any code is written</summary>
+
+<br>
+
+![The rule card for a savings limit: account kind S, transaction W and a balance below 1000.00 must become REJECT with the original balance](docs/images/rule-card.png)
+
+This is the banking sample, asked to reject savings withdrawals that would leave less than 1000.00. The AI first turns the
+request into a rule: which records it covers, what each field must become, and which fields may change. Correct it if
+needed, then choose **Confirm and write the change**. For a rename or a similar edit, choose **Nothing should change**.
+
+![The AI edit for the confirmed rule, shown as a diff in WITHDRAW.cbl](docs/images/rule-edit.png)
+
+The rule and the edit are real answers from `openai/gpt-oss-120b`. They were saved on 29 December and
+replayed for these pictures, which is why the footer says "cached".
+
+</details>
+
+<details>
 <summary><b>Validate:</b> run the old and the new programs side by side</summary>
 
 <br>
@@ -253,6 +306,12 @@ replaces, and the app keeps COBOL's fixed columns intact. Your files stay as the
 Both versions run in separate Docker containers on the same inputs, including generated values around the limits in the
 code. This edit only rewrote a condition, so all 83 outputs had to stay the same, and they did. "Accept validated change"
 appears after a passing run. If a run fails, the AI can try a repair, at most twice.
+
+![The savings rule passes: 10 outputs compared, 8 unchanged, 2 expected and none unexpected](docs/images/rule-validate.png)
+
+When a result is meant to change, the run is checked against the rule you confirmed. Here accounts 0003 and 0009 had to
+become `REJECT` and keep their 2,000.00, and the other eight had to stay the same. Any other change, or an agreed change
+that is missing, fails the run.
 
 </details>
 
@@ -303,7 +362,7 @@ Search finds paragraphs, fields and plain text. <kbd>Ctrl</kbd>+<kbd>P</kbd> ope
 
 ![Dependency map of the banking sample with four programs, three copybooks and three datasets](docs/images/banking.png)
 
-![The project window with both samples, Import ZIP and Import folder](docs/images/projects.png)
+![The project window with both samples, Import file, Import ZIP and Import folder](docs/images/projects.png)
 
 Import a ZIP or a folder to get the map, impact, data dictionary and editor on your own fixed-format COBOL. The AI can
 explain it and suggest edits after you allow it for that project.
@@ -312,7 +371,29 @@ explain it and suggest edits after you allow it for that project.
 **Compile** checks the saved code and **Run program** runs one of its programs, both in the **Execution and tests** view.
 Imported code is compiled and run only in Docker, without network access. It gets no data files and no typed input, and
 its results are not compared. Without Docker you can still explore and edit it. To try it, import
-`examples/tiny/HELLO.COB`.
+`examples/tiny/HELLO.COB`:
+
+![HELLO.COB after an import: compiled, run in Docker, and its output "Hello from a new project"](docs/images/import-run.png)
+
+A program stops after 10 seconds. One that makes system calls, or picks a program or file name while it runs, is refused
+with the line that does it.
+
+</details>
+
+<details>
+<summary><b>Fix:</b> repair code that does not compile</summary>
+
+<br>
+
+Type `/fix` in the chat. What it does depends on what is open:
+
+| Situation | What `/fix` does |
+| --- | --- |
+| The saved code does not compile | Sends the compiler's errors and the lines that changed, and compiles the repair before you see it |
+| A change is under review | Repairs that change, using the test results |
+| The code compiles | Treats the problem you describe as an edit, with its rule card. Asks what is wrong if you typed nothing |
+
+**Validate** compares a repair of broken code with your last saved version that did compile.
 
 </details>
 
@@ -329,10 +410,11 @@ its results are not compared. Without Docker you can still explore and edit it. 
 | `/generate` | Writes a new file such as `@copybooks/NAME.cpy`. Asks for a name if you give none | yes |
 | `/impact` | Lists what a change would affect | no |
 | `/test` | Suggests tests in words. **Test your edits** is what runs | yes |
-| `/policy` | Turns a business rule into checks that you approve, without writing code | yes |
+| `/policy` | Turns a business rule into a rule card that you approve. Writes code only when you ask | yes |
 | `/fix` | Repairs saved code that does not compile, a failed proposal, or a problem you describe | yes |
 
-Type `@` to attach a file. A message without a command works too.
+Type `@` to attach a file. A message without a command works too. If a command needs a file or a description, the chat says
+what is missing and sends nothing to the AI.
 
 </details>
 
@@ -344,6 +426,7 @@ One rule decides the design: **the AI writes text, and ordinary programs establi
 | --- | --- |
 | Which programs use this field? | The parser and the dependency graph |
 | What does this paragraph do? | AI, with source lines that the app checks |
+| What should the change do? | You, on a rule card that the AI drafts |
 | How should the code change? | AI, as a diff |
 | Does it compile? | GnuCOBOL 3.2 |
 | Did the results change, and were they meant to? | The old and new programs, compared field by field |
@@ -356,7 +439,9 @@ flowchart TD
     A["You describe a change"] --> B["Find the related code<br/>in the dependency graph"]
     B --> C{"AI allowed for<br/>this project?"}
     C -->|no| X["Nothing is sent"]
-    C -->|yes| D["AI proposes edits"]
+    C -->|yes| L["AI drafts a rule:<br/>what should change"]
+    L --> M["You correct and<br/>confirm the rule"]
+    M --> D["AI proposes edits"]
     D --> E{"Quoted lines match<br/>the real source?"}
     E -->|no| R["Refused with a reason"]
     E -->|yes| P{"Compiles<br/>in Docker?"}
@@ -373,15 +458,17 @@ flowchart TD
     classDef person fill:#dfe9ff,stroke:#2858ce,color:#14223b
     classDef check fill:#e3f0e6,stroke:#2b6a3c,color:#14223b
     classDef stop fill:#f8e8e6,stroke:#8c2a2a,color:#14223b
-    class D ai
-    class A,F,I,J person
+    class D,L ai
+    class A,F,I,J,M person
     class B,C,E,P,G,H,K check
     class X,R stop
 ```
 
-Blue steps are yours, green steps are ordinary programs, and the yellow step is the AI. If the last try still does not
-compile, the app shows it with a warning. Edits to imported code skip both Docker steps, because that code is never
-compiled or run.
+Blue steps are yours, green steps are ordinary programs, and yellow steps are the AI. If the last try still does not
+compile, the app shows it with a warning. `/refactor` has no rule card, because no result may change.
+
+Edits to imported code have no rule card either. They are compiled in Docker, but their results are not compared, so there
+is no Accept button. You apply them to your own copy, save, and run the program.
 
 <details>
 <summary><b>Architecture</b></summary>
@@ -421,7 +508,7 @@ flowchart LR
 | Analysis | Strict TypeScript without network or file access, MiniSearch |
 | Compiler | GnuCOBOL 3.2 |
 | Models | `openai/gpt-oss-120b` on Groq, with `qwen/qwen3.8-27b` and `openai/gpt-oss-20b` as backups, or `z-ai/glm-5.3:free` on OpenRouter |
-| Tests | Vitest |
+| Tests | Vitest, and Playwright in a real browser |
 
 There is no vector database. Related code comes from the dependency graph and a word search, because COBOL names such as
 `TAX-SLAB-COUNT` match exactly.
@@ -445,8 +532,13 @@ sequenceDiagram
     App-->>You: May I send it to the AI service? (once per project)
     You->>App: Allow
     App->>AI: Request and selected source lines
+    AI-->>App: A rule: what should change
+    App-->>You: Rule card
+    You->>App: Confirm the rule
+    App->>AI: Request, rule and source lines
     AI-->>App: Edits that quote the original lines
     App->>App: Check quotes, names and columns
+    App->>Run: Compile the edit
     App-->>You: Diff
     You->>App: Validate
     App->>Run: Old programs and inputs
@@ -516,7 +608,8 @@ pnpm setup:runner
 ```
 
 The command builds the local runner and sets only `COBALT_RUNNER_IMAGE` in `.env`. Restart the server. The title bar then shows "Isolated
-execution". Without it, only the bundled sample changes can run, and AI edits cannot be validated or accepted.
+execution". Without it, only the bundled sample changes can run. AI edits cannot be validated or accepted, and imported
+programs cannot be compiled or run.
 
 </details>
 
@@ -529,7 +622,7 @@ execution". Without it, only the bundled sample changes can run, and AI edits ca
 | --- | --- | --- |
 | AI key | Map, impact, lineage, data dictionary, search, editing | Explanations and AI edits |
 | GnuCOBOL | Everything that only reads code | The bundled sample change and `demo:verify` |
-| Docker | Everything above and the bundled sample change | Validating and accepting AI edits |
+| Docker | Everything above and the bundled sample change | Validating and accepting AI edits, and running imported programs |
 
 </details>
 
@@ -541,6 +634,7 @@ execution". Without it, only the bundled sample changes can run, and AI edits ca
 | Command | What it does |
 | --- | --- |
 | `pnpm test` | Unit and integration tests, without network access |
+| `pnpm test:e2e` | Browser tests with prepared AI replies. Needs Chrome, Docker and the runner |
 | `pnpm typecheck` | TypeScript checks for all packages |
 | `pnpm build:web` | Builds the interface, which the server then also serves on port 8787 |
 | `pnpm demo:verify` | Compiles and runs the tax change from [Find the bug](#find-the-bug) |
@@ -567,8 +661,23 @@ We sent the same eight change requests for the payroll sample to the live models
 Two changes came between the last two runs: the app now compiles an edit before showing it, and it waits for the main
 model instead of switching to the backup.
 
-Validation stopped all four wrong edits. Eight requests are a small sample, so read the diff and the comparison every
-time. [Frontend status](docs/FRONTEND_STATUS.md) records the live checks, including the ones that failed.
+Validation stopped all four wrong edits.
+
+On 28 December we also ran the savings limit from the [rule card](#click-through-the-app) live, five times per version of
+the app, from the request to the finished validation:
+
+| Version | Passed |
+| --- | ---: |
+| First version of the rule card | 0 of 5 |
+| Versions in between | 1 to 3 of 5 |
+| Latest version tested | 4 of 5 |
+
+In the last round the fifth edit did not compile, and the app said so. No wrong result was marked as passed in any round.
+Harder edits are less reliable: in a separate run that day the AI got all three of our hard requests wrong, such as adding
+a tax slab in two files.
+
+These are small samples, so read the diff and the comparison every time. [Frontend status](docs/FRONTEND_STATUS.md) and
+[End-to-end verification](docs/E2E_VERIFICATION.md) record the live checks, including the ones that failed.
 
 ## Limits
 
@@ -577,6 +686,7 @@ time. [Frontend status](docs/FRONTEND_STATUS.md) records the live checks, includ
 - **Jobs:** the order of the programs comes from `cobalt.json`. JCL is not read.
 - **Languages:** COBOL only. FORTRAN is an idea for later.
 - **Evidence:** a pass covers the inputs that were run and nothing else.
+- **Imported projects:** a program gets no data files and no typed input, and its results are not compared.
 - **Users:** one trusted person on one computer. The server only listens on `127.0.0.1`, so do not put it online.
 
 > [!IMPORTANT]
