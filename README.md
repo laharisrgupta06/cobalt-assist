@@ -661,8 +661,23 @@ We sent the same eight change requests for the payroll sample to the live models
 Two changes came between the last two runs: the app now compiles an edit before showing it, and it waits for the main
 model instead of switching to the backup.
 
-Validation stopped all four wrong edits. Eight requests are a small sample, so read the diff and the comparison every
-time. [Frontend status](docs/FRONTEND_STATUS.md) records the live checks, including the ones that failed.
+Validation stopped all four wrong edits.
+
+On 28 December we also ran the savings limit from the [rule card](#click-through-the-app) live, five times per version of
+the app, from the request to the finished validation:
+
+| Version | Passed |
+| --- | ---: |
+| First version of the rule card | 0 of 5 |
+| Versions in between | 1 to 3 of 5 |
+| Latest version tested | 4 of 5 |
+
+In the last round the fifth edit did not compile, and the app said so. No wrong result was marked as passed in any round.
+Harder edits are less reliable: in a separate run that day the AI got all three of our hard requests wrong, such as adding
+a tax slab in two files.
+
+These are small samples, so read the diff and the comparison every time. [Frontend status](docs/FRONTEND_STATUS.md) and
+[End-to-end verification](docs/E2E_VERIFICATION.md) record the live checks, including the ones that failed.
 
 ## Limits
 
