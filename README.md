@@ -426,6 +426,7 @@ One rule decides the design: **the AI writes text, and ordinary programs establi
 | --- | --- |
 | Which programs use this field? | The parser and the dependency graph |
 | What does this paragraph do? | AI, with source lines that the app checks |
+| What should the change do? | You, on a rule card that the AI drafts |
 | How should the code change? | AI, as a diff |
 | Does it compile? | GnuCOBOL 3.2 |
 | Did the results change, and were they meant to? | The old and new programs, compared field by field |
@@ -438,7 +439,9 @@ flowchart TD
     A["You describe a change"] --> B["Find the related code<br/>in the dependency graph"]
     B --> C{"AI allowed for<br/>this project?"}
     C -->|no| X["Nothing is sent"]
-    C -->|yes| D["AI proposes edits"]
+    C -->|yes| L["AI drafts a rule:<br/>what should change"]
+    L --> M["You correct and<br/>confirm the rule"]
+    M --> D["AI proposes edits"]
     D --> E{"Quoted lines match<br/>the real source?"}
     E -->|no| R["Refused with a reason"]
     E -->|yes| P{"Compiles<br/>in Docker?"}
@@ -455,15 +458,17 @@ flowchart TD
     classDef person fill:#dfe9ff,stroke:#2858ce,color:#14223b
     classDef check fill:#e3f0e6,stroke:#2b6a3c,color:#14223b
     classDef stop fill:#f8e8e6,stroke:#8c2a2a,color:#14223b
-    class D ai
-    class A,F,I,J person
+    class D,L ai
+    class A,F,I,J,M person
     class B,C,E,P,G,H,K check
     class X,R stop
 ```
 
-Blue steps are yours, green steps are ordinary programs, and the yellow step is the AI. If the last try still does not
-compile, the app shows it with a warning. Edits to imported code skip both Docker steps, because that code is never
-compiled or run.
+Blue steps are yours, green steps are ordinary programs, and yellow steps are the AI. If the last try still does not
+compile, the app shows it with a warning. `/refactor` has no rule card, because no result may change.
+
+Edits to imported code are compiled in Docker too, but their results are not compared, so there is no Accept button. You
+apply them to your own copy, save, and run the program.
 
 <details>
 <summary><b>Architecture</b></summary>
@@ -503,7 +508,7 @@ flowchart LR
 | Analysis | Strict TypeScript without network or file access, MiniSearch |
 | Compiler | GnuCOBOL 3.2 |
 | Models | `openai/gpt-oss-120b` on Groq, with `qwen/qwen3.8-27b` and `openai/gpt-oss-20b` as backups, or `z-ai/glm-5.3:free` on OpenRouter |
-| Tests | Vitest |
+| Tests | Vitest, and Playwright in a real browser |
 
 There is no vector database. Related code comes from the dependency graph and a word search, because COBOL names such as
 `TAX-SLAB-COUNT` match exactly.
@@ -527,8 +532,13 @@ sequenceDiagram
     App-->>You: May I send it to the AI service? (once per project)
     You->>App: Allow
     App->>AI: Request and selected source lines
+    AI-->>App: A rule: what should change
+    App-->>You: Rule card
+    You->>App: Confirm the rule
+    App->>AI: Request, rule and source lines
     AI-->>App: Edits that quote the original lines
     App->>App: Check quotes, names and columns
+    App->>Run: Compile the edit
     App-->>You: Diff
     You->>App: Validate
     App->>Run: Old programs and inputs
@@ -598,7 +608,8 @@ pnpm setup:runner
 ```
 
 The command builds the local runner and sets only `COBALT_RUNNER_IMAGE` in `.env`. Restart the server. The title bar then shows "Isolated
-execution". Without it, only the bundled sample changes can run, and AI edits cannot be validated or accepted.
+execution". Without it, only the bundled sample changes can run. AI edits cannot be validated or accepted, and imported
+programs cannot be compiled or run.
 
 </details>
 
@@ -611,7 +622,7 @@ execution". Without it, only the bundled sample changes can run, and AI edits ca
 | --- | --- | --- |
 | AI key | Map, impact, lineage, data dictionary, search, editing | Explanations and AI edits |
 | GnuCOBOL | Everything that only reads code | The bundled sample change and `demo:verify` |
-| Docker | Everything above and the bundled sample change | Validating and accepting AI edits |
+| Docker | Everything above and the bundled sample change | Validating and accepting AI edits, and running imported programs |
 
 </details>
 
@@ -623,6 +634,7 @@ execution". Without it, only the bundled sample changes can run, and AI edits ca
 | Command | What it does |
 | --- | --- |
 | `pnpm test` | Unit and integration tests, without network access |
+| `pnpm test:e2e` | Browser tests with prepared AI replies. Needs Chrome, Docker and the runner |
 | `pnpm typecheck` | TypeScript checks for all packages |
 | `pnpm build:web` | Builds the interface, which the server then also serves on port 8787 |
 | `pnpm demo:verify` | Compiles and runs the tax change from [Find the bug](#find-the-bug) |
