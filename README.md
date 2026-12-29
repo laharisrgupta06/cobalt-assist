@@ -467,8 +467,8 @@ flowchart TD
 Blue steps are yours, green steps are ordinary programs, and yellow steps are the AI. If the last try still does not
 compile, the app shows it with a warning. `/refactor` has no rule card, because no result may change.
 
-Edits to imported code are compiled in Docker too, but their results are not compared, so there is no Accept button. You
-apply them to your own copy, save, and run the program.
+Edits to imported code have no rule card either. They are compiled in Docker, but their results are not compared, so there
+is no Accept button. You apply them to your own copy, save, and run the program.
 
 <details>
 <summary><b>Architecture</b></summary>
